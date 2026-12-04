@@ -11,7 +11,7 @@ import type { ComponentType } from 'react';
 export type Units = { weight: 'kg' | 'lbs'; distance: 'km' | 'mi'; body: 'cm' | 'in' };
 
 export const DEFAULT_ROUTES = {
-  /** Tela de conexão (Settings > Watches & Health), que o app monta com `HealthIntegrations`. */
+  /** Tela de conexão (engrenagem da Saúde), que o app monta com `HealthIntegrations`. */
   integrations: '/settings/integrations',
   /** Registrar medidas do corpo (atalho da tela Corpo). */
   measures: '/profile/measures',

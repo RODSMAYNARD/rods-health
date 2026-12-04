@@ -38,7 +38,7 @@ import '../../lib/healthHost';
 export { default } from 'rods-health/src/screens/sleep';
 ```
 
-Telas: `index` (Hoje), `sleep`, `heart`, `activity`, `body` em `/health/*`, e `integrations` (Settings > Watches & Health).
+Telas: `index` (Hoje), `sleep`, `heart`, `activity`, `body` em `/health/*`, e `integrations` ("Health settings", pela engrenagem da tela Hoje; não existe mais em Settings).
 `import { RecoveryCard, WorkoutHeartRateCard } from 'rods-health/src/cards'` para os cartões do Início e do detalhe do treino.
 
 ## Configuração nativa (no app.json de CADA app; exige build novo)
