@@ -5,16 +5,17 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiGrid, KpiTile, LegendRow, MC, Ring, WeekRings, type IconName } from '../kit';
+import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiTile, LegendRow, MC, Ring, WeekRings, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Header, IconButton, Screen, Sheet, TextLink } from '../host';
 import { toDisplayDist, toDisplayWeight } from '../host';
-import { dayKey, fmtSleep, PROVIDER_NAME, readiness, setGoals, setSample, sleepScore, sync, todayKey, useHealth, vsBaseline, type DayHealth, type Goals } from '../health';
+import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setGoals, setLayout, setSample, sleepScore, sync, todayKey, useHealth, vsBaseline, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
+import { applyOrder, EditItem, HiddenTray, moveKey, shiftKey, useSortable } from '../customize';
 import { colors, radius } from '../host';
 
 type Num = (d: DayHealth) => number | undefined;
@@ -47,6 +48,17 @@ const GOALS: { key: keyof Goals; label: string; sub: string; icon: IconName; col
   { key: 'sleepMin', label: 'Sleep', sub: 'Per night', icon: 'moon', color: MC.sleep, step: 15, min: 240, max: 720, fmt: sleepTxt, get: (d) => d.sleepMin },
   { key: 'floors', label: 'Floors', sub: 'Per day', icon: 'trending-up', color: MC.floors, step: 1, min: 1, max: 200, fmt: n0, get: (d) => d.floors },
 ];
+/** Cartões da tela Hoje na ordem padrão e como aparecem na bandeja dos ocultos. */
+const DEFAULT_CARDS = ['activity', 'readiness', 'insight', 'vitals', 'tiles', 'week', 'goals'];
+const CARD_META: Record<string, { label: string; icon: IconName; color: string }> = {
+  activity: { label: 'Activity', icon: 'flame', color: MC.move },
+  readiness: { label: 'Readiness', icon: 'speedometer', color: MC.hrv },
+  insight: { label: "Today's insight", icon: 'bulb', color: MC.calories },
+  vitals: { label: 'Vitals', icon: 'fitness', color: MC.heart },
+  tiles: { label: 'Indicators', icon: 'grid', color: MC.steps },
+  week: { label: 'This week vs last week', icon: 'calendar', color: MC.exercise },
+  goals: { label: 'Goals', icon: 'flag', color: MC.floors },
+};
 const withUnit = (txt: string, unit?: string) => (unit ? `${txt} ${unit}` : txt);
 
 /**
@@ -121,6 +133,14 @@ export default function HealthHome() {
   const [info, setInfo] = useState(false);
   const [editing, setEditing] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  // Personalizar: segurar um cartão faz tudo tremer (ocultar, arrastar, mover). Ordem e ocultos ficam em `h.layout`.
+  const [arranging, setArranging] = useState(false);
+  const cardsRef = useRef<string[]>([]);
+  const tilesRef = useRef<string[]>([]);
+  const cardSort = useSortable((k, to) => saveCardOrder(moveKey(cardsRef.current, k, to)));
+  const tileSort = useSortable((k, to) => saveTileOrder(moveKey(tilesRef.current, k, to)));
+  const saveCardOrder = (vis: string[]) => setLayout({ order: [...vis, ...DEFAULT_CARDS.filter((id) => !vis.includes(id))] });
+  const saveTileOrder = (vis: string[]) => setLayout({ tileOrder: [...vis, ...(h.layout.tileOrder ?? []).filter((id) => !vis.includes(id))] });
 
   // Recalcula ao virar o dia com a tela aberta (a chave de hoje entra nas dependências)
   const tk = todayKey();
@@ -150,7 +170,19 @@ export default function HealthHome() {
     setSyncing(true);
     try { await sync(); } finally { setSyncing(false); }
   };
-  const header = <Header title="Health" right={<IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />} />;
+  const header = (
+    <Header
+      title="Health"
+      right={arranging
+        ? <TextLink title="Done" onPress={() => setArranging(false)} testID="health-arrange-done" />
+        : (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <IconButton name="apps-outline" onPress={() => setArranging(true)} testID="health-arrange" />
+            <IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />
+          </View>
+        )}
+    />
+  );
 
   // Sem relógio/pulseira e sem dados de exemplo: convite para conectar
   if (!h.hasData) {
@@ -289,13 +321,157 @@ export default function HealthHome() {
     { range: '0–49', label: 'Take it easy', color: colors.danger },
   ];
 
+  // ---- Cartões (cada um é um nó; a ordem e os ocultos vêm de `h.layout`) ----
+  const lay = h.layout;
+  const arrange = () => setArranging(true);
+  const tileById = new Map(tiles.map((t) => [t.id, t]));
+  const visibleTiles = applyOrder(tiles.map((t) => t.id), lay.tileOrder).filter((id) => !lay.tileHidden.includes(id));
+  const hiddenTiles = tiles.filter((t) => lay.tileHidden.includes(t.id));
+  // eslint-disable-next-line react-hooks/refs -- os arrastos leem a ordem mais recente por ref
+  tilesRef.current = visibleTiles;
+  const present: Record<string, boolean> = {
+    activity: true, readiness: true, insight: shown.length > 0 || !!tip, vitals: vitals.length > 0,
+    tiles: tiles.length > 0 && (visibleTiles.length > 0 || arranging), week: weekRows.length > 0, goals: true,
+  };
+  const visibleCards = applyOrder(DEFAULT_CARDS.filter((id) => present[id]), lay.order).filter((id) => !lay.hidden.includes(id));
+  // eslint-disable-next-line react-hooks/refs
+  cardsRef.current = visibleCards;
+  const hiddenCards = DEFAULT_CARDS.filter((id) => present[id] && id !== 'tiles' && lay.hidden.includes(id));
+
+  const cardNodes: Record<string, ReactNode> = {
+    activity: (
+      <Pressable onPress={() => router.push('/health/activity')} onLongPress={arrange} delayLongPress={380} testID="health-activity" style={box}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="flame" size={16} color={MC.move} />
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Activity</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.faint} />
+        </View>
+        {/* Anéis concêntricos + legenda à direita (2026-12-04, como o print do Rodrigo) */}
+        <ActivityPanel size={128} items={rings.map((x) => ({ id: x.id, label: x.id === 'move' ? 'Move' : x.id === 'exercise' ? 'Exercise' : 'Steps', color: x.color, icon: x.icon, value: x.v, goal: x.goal, unit: x.unit }))} />
+      </Pressable>
+    ),
+    readiness: (
+      <Pressable onPress={() => setInfo(true)} onLongPress={arrange} delayLongPress={380} testID="health-readiness" style={box}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="speedometer" size={16} color={r ? scoreColor(r.score) : colors.muted} />
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Readiness</Text>
+          <Ionicons name="information-circle-outline" size={16} color={colors.faint} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          <Ring value={r ? r.score / 100 : 0} size={84} stroke={10} color={r ? scoreColor(r.score) : colors.faint}>
+            <Text style={{ fontSize: 26, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{r ? r.score : '–'}</Text>
+          </Ring>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text numberOfLines={2} style={{ fontSize: 18, fontWeight: '700', color: r ? scoreColor(r.score) : colors.muted }}>{r ? r.label : 'Not enough data'}</Text>
+            <Text style={{ fontSize: 13, color: colors.muted }}>0–100</Text>
+          </View>
+        </View>
+      </Pressable>
+    ),
+    // Resumo do dia em 1–2 frases + sugestão de treino (hoje)
+    insight: (
+      <View testID="health-insight" style={box}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="bulb" size={16} color={MC.calories} />
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{isToday ? "Today's insight" : 'Day summary'}</Text>
+          {!isToday && <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{shortDate(sel)}</Text>}
+        </View>
+        {shown.length > 0 && (
+          <Text style={{ fontSize: 15, lineHeight: 21, color: colors.text }}>
+            {shown.map((f, i) => <FactText key={f.id} f={f} first={i === 0} />)}
+          </Text>
+        )}
+        {!!tip && !!r && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
+            <Ionicons name={tip.icon} size={18} color={scoreColor(r.score)} />
+            <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: colors.text }}>{tip.text}</Text>
+          </View>
+        )}
+      </View>
+    ),
+    // Sinais vitais na faixa típica (como o Ultrahuman): toque abre Corpo e sinais vitais
+    vitals: (
+      <Pressable onPress={() => router.push('/health/body')} onLongPress={arrange} delayLongPress={380} testID="health-vitals" style={box}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="fitness" size={16} color={MC.heart} />
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Vitals</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.faint} />
+        </View>
+        <InRangeChips items={vitals} />
+      </Pressable>
+    ),
+    // Todos os indicadores do dia: cada um treme, esconde e arrasta por conta própria
+    tiles: visibleTiles.length === 0 ? (
+      <Text style={{ color: colors.muted, fontSize: 13, textAlign: 'center', paddingVertical: 10 }}>All indicators are hidden. Bring them back below.</Text>
+    ) : (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {visibleTiles.map((id, i) => {
+          const t = tileById.get(id);
+          if (!t) return null;
+          return (
+            <EditItem
+              key={id} id={id} sort={tileSort} editing={arranging} seed={i + 2} testID={`tile-${id}`} style={{ width: '48.5%' }}
+              onHide={() => setLayout({ tileHidden: [...lay.tileHidden, id] })} onLongPress={arrange}
+            >
+              <KpiTile testID={`kpi-${t.id}`} icon={t.icon} color={t.color} label={t.label} value={t.value} unit={t.unit} sub={t.sub} delta={t.delta} onPress={() => router.push(t.to)} onLongPress={arrange} style={{ flex: 0 }} />
+            </EditItem>
+          );
+        })}
+      </View>
+    ),
+    // Semana contra a anterior
+    week: (
+      <View style={{ gap: 14 }}>
+        <HTitle title="This week vs last week" />
+        <HCard>
+          <Text style={{ color: colors.muted, fontSize: 12 }}>Last 7 days compared with the 7 days before.</Text>
+          {weekRows.map((w) => (
+            <View key={w.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Ionicons name={w.icon} size={18} color={w.color} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ color: colors.text, fontSize: 15 }}>{w.label}</Text>
+                <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 }}>{tr('Last week')}: {w.prev}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 2, flexShrink: 0 }}>
+                <Text numberOfLines={1} style={{ color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{w.cur}</Text>
+                <Delta diff={w.diff} unit={w.unit} higherIsBetter={w.better} />
+              </View>
+            </View>
+          ))}
+        </HCard>
+      </View>
+    ),
+    // Metas (progresso do dia escolhido)
+    goals: (
+      <View style={{ gap: 14 }}>
+        <HTitle title="Goals" right={<TextLink title="Edit goals" onPress={() => setEditing(true)} />} />
+        <HCard>
+          {GOALS.map((x) => {
+            const cur = day ? x.get(day) : undefined;
+            const goal = g[x.key];
+            return (
+              <LegendRow
+                key={x.key}
+                color={x.color}
+                label={x.label}
+                value={cur != null ? withUnit(`${x.fmt(cur)} / ${x.fmt(goal)}`, x.unit) : withUnit(x.fmt(goal), x.unit)}
+                frac={cur != null ? cur / Math.max(1, goal) : undefined}
+              />
+            );
+          })}
+        </HCard>
+      </View>
+    ),
+  };
+
   return (
     <Screen>
       {header}
       <ScrollView
         testID="health-index"
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}
-        refreshControl={h.connected ? <RefreshControl refreshing={syncing} onRefresh={onSync} /> : undefined}
+        scrollEnabled={!cardSort.dragKey && !tileSort.dragKey}
+        refreshControl={h.connected && !arranging ? <RefreshControl refreshing={syncing} onRefresh={onSync} /> : undefined}
       >
         {h.isSample && <HealthNotice isSample onPress={toIntegrations} />}
 
@@ -317,117 +493,33 @@ export default function HealthHome() {
           )}
         </View>
 
-        {/* Atividade na largura toda e Prontidão logo abaixo (pedido do Rodrigo, 2026-11-23) */}
-        <Pressable onPress={() => router.push('/health/activity')} testID="health-activity" style={box}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="flame" size={16} color={MC.move} />
-            <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Activity</Text>
-            <Ionicons name="chevron-forward" size={14} color={colors.faint} />
-          </View>
-          {/* Anéis concêntricos + legenda à direita (2026-12-04, como o print do Rodrigo) */}
-          <ActivityPanel size={128} items={rings.map((x) => ({ id: x.id, label: x.id === 'move' ? 'Move' : x.id === 'exercise' ? 'Exercise' : 'Steps', color: x.color, icon: x.icon, value: x.v, goal: x.goal, unit: x.unit }))} />
-        </Pressable>
-
-        <Pressable onPress={() => setInfo(true)} testID="health-readiness" style={box}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="speedometer" size={16} color={r ? scoreColor(r.score) : colors.muted} />
-            <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Readiness</Text>
-            <Ionicons name="information-circle-outline" size={16} color={colors.faint} />
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <Ring value={r ? r.score / 100 : 0} size={84} stroke={10} color={r ? scoreColor(r.score) : colors.faint}>
-              <Text style={{ fontSize: 26, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{r ? r.score : '–'}</Text>
-            </Ring>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text numberOfLines={2} style={{ fontSize: 18, fontWeight: '700', color: r ? scoreColor(r.score) : colors.muted }}>{r ? r.label : 'Not enough data'}</Text>
-              <Text style={{ fontSize: 13, color: colors.muted }}>0–100</Text>
-            </View>
-          </View>
-        </Pressable>
-
-        {/* Resumo do dia em 1–2 frases + sugestão de treino (hoje) */}
-        {(shown.length > 0 || !!tip) && (
-          <View testID="health-insight" style={box}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="bulb" size={16} color={MC.calories} />
-              <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{isToday ? "Today's insight" : 'Day summary'}</Text>
-              {!isToday && <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{shortDate(sel)}</Text>}
-            </View>
-            {shown.length > 0 && (
-              <Text style={{ fontSize: 15, lineHeight: 21, color: colors.text }}>
-                {shown.map((f, i) => <FactText key={f.id} f={f} first={i === 0} />)}
-              </Text>
-            )}
-            {!!tip && !!r && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
-                <Ionicons name={tip.icon} size={18} color={scoreColor(r.score)} />
-                <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: colors.text }}>{tip.text}</Text>
-              </View>
-            )}
-          </View>
+        {arranging && (
+          <Text testID="health-arrange-hint" style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>Touch and hold a card to move it. Use the arrows to move it further, or tap the minus to hide it.</Text>
         )}
 
-        {/* Sinais vitais na faixa típica (como o Ultrahuman): toque abre Corpo e sinais vitais */}
-        {vitals.length > 0 && (
-          <Pressable onPress={() => router.push('/health/body')} testID="health-vitals" style={box}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="fitness" size={16} color={MC.heart} />
-              <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Vitals</Text>
-              <Ionicons name="chevron-forward" size={14} color={colors.faint} />
-            </View>
-            <InRangeChips items={vitals} />
-          </Pressable>
-        )}
+        {visibleCards.map((id, i) => (
+          <EditItem
+            key={id} id={id} sort={cardSort} editing={arranging} seed={i} testID={`card-${id}`}
+            drag={id !== 'tiles'} contains={id === 'tiles'}
+            onHide={id === 'tiles' ? undefined : () => setLayout({ hidden: [...lay.hidden, id] })}
+            onShift={id === 'tiles' ? undefined : (dir) => saveCardOrder(shiftKey(visibleCards, id, dir))}
+            canUp={i > 0} canDown={i < visibleCards.length - 1}
+            onLongPress={id === 'tiles' ? undefined : () => setArranging(true)}
+          >
+            {cardNodes[id]}
+          </EditItem>
+        ))}
 
-        {/* Todos os indicadores do dia */}
-        {tiles.length > 0 && (
-          <KpiGrid>
-            {tiles.map((t) => (
-              <KpiTile key={t.id} testID={`kpi-${t.id}`} icon={t.icon} color={t.color} label={t.label} value={t.value} unit={t.unit} sub={t.sub} delta={t.delta} onPress={() => router.push(t.to)} />
-            ))}
-          </KpiGrid>
+        {arranging && (
+          <HiddenTray
+            items={[
+              ...hiddenCards.map((id) => ({ id, ...CARD_META[id] })),
+              ...hiddenTiles.map((t) => ({ id: `tile:${t.id}`, label: t.label, icon: t.icon, color: t.color })),
+            ]}
+            onShow={(id) => setLayout(id.startsWith('tile:') ? { tileHidden: lay.tileHidden.filter((x) => x !== id.slice(5)) } : { hidden: lay.hidden.filter((x) => x !== id) })}
+            onReset={resetLayout}
+          />
         )}
-
-        {/* Semana contra a anterior */}
-        {weekRows.length > 0 && (
-          <>
-            <HTitle title="This week vs last week" />
-            <HCard>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Last 7 days compared with the 7 days before.</Text>
-              {weekRows.map((w) => (
-                <View key={w.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Ionicons name={w.icon} size={18} color={w.color} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ color: colors.text, fontSize: 15 }}>{w.label}</Text>
-                    <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 }}>{tr('Last week')}: {w.prev}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end', gap: 2, flexShrink: 0 }}>
-                    <Text numberOfLines={1} style={{ color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{w.cur}</Text>
-                    <Delta diff={w.diff} unit={w.unit} higherIsBetter={w.better} />
-                  </View>
-                </View>
-              ))}
-            </HCard>
-          </>
-        )}
-
-        {/* Metas (progresso do dia escolhido) */}
-        <HTitle title="Goals" right={<TextLink title="Edit goals" onPress={() => setEditing(true)} />} />
-        <HCard>
-          {GOALS.map((x) => {
-            const cur = day ? x.get(day) : undefined;
-            const goal = g[x.key];
-            return (
-              <LegendRow
-                key={x.key}
-                color={x.color}
-                label={x.label}
-                value={cur != null ? withUnit(`${x.fmt(cur)} / ${x.fmt(goal)}`, x.unit) : withUnit(x.fmt(goal), x.unit)}
-                frac={cur != null ? cur / Math.max(1, goal) : undefined}
-              />
-            );
-          })}
-        </HCard>
 
         {/* Rodapé */}
         <View style={{ gap: 10, marginTop: 4 }}>
