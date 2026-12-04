@@ -3,7 +3,7 @@
  * Cores por métrica são fixas (iguais no claro e no escuro, como nos apps de saúde); fundo/texto vêm do tema.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 import { PlainText, Text } from './host';
@@ -49,19 +49,65 @@ export function Ring({ value, size = 120, stroke = 12, color, track, children }:
   );
 }
 
-/** Mover / Exercício / Passos: um anel pequeno para cada meta, LADO A LADO (opção AT2 do Rods-Design-Choices, 2026-11-23).
- * Antes eram três anéis concêntricos nas cores da Apple (desenho dos Activity Rings, marca deles). `size` = largura total;
- * `icons` põe o ícone de cada meta no meio do anel. */
+/** Anéis CONCÊNTRICOS (2026-12-04, pedido do Rodrigo, referência: print do cartão de atividade do Google/Fitbit):
+ * o 1º anel é o de fora. Cada um começa no topo com a ponta redonda e leva o ícone da meta nessa ponta.
+ * Cores são as do Reps (Mover laranja, Exercício roxo, Passos azul), não as da Apple. `size` = diâmetro total. */
 export function ActivityRings({ rings, size = 132, icons }: { rings: { value: number; color: string }[]; size?: number; icons?: IconName[] }) {
-  const d = Math.max(28, Math.floor((size - 2 * 6) / 3));
-  const stroke = Math.max(3, Math.round(d * 0.12));
+  const n = Math.max(1, rings.length);
+  const gap = Math.max(2, size * 0.025);
+  const stroke = Math.max(5, (size / 2 - gap * (n - 1)) / (n + 1.6));
+  const cx = size / 2;
   return (
-    <View style={{ width: size, flexDirection: 'row', justifyContent: 'space-between' }}>
-      {rings.map((r, i) => (
-        <Ring key={i} value={r.value} color={r.color} size={d} stroke={stroke} track={colors.border}>
-          {icons?.[i] && <Ionicons name={icons[i]} size={Math.round(d * 0.36)} color={r.color} />}
-        </Ring>
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
+        {rings.map((r, i) => {
+          const rad = size / 2 - stroke / 2 - i * (stroke + gap);
+          const c = 2 * Math.PI * rad;
+          const v = Math.max(0, r.value);
+          const first = Math.min(1, v);
+          return (
+            <Fragment key={i}>
+              <Circle cx={cx} cy={cx} r={rad} stroke={r.color} strokeOpacity={0.2} strokeWidth={stroke} fill="none" />
+              {first > 0 && <Circle cx={cx} cy={cx} r={rad} stroke={r.color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${Math.max(0.01, c * first)} ${c}`} />}
+            </Fragment>
+          );
+        })}
+      </Svg>
+      {icons && rings.map((r, i) => icons[i] && (
+        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: cx - stroke / 2, top: i * (stroke + gap), width: stroke, height: stroke, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={icons[i]} size={Math.round(stroke * 0.68)} color="#fff" />
+        </View>
       ))}
+    </View>
+  );
+}
+
+export type RingItem = { id: string; label: string; color: string; icon: IconName; value: number | undefined; goal: number; unit?: string };
+
+/** Cartão de atividade como no print: anéis concêntricos à esquerda; à direita, uma linha por meta
+ * (ícone + nome, "valor / meta" e % da meta) separadas por uma linha fina. */
+export function ActivityPanel({ items, size = 150 }: { items: RingItem[]; size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      <ActivityRings size={size} icons={items.map((x) => x.icon)} rings={items.map((x) => ({ value: (x.value ?? 0) / Math.max(1, x.goal), color: x.color }))} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {items.map((x, i) => {
+          const pct = x.value != null ? Math.floor((x.value * 100) / Math.max(1, x.goal) + 1e-9) : null; // para BAIXO: 99,5% não vira "100%"
+          return (
+            <View key={x.id} style={{ paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name={x.icon} size={22} color={x.color} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: x.color }}>{x.label}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 16, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>
+                  {fmtNum(x.value)}
+                  <Text style={{ fontSize: 12, fontWeight: '500', color: colors.muted }}>{` / ${fmtNum(x.goal)}${x.unit ? ` ${x.unit}` : ''}`}</Text>
+                </Text>
+              </View>
+              {pct != null && <Text style={{ fontSize: 12, fontWeight: '700', color: pct >= 100 ? colors.success : colors.muted, fontVariant: ['tabular-nums'] }}>{`${fmtNum(pct)}%`}</Text>}
+            </View>
+          );
+        })}
+      </View>
     </View>
   );
 }

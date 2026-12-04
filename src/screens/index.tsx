@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiGrid, KpiTile, LegendRow, MC, Ring, WeekRings, type IconName } from '../kit';
+import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiGrid, KpiTile, LegendRow, MC, Ring, WeekRings, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Header, IconButton, Screen, Sheet, TextLink } from '../host';
@@ -324,21 +324,8 @@ export default function HealthHome() {
             <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Activity</Text>
             <Ionicons name="chevron-forward" size={14} color={colors.faint} />
           </View>
-          {/* AT2: um anel por meta, lado a lado, com o número e a meta embaixo de cada um */}
-          <View style={{ flexDirection: 'row' }}>
-            {rings.map((x) => (
-              <View key={x.id} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                <Ring value={x.v != null ? x.v / Math.max(1, x.goal) : 0} size={68} stroke={7} color={x.color} track={colors.border}>
-                  <Ionicons name={x.icon} size={22} color={x.color} />
-                </Ring>
-                <View style={{ alignItems: 'center' }}>
-                  <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{x.v != null ? n0(x.v) : '–'}</Text>
-                  <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>/{n0(x.goal)}{x.unit ? ` ${x.unit}` : ''}</Text>
-                  <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: x.color }}>{x.id === 'move' ? 'Move' : x.id === 'exercise' ? 'Exercise' : 'Steps'}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
+          {/* Anéis concêntricos + legenda à direita (2026-12-04, como o print do Rodrigo) */}
+          <ActivityPanel size={128} items={rings.map((x) => ({ id: x.id, label: x.id === 'move' ? 'Move' : x.id === 'exercise' ? 'Exercise' : 'Steps', color: x.color, icon: x.icon, value: x.v, goal: x.goal, unit: x.unit }))} />
         </Pressable>
 
         <Pressable onPress={() => setInfo(true)} testID="health-readiness" style={box}>

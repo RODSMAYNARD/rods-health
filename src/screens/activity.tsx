@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { ActivityRings, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, WeekRings, type IconName, type RangeId } from '../kit';
+import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, WeekRings, type IconName, type RangeId } from '../kit';
 import { Text } from '../host';
 import { weekdayShort } from '../host';
 import { Btn, Empty, Header, Screen } from '../host';
@@ -49,26 +49,6 @@ function stepStreak(byDate: Map<string, DayHealth>, goal: number) {
   let n = 0;
   while (n < 366 && met(d)) { n++; d.setDate(d.getDate() - 1); }
   return n;
-}
-
-/** Linha da legenda dos anéis: nome, % da meta e "valor / meta unidade". */
-function RingStat({ label, color, value, goal, unit }: { label: string; color: string; value: number | undefined; goal: number; unit?: string }) {
-  const pct = pctOf(value, goal);
-  return (
-    <View style={{ gap: 2 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-        <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color }}>{label}</Text>
-        {pct != null && (
-          <Text style={{ fontSize: 12, fontWeight: '700', color: pct >= 100 ? colors.success : colors.muted, fontVariant: ['tabular-nums'] }}>{`${fmtNum(pct)}%`}</Text>
-        )}
-      </View>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 17, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>
-        {fmtN(value)}
-        <Text style={{ fontSize: 13, fontWeight: '500', color: colors.muted }}>{` / ${fmtN(goal)}${unit ? ` ${unit}` : ''}`}</Text>
-      </Text>
-    </View>
-  );
 }
 
 /** Linha de conquista: ícone colorido, título, detalhe e valor à direita. */
@@ -217,14 +197,11 @@ export default function Activity() {
         />
         <HCard style={{ gap: 14 }}>
           {hasToday && today ? (
-            <View style={{ gap: 14 }}>
-              <View style={{ alignItems: 'center' }}><ActivityRings size={240} icons={['flame', 'stopwatch', 'footsteps']} rings={ringsOf(today)} /></View>
-              <View style={{ gap: 10 }}>
-                <RingStat label="Move" color={MC.move} value={today.activeKcal} goal={goals.moveKcal} unit="kcal" />
-                <RingStat label="Exercise" color={MC.exercise} value={today.exerciseMin} goal={goals.exerciseMin} unit="min" />
-                <RingStat label="Steps" color={MC.steps} value={today.steps} goal={goals.steps} />
-              </View>
-            </View>
+            <ActivityPanel items={[
+              { id: 'move', label: 'Move', color: MC.move, icon: 'flame', value: today.activeKcal, goal: goals.moveKcal, unit: 'kcal' },
+              { id: 'exercise', label: 'Exercise', color: MC.exercise, icon: 'stopwatch', value: today.exerciseMin, goal: goals.exerciseMin, unit: 'min' },
+              { id: 'steps', label: 'Steps', color: MC.steps, icon: 'footsteps', value: today.steps, goal: goals.steps },
+            ]} />
           ) : (
             <View style={{ alignItems: 'center', gap: 10, paddingVertical: 10 }}>
               <Ionicons name="walk-outline" size={32} color={colors.faint} />
