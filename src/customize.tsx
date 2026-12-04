@@ -11,7 +11,7 @@ import { Text } from './host';
 import { colors, radius } from './host';
 
 /** Tempo segurando parado até o item "levantar" (antes disso o gesto é da rolagem) e quanto o dedo pode mexer nesse tempo. */
-const HOLD_MS = 260;
+const HOLD_MS = 110;
 const SLOP = 10;
 
 /** Ordem salva primeiro (só ids que ainda existem), depois os ids novos na ordem padrão. */
@@ -153,7 +153,7 @@ export function EditItem({ id, sort, editing, drag = true, contains = false, see
       testID={testID}
       onLayout={onLayout}
       {...(editing && drag ? pan.panHandlers : {})}
-      style={[style, { zIndex: lifted ? 30 : 0 }, lifted && { transform: sort.pos.getTranslateTransform(), opacity: 0.92 }, ({ userSelect: 'none' } as object)]}
+      style={[style, { zIndex: lifted ? 30 : 0 }, lifted && { transform: [...sort.pos.getTranslateTransform(), { scale: 1.03 }], opacity: 0.95, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 }, ({ userSelect: 'none' } as object)]}
     >
       <Jiggle on={editing && !lifted && !contains} seed={seed}>
         <View pointerEvents={editing && !contains ? 'none' : 'auto'} style={over ? { opacity: 0.55 } : undefined}>

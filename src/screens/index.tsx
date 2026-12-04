@@ -413,7 +413,7 @@ export default function HealthHome() {
               key={id} id={id} sort={tileSort} editing={arranging} seed={i + 2} testID={`tile-${id}`} style={{ width: '48.5%' }}
               onHide={() => setLayout({ tileHidden: [...lay.tileHidden, id] })} onLongPress={arrange}
             >
-              <KpiTile testID={`kpi-${t.id}`} icon={t.icon} color={t.color} label={t.label} value={t.value} unit={t.unit} sub={t.sub} delta={t.delta} onPress={() => router.push(t.to)} onLongPress={arrange} style={{ flex: 0 }} />
+              <KpiTile testID={`kpi-${t.id}`} icon={t.icon} color={t.color} label={t.label} value={t.value} unit={t.unit} sub={t.sub} delta={t.delta} onPress={() => router.push(t.to)} onLongPress={arrange} fill={false} />
             </EditItem>
           );
         })}

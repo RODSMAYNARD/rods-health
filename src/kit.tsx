@@ -127,11 +127,11 @@ export function Delta({ diff, unit = '', higherIsBetter = true, digits = 0 }: { 
 }
 
 /** Cartão de indicador (grade de KPIs). */
-export function KpiTile({ icon, color, label, value, unit, sub, delta, onPress, onLongPress, testID, style }: {
-  icon: IconName; color: string; label: string; value: string; unit?: string; sub?: string; delta?: React.ReactNode; onPress?: () => void; onLongPress?: () => void; testID?: string; style?: StyleProp<ViewStyle>;
+export function KpiTile({ icon, color, label, value, unit, sub, delta, onPress, onLongPress, testID, style, fill = true }: {
+  fill?: boolean; icon: IconName; color: string; label: string; value: string; unit?: string; sub?: string; delta?: React.ReactNode; onPress?: () => void; onLongPress?: () => void; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[{ flex: 1, minWidth: 0, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 6 }, style]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[fill ? { flex: 1 } : null, { minWidth: 0, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 6 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name={icon} size={16} color={color} />
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flex: 1, fontSize: 13, fontWeight: '600', color }}>{label}</Text>
