@@ -129,7 +129,7 @@ export default function Activity() {
   ];
   // Semana em mini-anéis: últimos 7 dias terminando hoje (hoje destacado no fim); some se a semana não tiver nada
   const weekDays = Array.from({ length: 7 }, (_, i) => daysAgo(6 - i));
-  const week = weekDays.map((d) => ({ label: weekdayShort(d), day: d.getDate(), rings: ringsOf(byDate.get(dayKey(d))) }));
+  const week = weekDays.map((d, i) => ({ label: weekdayShort(d), day: d.getDate(), rings: ringsOf(byDate.get(dayKey(d))), today: i === 6 }));
   const hasWeek = weekDays.some((d) => {
     const x = byDate.get(dayKey(d));
     return !!x && [x.activeKcal, x.exerciseMin, x.steps].some((v) => v != null);

@@ -399,23 +399,30 @@ export function HealthNotice({ isSample, onPress }: { isSample: boolean; onPress
   );
 }
 
-/** Dias da semana da Saúde (opção AS1, 2026-11-23): mesmo desenho da faixa da H2 (sigla em cima, número dentro de um anel azul),
- * mas aqui o anel enche com a % da meta de passos (o último anel de `rings`). Escolhido = fundo azul claro. `onPress(i)` escolhe o dia. */
-export function WeekRings({ days, selected, onPress, size = 34 }: {
-  days: { label: string; day?: number; rings: { value: number; color: string }[] }[]; selected?: number; onPress?: (i: number) => void; size?: number;
+/** Dias da semana da Saúde: IDÊNTICO à faixa da H2 (`WeekStrip`, a oficial): mesmas medidas e cores. Dia com a meta de passos batida
+ * = anel azul inteiro e número azul; senão anel fino claro. Sigla de hoje em azul; escolhido = fundo azul claro; futuros apagados.
+ * `onPress(i)` escolhe o dia. */
+export function WeekRings({ days, selected, onPress, cellWidth = 44 }: {
+  days: { label: string; day?: number; rings: { value: number; color: string }[]; today?: boolean; future?: boolean }[]; selected?: number; onPress?: (i: number) => void; size?: number; cellWidth?: number;
 }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
       {days.map((d, i) => {
-        const on = selected === i;
-        const v = d.rings[d.rings.length - 1]?.value ?? 0;
+        const on = selected === i, today = !!d.today, future = !!d.future;
+        const done = (d.rings[d.rings.length - 1]?.value ?? 0) >= 1;
         return (
-          <Pressable key={i} onPress={onPress ? () => onPress(i) : undefined} disabled={!onPress} style={{ alignItems: 'center', gap: 5, paddingVertical: 8, paddingHorizontal: 4, borderRadius: 16, backgroundColor: on ? colors.primarySoft : 'transparent' }}>
+          <Pressable key={i} onPress={onPress ? () => onPress(i) : undefined} disabled={!onPress || future}
+            style={{ width: cellWidth, alignItems: 'center', gap: 6, paddingVertical: 9, borderRadius: 18, backgroundColor: on ? colors.primarySoft : 'transparent', opacity: future ? 0.45 : 1 }}>
             {/* PlainText: a sigla já vem no idioma do app (o dicionário trocaria "Sex" por "Sexo") */}
-            <PlainText style={{ fontSize: 11, lineHeight: 13, color: on ? colors.primary : colors.muted, fontWeight: on ? '800' : '600' }}>{d.label}</PlainText>
-            <Ring value={Math.min(1, v)} size={size} stroke={Math.max(2.4, size * 0.075)} color={colors.primary} track={colors.border}>
-              {d.day != null && <Text style={{ fontSize: Math.round(size * 0.38), lineHeight: Math.round(size * 0.46), fontWeight: on ? '800' : '600', color: colors.text }}>{d.day}</Text>}
-            </Ring>
+            <PlainText style={{ fontSize: 12, lineHeight: 14, fontWeight: on || today ? '800' : '600', color: today ? colors.primary : colors.muted }}>{d.label}</PlainText>
+            <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+              {!future && (
+                <Svg width={36} height={36} style={{ position: 'absolute' }}>
+                  <Circle cx={18} cy={18} r={15.5} fill="none" stroke={done ? colors.primary : colors.border} strokeWidth={done ? 2.6 : 1.6} />
+                </Svg>
+              )}
+              {d.day != null && <Text style={{ fontSize: 15, lineHeight: 18, fontWeight: on || today ? '800' : '600', color: done ? colors.primary : colors.text }}>{d.day}</Text>}
+            </View>
           </Pressable>
         );
       })}

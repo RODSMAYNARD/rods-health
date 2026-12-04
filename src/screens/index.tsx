@@ -484,9 +484,9 @@ export default function HealthHome() {
               const k = dayKey(d);
               const x = byDate.get(k);
               return (
-                <View testID={`health-day-${k}`} style={{ width: cw, alignItems: 'center', opacity: off > 0 ? 0.45 : 1 }}>
-                  <WeekRings size={34} selected={k === sel ? 0 : undefined} onPress={off > 0 ? undefined : () => setSel(k)}
-                    days={[{ label: weekdayShort(d), day: d.getDate(), rings: [{ value: x?.steps != null ? x.steps / Math.max(1, g.steps) : 0, color: MC.steps }] }]} />
+                <View testID={`health-day-${k}`} style={{ width: cw, alignItems: 'center' }}>
+                  <WeekRings cellWidth={cw} selected={k === sel ? 0 : undefined} onPress={off > 0 ? undefined : () => setSel(k)}
+                    days={[{ label: weekdayShort(d), day: d.getDate(), rings: [{ value: x?.steps != null ? x.steps / Math.max(1, g.steps) : 0, color: MC.steps }], today: off === 0, future: off > 0 }]} />
                 </View>
               );
             }} />
