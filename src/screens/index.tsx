@@ -304,7 +304,7 @@ export default function HealthHome() {
         <View testID="health-days" style={{ gap: 6 }}>
           <DayHeader day={new Date(`${sel}T12:00:00`)} onToday={() => setSel(todayKey())} testID="health-day-header" />
           {(
-            <DateScroller width={winW - 32} focus={new Date(`${sel}T12:00:00`)} renderDay={({ d, off, cw }) => {
+            <DateScroller width={winW - 32} focus={new Date(`${sel}T12:00:00`)} renderDay={({ d, off, cw }: { d: Date; off: number; cw: number }) => {
               const k = dayKey(d);
               const x = byDate.get(k);
               return (
