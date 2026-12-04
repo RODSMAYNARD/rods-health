@@ -1,0 +1,57 @@
+# rods-health
+
+Módulo de saúde e wearables (Apple Saúde no iOS, Health Connect no Android) usado pelo **Reps** e pelo **ProteinWay**.
+Lê sono, batimentos, VFC, passos, calorias, SpO2 etc. do cofre de saúde do sistema, acumula até 365 dias no aparelho
+(a 1ª leitura puxa 180 dias) e traz as telas Hoje, Sono, Coração, Atividade e Corpo, mais a tela de conexão.
+Os dados ficam SÓ no aparelho.
+
+## Instalar no app
+
+```powershell
+npm install github:RODSMAYNARD/rods-health
+npx expo install react-native-health-connect @kingstinct/react-native-healthkit react-native-nitro-modules expo-build-properties react-native-svg @react-native-async-storage/async-storage
+```
+
+> O repositório é privado: o `npm install` local usa o login do GitHub da máquina. No EAS Build é preciso dar acesso (token)
+> ao repositório ou torná-lo público; resolver isso antes do primeiro build com o módulo.
+
+## Ligar ao app (uma vez, antes de qualquer tela de saúde carregar)
+
+```ts
+// src/lib/healthHost.ts  (importar PRIMEIRO em cada rota de saúde e em quem usa o módulo)
+import { configureHealth } from 'rods-health';
+configureHealth({
+  appName: 'Reps',
+  storageKey: 'reps:health:v1',           // mantenha a chave antiga para não perder dados
+  colors, radius, tr, locale,             // tema e idioma do app
+  routes: { integrations: '/settings/integrations', measures: '/profile/measures', editProfile: '/profile/edit' },
+  useProfile: () => { const { profile } = useStore(); return { profile }; },   // { units, birthYear }
+  toDisplayDist, toDisplayWeight, weekdayShort,
+  ui: { Text, PlainText, Screen, Header, Btn, Empty, IconButton, Sheet, TextLink, BarChart, Dialog, Section, Toggle, DateScroller, DayHeader },
+});
+```
+
+## Rotas (arquivos finos no app)
+
+```tsx
+// src/app/health/sleep.tsx
+import '../../lib/healthHost';
+export { default } from 'rods-health/src/screens/sleep';
+```
+
+Telas: `index` (Hoje), `sleep`, `heart`, `activity`, `body` em `/health/*`, e `integrations` (Settings > Watches & Health).
+`import { RecoveryCard, WorkoutHeartRateCard } from 'rods-health/src/cards'` para os cartões do Início e do detalhe do treino.
+
+## Configuração nativa (no app.json de CADA app; exige build novo)
+
+- plugins: `react-native-health-connect`, `["@kingstinct/react-native-healthkit", { NSHealthShareUsageDescription, NSHealthUpdateUsageDescription, background: false }]`,
+  `["expo-build-properties", { android: { minSdkVersion: 26 } }]`.
+- `android.permissions`: `android.permission.health.` + `READ_SLEEP`, `READ_HEART_RATE`, `READ_RESTING_HEART_RATE`, `READ_HEART_RATE_VARIABILITY`,
+  `READ_STEPS`, `READ_EXERCISE`, `WRITE_EXERCISE`, `READ_ACTIVE_CALORIES_BURNED`, `READ_TOTAL_CALORIES_BURNED`, `READ_DISTANCE`, `READ_FLOORS_CLIMBED`,
+  `READ_OXYGEN_SATURATION`, `READ_RESPIRATORY_RATE`, `READ_VO2_MAX`, `READ_WEIGHT`, `READ_BODY_FAT`, `READ_HEALTH_DATA_HISTORY`.
+- Cada app precisa da própria declaração de Health Connect no Google Play, da capability HealthKit na Apple e da política de privacidade citando dados de saúde.
+
+## Textos
+
+Os textos-base estão em inglês (os mesmos do Reps). O app traduz pelo `tr` que entrega no `configureHealth`; as chaves novas ficam no
+dicionário do próprio app.

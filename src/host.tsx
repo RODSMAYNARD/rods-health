@@ -1,0 +1,97 @@
+/**
+ * Adaptador do app anfitrião (Reps, ProteinWay...).
+ *
+ * O módulo não conhece o tema, os textos nem os componentes do app: o app chama `configureHealth()` UMA vez, antes de
+ * qualquer tela de saúde ser carregada, e entrega o que o módulo precisa. Tudo aqui é lido na hora do uso (nada é
+ * guardado em constante de módulo), então tema claro/escuro e troca de idioma continuam funcionando.
+ */
+import React from 'react';
+import type { ComponentType } from 'react';
+
+export type Units = { weight: 'kg' | 'lbs'; distance: 'km' | 'mi'; body: 'cm' | 'in' };
+
+export const DEFAULT_ROUTES = {
+  /** Tela de conexão (Settings > Watches & Health), que o app monta com `HealthIntegrations`. */
+  integrations: '/settings/integrations',
+  /** Registrar medidas do corpo (atalho da tela Corpo). */
+  measures: '/profile/measures',
+  /** Editar perfil (pedir o ano de nascimento para as zonas de frequência cardíaca). */
+  editProfile: '/profile/edit',
+};
+
+export type HealthUi = {
+  Text: ComponentType<any>; PlainText: ComponentType<any>;
+  Screen: ComponentType<any>; Header: ComponentType<any>; Btn: ComponentType<any>; Empty: ComponentType<any>;
+  IconButton: ComponentType<any>; Sheet: ComponentType<any>; TextLink: ComponentType<any>;
+  BarChart: ComponentType<any>; Dialog: ComponentType<any>; Section: ComponentType<any>; Toggle: ComponentType<any>;
+  DateScroller: ComponentType<any>; DayHeader: ComponentType<any>;
+};
+
+export type HealthHost = {
+  /** Chave do AsyncStorage onde os dados de saúde ficam no aparelho (Reps usa 'reps:health:v1'). */
+  storageKey?: string;
+  /** Nome do app, usado nos textos (ex.: "Reps reads sleep..." vira "ProteinWay reads sleep..."). Os textos-base são os do Reps. */
+  appName: string;
+  /** Paleta do app (objeto mutável: pode trocar de claro para escuro) e raios de borda. */
+  colors: Record<string, any>;
+  radius: Record<string, number>;
+  tr: (text: string) => string;
+  locale: () => string;
+  routes?: Partial<typeof DEFAULT_ROUTES>;
+  /** Perfil do usuário: unidades e ano de nascimento (zonas de FC = 220 - idade). */
+  useProfile: () => { profile: { units: Units; birthYear?: number | null } };
+  toDisplayDist: (meters: number, units: Units) => number;
+  toDisplayWeight: (kg: number, units: Units) => number;
+  weekdayShort: (d: Date) => string;
+  ui: HealthUi;
+};
+
+let H: HealthHost | null = null;
+export function setHost(h: HealthHost) { H = h; }
+export function host(): HealthHost {
+  if (!H) throw new Error('rods-health: chame configureHealth() antes de usar as telas de saúde.');
+  return H;
+}
+
+/** Objeto que sempre devolve o valor ATUAL do app (paleta que muda de tema, etc.). */
+function live<T extends object>(get: () => T): T {
+  return new Proxy({} as T, {
+    get: (_, k) => (get() as any)[k],
+    has: (_, k) => k in get(),
+    ownKeys: () => Reflect.ownKeys(get()),
+    getOwnPropertyDescriptor: (_, k) => { const d = Reflect.getOwnPropertyDescriptor(get(), k); return d ? { ...d, configurable: true } : undefined; },
+  });
+}
+
+export const colors: any = live(() => host().colors);
+export const radius: any = live(() => host().radius);
+export const routes: typeof DEFAULT_ROUTES = live(() => ({ ...DEFAULT_ROUTES, ...(host().routes ?? {}) }));
+
+export const appName = () => host().appName;
+export const tr = (text: string) => host().tr(text);
+export const locale = () => host().locale();
+export const toDisplayDist = (m: number, u: Units) => host().toDisplayDist(m, u);
+export const toDisplayWeight = (kg: number, u: Units) => host().toDisplayWeight(kg, u);
+export const weekdayShort = (d: Date) => host().weekdayShort(d);
+export const useHealthProfile = () => host().useProfile();
+
+const ui = (k: keyof HealthUi): ComponentType<any> => {
+  const C = (props: any) => { const X = host().ui[k]; return <X {...props} />; };
+  C.displayName = `Health.${k}`;
+  return C;
+};
+export const Text = ui('Text');
+export const PlainText = ui('PlainText');
+export const Screen = ui('Screen');
+export const Header = ui('Header');
+export const Btn = ui('Btn');
+export const Empty = ui('Empty');
+export const IconButton = ui('IconButton');
+export const Sheet = ui('Sheet');
+export const TextLink = ui('TextLink');
+export const BarChart = ui('BarChart');
+export const Dialog = ui('Dialog');
+export const Section = ui('Section');
+export const Toggle = ui('Toggle');
+export const DateScroller = ui('DateScroller');
+export const DayHeader = ui('DayHeader');
