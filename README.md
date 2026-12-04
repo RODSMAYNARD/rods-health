@@ -12,8 +12,7 @@ npm install github:RODSMAYNARD/rods-health
 npx expo install react-native-health-connect @kingstinct/react-native-healthkit react-native-nitro-modules expo-build-properties react-native-svg @react-native-async-storage/async-storage
 ```
 
-> O repositório é privado: o `npm install` local usa o login do GitHub da máquina. No EAS Build é preciso dar acesso (token)
-> ao repositório ou torná-lo público; resolver isso antes do primeiro build com o módulo.
+> O repositório é PÚBLICO (decisão do dono, 2026-12-04), então o EAS Build instala sem token. Nunca commitar chaves aqui.
 
 ## Ligar ao app (uma vez, antes de qualquer tela de saúde carregar)
 
