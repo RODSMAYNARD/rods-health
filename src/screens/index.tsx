@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiTile, LegendRow, MC, Ring, WeekRings, type IconName } from '../kit';
+import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, KpiTile, VitalRanges, LegendRow, MC, Ring, WeekRings, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Header, IconButton, Screen, Sheet, TextLink } from '../host';
@@ -66,11 +66,11 @@ const withUnit = (txt: string, unit?: string) => (unit ? `${txt} ${unit}` : txt)
  * Faixa = média ± `tol` (fração da média; com `abs`, em pontos: SpO2).
  */
 const HRV_TOL = 0.2;
-const VITALS: { id: string; label: string; f: Num; tol: number; abs?: boolean }[] = [
-  { id: 'rhr', label: 'Resting HR', f: (d) => d.restingHr, tol: 0.1 },
-  { id: 'hrv', label: 'HRV', f: (d) => d.hrv, tol: HRV_TOL },
-  { id: 'spo2', label: 'Blood oxygen', f: (d) => d.spo2, tol: 2, abs: true },
-  { id: 'resp', label: 'Breathing', f: (d) => d.respRate, tol: 0.1 },
+const VITALS: { id: string; label: string; unit: string; f: Num; tol: number; abs?: boolean }[] = [
+  { id: 'rhr', label: 'Resting HR', unit: 'bpm', f: (d) => d.restingHr, tol: 0.1 },
+  { id: 'hrv', label: 'HRV', unit: 'ms', f: (d) => d.hrv, tol: HRV_TOL },
+  { id: 'spo2', label: 'Blood oxygen', unit: '%', f: (d) => d.spo2, tol: 2, abs: true },
+  { id: 'resp', label: 'Breathing', unit: '/min', f: (d) => d.respRate, tol: 0.1 },
 ];
 /** Mínimo de medidas nos 14 dias anteriores para comparar (com 1 ou 2 a "média" engana). */
 const MIN_BASE = 3;
@@ -311,7 +311,13 @@ export default function HealthHome() {
   // Sinais vitais na faixa (só os que têm valor no dia e média com 3+ medidas)
   const vitals = VITALS.flatMap((v) => {
     const c = vsUsual(v.f);
-    return c ? [{ label: v.label, ok: v.abs ? Math.abs(c.diff) <= v.tol : Math.abs(c.pct) <= v.tol }] : [];
+    if (!c) return [];
+    const dev = v.abs ? v.tol : c.base * v.tol; // meia largura da faixa típica
+    const fmt = (x: number) => (v.id === 'resp' || v.id === 'spo2' ? n1(x) : n0(x));
+    const ok = Math.abs(c.diff) <= dev;
+    const d = c.diff, sign = d > 0 ? '+' : d < 0 ? '−' : '';
+    const diffTxt = Math.abs(d) < dev * 0.15 ? tr('steady') : `${sign}${fmt(Math.abs(d))} ${tr('vs avg')}`;
+    return [{ label: v.label, value: fmt(c.cur), unit: v.unit, cur: c.cur, lo: c.base - dev, hi: c.base + dev, ok, loTxt: fmt(c.base - dev), hiTxt: fmt(c.base + dev), diffTxt }];
   });
 
   const box = { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 } as const;
@@ -397,7 +403,10 @@ export default function HealthHome() {
           <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Vitals</Text>
           <Ionicons name="chevron-forward" size={14} color={colors.faint} />
         </View>
-        <InRangeChips items={vitals} />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text style={{ flex: 1, fontSize: 13, color: colors.muted }}>{vitals.filter((x) => x.ok).length}/{vitals.length} {tr('metrics within your range')}</Text>
+        </View>
+        <VitalRanges items={vitals} />
       </Pressable>
     ),
     // Todos os indicadores do dia: cada um treme, esconde e arrasta por conta própria
