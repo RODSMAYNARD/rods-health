@@ -176,7 +176,7 @@ export default function HealthHome() {
       right={arranging
         ? <TextLink title="Done" onPress={() => setArranging(false)} testID="health-arrange-done" />
         : (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <IconButton name="apps-outline" onPress={() => setArranging(true)} testID="health-arrange" />
             <IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />
           </View>
