@@ -177,6 +177,7 @@ export default function HealthHome() {
         ? <TextLink title="Done" onPress={() => setArranging(false)} testID="health-arrange-done" />
         : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <IconButton name="albums-outline" onPress={() => router.push('/health/dashboard' as Href)} testID="health-dashboard-open" />
             <IconButton name="apps-outline" onPress={() => setArranging(true)} testID="health-arrange" />
             <IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />
           </View>
