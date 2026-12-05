@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { METRIC, METRICS, DEFAULT_DASH, hasDataFor, type Ctx, type MetricDef } from '../catalog';
 import { dayKey, setDash, setSample, todayKey, useHealth, type DashItem } from '../health';
 import { Btn, colors, Header, IconButton, radius, Screen, Text, TextLink, toDisplayDist, toDisplayWeight, tr, useHealthProfile } from '../host';
@@ -86,7 +86,7 @@ export default function HealthDashboard() {
   const h = useHealth();
   const { profile } = useHealthProfile();
   const units = profile.units;
-  const { width } = useWindowDimensions();
+  const [cw, setCw] = useState(0);
   const [sel, setSel] = useState(todayKey);
   const [draft, setDraft] = useState<DashItem[] | null>(null); // não nulo = modo edição
   const [menu, setMenu] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export default function HealthDashboard() {
     days: h.days, today: h.today, goals: h.goals, sel, isToday: sel === todayKey(), units,
     toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units),
   }), [h.days, h.today, h.goals, sel, units]);
-  const half = (width - 32 - 12) / 2;
+  const half = cw > 0 ? (cw - 12) / 2 : 150;
 
   const shiftDay = (n: number) => { const d = new Date(`${sel}T12:00:00`); d.setDate(d.getDate() + n); const k = dayKey(d); if (k <= todayKey()) setSel(k); };
   const edit = () => setDraft(items);
@@ -116,7 +116,7 @@ export default function HealthDashboard() {
     return (
       <Screen>
         <Header title={m ? m.label : 'Add widget'} right={<TextLink title="Back" onPress={() => (pick.metric && !pick.changing ? setPick({}) : setPick(null))} testID="dash-pick-back" />} />
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} testID="dash-pick">
+        <ScrollView onLayout={(e) => setCw(e.nativeEvent.layout.width - 32)} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40, flexDirection: 'row', flexWrap: 'wrap' }} testID="dash-pick">
           {!m && (() => {
             const ok = METRICS.filter((x) => hasDataFor(x, ctx)), no = METRICS.filter((x) => !hasDataFor(x, ctx));
             const row = (x: MetricDef) => (
@@ -188,7 +188,7 @@ export default function HealthDashboard() {
             <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{new Date(`${sel}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</Text>
             <IconButton name="chevron-forward" onPress={() => shiftDay(1)} testID="dash-next" />
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{cards}</View>
+          <View onLayout={(e) => setCw(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{cards}</View>
         </ScrollView>
       )}
       {editing && (
