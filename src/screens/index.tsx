@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, KpiTile, VitalRanges, LegendRow, MC, Ring, WeekRings, type IconName } from '../kit';
+import { ActivityPanel, Delta, fmtNum, GaugeCard, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, WeekRings, type GaugeSpec, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Header, IconButton, Screen, Sheet, TextLink } from '../host';
@@ -19,7 +19,7 @@ import { applyOrder, EditItem, HiddenTray, moveKey, shiftKey, useSortable } from
 import { colors, radius } from '../host';
 
 type Num = (d: DayHealth) => number | undefined;
-type Tile = { id: string; icon: IconName; color: string; label: string; value: string; unit?: string; sub?: string; delta?: ReactNode; to: Href };
+type Tile = { id: string; icon: IconName; color: string; label: string; value: string; unit?: string; sub?: string; delta?: ReactNode; to: Href; gauge?: GaugeSpec };
 /** Frase do resumo do dia: `text` = chave do dicionário (frase inteira, sem o ponto); `a` (negrito) e `b` = números, fora da chave. */
 type Fact = { id: string; text: string; tone: -1 | 0 | 1; w: number; a?: string; b?: string };
 
@@ -264,6 +264,63 @@ export default function HealthHome() {
   const fat = latest((d) => d.bodyFatPct);
   add((d) => d.bodyFatPct, { id: 'fat', icon: 'body-outline', color: MC.fat, label: 'Body fat', ...val(fat?.v, n1, '%'), sub: fat ? shortDate(fat.date) : undefined, to: '/health/body' });
 
+  // ---- Medidores (estilo painel de relógio): cada indicador ganha um arco e um rodapé ----
+  const okC = colors.success, warnC = colors.warn;
+  const days7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(`${sel}T12:00:00`); d.setDate(d.getDate() - (6 - i)); return d; });
+  const barLabels = days7.map((d) => weekdayShort(d).charAt(0));
+  const bars7 = (f: Num) => days7.map((d) => { const x = byDate.get(dayKey(d)); return x ? f(x) : undefined; });
+  const bandOf = (f: Num, tol: number, abs?: boolean) => {
+    const u = vsUsual(f);
+    if (!u) return {};
+    const dev = abs ? tol : u.base * tol, half = Math.max(dev, 1e-6);
+    const min = u.base - dev - half, span = (dev + half) * 2;
+    const ok = Math.abs(u.diff) <= dev;
+    return { frac: (u.cur - min) / span, zones: [{ to: 0.25, color: warnC }, { to: 0.75, color: okC }, { to: 1, color: warnC }], status: { text: tr(ok ? 'In your usual range' : u.diff > 0 ? 'Above your usual' : 'Below your usual'), color: ok ? okC : warnC } };
+  };
+  /** Estresse (indicador nosso, 0–100): VFC mais baixa e FC de repouso mais alta que a média dos 14 dias anteriores = mais estresse. */
+  const stressOf = (d: DayHealth) => {
+    const prior = h.days.filter((x) => x.date < d.date).slice(-14);
+    const hs = prior.map((x) => x.hrv).filter(num), rs = prior.map((x) => x.restingHr).filter(num);
+    const hb = mean(hs), rb = mean(rs);
+    if (d.hrv == null || hb == null || hs.length < MIN_BASE) return undefined;
+    const rDev = d.restingHr != null && rb ? (d.restingHr - rb) / rb : 0;
+    return Math.round(Math.max(0, Math.min(100, 35 + 120 * ((hb - d.hrv) / hb) + 150 * rDev)));
+  };
+  const stress = day ? stressOf(day) : undefined;
+  const stressLabel = (v: number) => (v < 25 ? 'Relaxed' : v < 50 ? 'Mild' : v < 75 ? 'Moderate' : 'High');
+  const stressColor = (v: number) => (v < 25 ? '#22C55E' : v < 50 ? '#A3D35C' : v < 75 ? '#F59E0B' : '#EF4444');
+  if (ever((d) => d.hrv)) {
+    tiles.push({ id: 'stress', icon: 'happy-outline', color: '#22C55E', label: 'Stress', ...val(stress, n0), to: '/health/heart',
+      gauge: { frac: stress != null ? stress / 100 : undefined, zones: [{ to: 0.25, color: '#22C55E' }, { to: 0.5, color: '#A3D35C' }, { to: 0.75, color: '#F59E0B' }, { to: 1, color: '#EF4444' }],
+        status: stress != null ? { text: tr(stressLabel(stress)), color: stressColor(stress) } : undefined, bars: days7.map((d) => stressOf(byDate.get(dayKey(d)) ?? { date: dayKey(d) })), barLabels } });
+  }
+  const cumSteps = isToday && h.today?.date === sel ? (() => { let c = 0; return h.today.stepsByHour.slice(0, hourNow() + 1).map((v) => (c += v)); })() : undefined;
+  const hrLine = isToday && h.today?.date === sel && h.today.hr.length > 3 ? h.today.hr.map((p) => p.bpm) : undefined;
+  const maxDist14 = Math.max(0, ...h.days.filter((d) => d.date <= sel).slice(-14).map((d) => d.distanceM ?? 0));
+  const progress = (cur: number | undefined, goal: number) => (cur != null ? cur / Math.max(1, goal) : undefined);
+  const HRZONES = [{ to: 0.2, color: '#38BDF8' }, { to: 0.4, color: '#22C55E' }, { to: 0.6, color: '#FACC15' }, { to: 0.8, color: '#F97316' }, { to: 1, color: '#EF4444' }];
+  const gaugeFor: Record<string, GaugeSpec> = {
+    hrv: { ...bandOf((d) => d.hrv, HRV_TOL), bars: bars7((d) => d.hrv), barLabels },
+    steps: { frac: progress(day?.steps, g.steps), line: cumSteps, bars: cumSteps ? undefined : bars7((d) => d.steps), barLabels: cumSteps ? undefined : barLabels },
+    distance: { frac: day?.distanceM != null ? day.distanceM / Math.max(1, maxDist14, day.distanceM) : undefined, bars: bars7((d) => d.distanceM), barLabels },
+    avghr: { frac: day?.avgHr != null ? (day.avgHr - 40) / 140 : undefined, zones: HRZONES, line: hrLine, bars: hrLine ? undefined : bars7((d) => d.avgHr), barLabels: hrLine ? undefined : barLabels },
+    vo2: { frac: vo2 ? (vo2.v - 20) / 40 : undefined, zones: [{ to: 0.25, color: '#EF4444' }, { to: 0.5, color: '#F59E0B' }, { to: 0.75, color: '#A3D35C' }, { to: 1, color: '#22C55E' }] },
+    sleep: { frac: progress(day?.sleepMin, g.sleepMin), bars: bars7((d) => d.sleepMin), barLabels },
+    rhr: { ...bandOf((d) => d.restingHr, 0.1), bars: bars7((d) => d.restingHr), barLabels },
+    active: { frac: progress(day?.activeKcal, g.moveKcal), bars: bars7((d) => d.activeKcal), barLabels },
+    total: { bars: bars7((d) => d.totalKcal), barLabels },
+    floors: { frac: progress(day?.floors, g.floors), bars: bars7((d) => d.floors), barLabels },
+    exercise: { frac: progress(day?.exerciseMin, g.exerciseMin), bars: bars7((d) => d.exerciseMin), barLabels },
+    spo2: { ...bandOf((d) => d.spo2, 2, true), bars: bars7((d) => d.spo2), barLabels },
+    resp: { ...bandOf((d) => d.respRate, 0.1), bars: bars7((d) => d.respRate), barLabels },
+    weight: { bars: bars7((d) => d.weightKg), barLabels },
+    fat: { bars: bars7((d) => d.bodyFatPct), barLabels },
+  };
+  tiles.forEach((t) => { if (!t.gauge) t.gauge = gaugeFor[t.id]; });
+  // Ordem padrão (2026-12-05): primeiro os medidores principais, na ordem do painel de referência
+  const FIRST = ['stress', 'hrv', 'steps', 'distance', 'avghr', 'vo2'];
+  tiles.sort((a, b) => (FIRST.indexOf(a.id) < 0 ? 99 : FIRST.indexOf(a.id)) - (FIRST.indexOf(b.id) < 0 ? 99 : FIRST.indexOf(b.id)));
+
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)
   const rings: { id: string; icon: IconName; color: string; v?: number; goal: number; unit?: string }[] = [
     { id: 'move', icon: 'flame', color: MC.move, v: day?.activeKcal, goal: g.moveKcal, unit: 'kcal' },
@@ -422,7 +479,7 @@ export default function HealthHome() {
               key={id} id={id} sort={tileSort} editing={arranging} seed={i + 2} testID={`tile-${id}`} style={{ width: '48.5%' }}
               onHide={() => setLayout({ tileHidden: [...lay.tileHidden, id] })} onLongPress={arrange}
             >
-              <KpiTile testID={`kpi-${t.id}`} icon={t.icon} color={t.color} label={t.label} value={t.value} unit={t.unit} sub={t.sub} delta={t.delta} onPress={() => router.push(t.to)} onLongPress={arrange} fill={false} />
+              <GaugeCard testID={`kpi-${t.id}`} icon={t.icon} color={t.color} label={t.label} value={t.value} unit={t.unit} sub={t.sub} gauge={t.gauge ?? {}} onPress={() => router.push(t.to)} onLongPress={arrange} />
             </EditItem>
           );
         })}
