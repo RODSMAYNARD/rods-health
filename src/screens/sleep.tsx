@@ -189,7 +189,7 @@ export default function SleepScreen() {
             <NightHero night={night} goal={goal} days={h.days} />
 
             <HTitle title="Sleep stages" />
-            <StagesCard night={night} />
+            <StagesCard night={night} hr={h.today?.date === night.date ? h.today.hr : undefined} />
           </>
         )}
 
@@ -325,7 +325,7 @@ function NightLine({ night }: { night: DayHealth }) {
  * Estágios: hipnograma (só nas últimas 7 noites), barra empilhada e uma linha por estágio com a parte da noite (barra)
  * e a faixa típica (moldura na mesma escala), mais o selo dentro/abaixo/acima da faixa.
  */
-function StagesCard({ night }: { night: DayHealth }) {
+function StagesCard({ night, hr }: { night: DayHealth; hr?: { t: number; bpm: number }[] }) {
   const staged = hasBreakdown(night);
   const mins: Record<StageKey, number> = { deep: night.deepMin ?? 0, light: night.lightMin ?? 0, rem: night.remMin ?? 0, awake: night.awakeMin ?? 0 };
   const total = mins.deep + mins.light + mins.rem + mins.awake || 1;
@@ -333,7 +333,7 @@ function StagesCard({ night }: { night: DayHealth }) {
     <HCard>
       {/* Sem estágios de verdade, o "stages" guardado é um bloco único de "leve": não desenhar hipnograma falso. */}
       {staged && night.stages?.length ? (
-        <Hypnogram segs={night.stages} />
+        <Hypnogram segs={night.stages} hr={hr} spo2={night.spo2} />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name="information-circle-outline" size={18} color={colors.muted} />
