@@ -97,7 +97,7 @@ export default function HealthDashboard() {
     days: h.days, today: h.today, goals: h.goals, sel, isToday: sel === todayKey(), units,
     toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units),
   }), [h.days, h.today, h.goals, sel, units]);
-  const half = cw > 0 ? (cw - 12) / 2 : 150;
+  const half = cw > 0 ? Math.floor((cw - 12) / 2) - 1 : 150;
 
   const shiftDay = (n: number) => { const d = new Date(`${sel}T12:00:00`); d.setDate(d.getDate() + n); const k = dayKey(d); if (k <= todayKey()) setSel(k); };
   const edit = () => setDraft(items);
