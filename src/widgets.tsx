@@ -142,15 +142,16 @@ export function WChart({ s, color, height, labels = true }: { s: Series; color: 
         </Svg>
       );
     }
-    const n = s.data.length, gap = 6, bw = Math.max(4, (w - gap * (n - 1)) / n);
-    const all = s.data.flatMap((d) => [d.hi, d.lo]).filter((x): x is number => x != null);
+    const sr = s as Extract<Series, { kind: 'range' }>;
+    const n = sr.data.length, gap = 6, bw = Math.max(4, (w - gap * (n - 1)) / n);
+    const all = sr.data.flatMap((d) => [d.hi, d.lo]).filter((x): x is number => x != null);
     const lo = Math.min(...all), hi = Math.max(...all), span = Math.max(1e-9, hi - lo);
     const Y = (v: number) => H - 6 - ((v - lo) / span) * (H - 12);
     return (
       <Svg width={w} height={H}>
-        {s.data.map((d, i) => [
-          d.hi != null ? <Rect key={`h${i}`} x={i * (bw + gap)} y={Y(d.hi) - 4} width={bw} height={8} rx={2} fill={s.colorHi} /> : null,
-          d.lo != null ? <Rect key={`l${i}`} x={i * (bw + gap)} y={Y(d.lo) - 4} width={bw} height={8} rx={2} fill={s.colorLo} /> : null,
+        {sr.data.map((d, i) => [
+          d.hi != null ? <Rect key={`h${i}`} x={i * (bw + gap)} y={Y(d.hi) - 4} width={bw} height={8} rx={2} fill={sr.colorHi} /> : null,
+          d.lo != null ? <Rect key={`l${i}`} x={i * (bw + gap)} y={Y(d.lo) - 4} width={bw} height={8} rx={2} fill={sr.colorLo} /> : null,
         ])}
       </Svg>
     );

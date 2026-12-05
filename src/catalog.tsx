@@ -9,7 +9,7 @@ import type { Series, WSpec, Zone } from './widgets';
 import type { Href } from 'expo-router';
 
 export type Ctx = { days: DayHealth[]; today: Intraday | null; goals: Goals; sel: string; isToday: boolean; units: { weight: 'kg' | 'lbs'; distance: 'km' | 'mi' }; toDist: (m: number) => number; toWeight: (kg: number) => number };
-export type MetricDef = { id: string; label: string; icon: WSpec['icon']; color: string; to: Href; build: (c: Ctx) => WSpec; special?: 'goals' | 'day24'; variants?: number };
+export type MetricDef = { short?: string; id: string; label: string; icon: WSpec['icon']; color: string; to: Href; build: (c: Ctx) => WSpec; special?: 'goals' | 'day24'; variants?: number };
 
 const n = (v: number | undefined | null, d = 0) => (v == null || !isFinite(v) ? '–' : v.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d }));
 const num = (x: unknown): x is number => typeof x === 'number' && isFinite(x);
