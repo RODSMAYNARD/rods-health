@@ -1,0 +1,276 @@
+/**
+ * Widgets da Saúde (2026-12-05): cada métrica tem 5 variações, como no painel de relógio de referência, no NOSSO visual:
+ *  1 medidor · 2 medidor + gráfico · 3 valor + faixa · 4 largo (valor + gráfico) · 5 grande (valor + estatísticas + gráfico).
+ * `Widget` desenha qualquer `WSpec`; o catálogo (`WIDGETS`) monta o `WSpec` de cada métrica a partir dos dados do dia.
+ */
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+import { fmtNum, MC, type IconName } from './kit';
+import { colors, radius, PlainText, Text } from './host';
+
+export type Zone = { to: number; color: string };
+export type Series =
+  | { kind: 'bars'; data: (number | undefined)[]; labels?: string[]; colors?: (string | undefined)[]; goal?: number; band?: [number, number] }
+  | { kind: 'stack'; data: { a: number; b: number }[]; labels?: string[]; colorA: string; colorB: string; goal?: number }
+  | { kind: 'line' | 'area'; data: number[]; labels?: string[]; goal?: number; band?: [number, number]; bands?: { from: number; to: number; color: string }[] }
+  | { kind: 'stages'; segs: { s: 'awake' | 'light' | 'deep' | 'rem'; a: number; b: number }[]; labels?: string[] }
+  | { kind: 'range'; data: { hi?: number; lo?: number }[]; labels?: string[]; colorHi: string; colorLo: string };
+export type WSpec = {
+  label: string; short?: string; icon: IconName; color: string;
+  value: string; unit?: string; value2?: string;
+  status?: { text: string; color: string }; sub?: string;
+  goalText?: string;
+  frac?: number; zones?: Zone[]; marker?: boolean;
+  bar?: { zones: Zone[]; at?: number };
+  series?: Series;
+  stats?: { v: string; l: string }[];
+  legend?: { c: string; l: string; v: string }[];
+  seg?: { v: number; color: string }[];
+  noData?: boolean;
+};
+
+const A0 = 160, SWEEP = 220;
+const pt = (cx: number, cy: number, r: number, deg: number) => ({ x: cx + r * Math.cos((deg * Math.PI) / 180), y: cy + r * Math.sin((deg * Math.PI) / 180) });
+const arc = (cx: number, cy: number, r: number, f0: number, f1: number) => {
+  const a = pt(cx, cy, r, A0 + SWEEP * f0), b = pt(cx, cy, r, A0 + SWEEP * f1);
+  return `M ${a.x} ${a.y} A ${r} ${r} 0 ${SWEEP * (f1 - f0) > 180 ? 1 : 0} 1 ${b.x} ${b.y}`;
+};
+
+/** Medidor em arco: com `zones` = faixas coloridas e marcador; sem = trilho cinza e arco de progresso. */
+export function Arc({ frac, zones, color, marker, size = 1 }: { frac?: number; zones?: Zone[]; color: string; marker?: boolean; size?: number }) {
+  const W = 120, H = 100, cx = 60, cy = 56, r = 46, sw = 9;
+  const f = frac == null ? undefined : Math.max(0, Math.min(1, frac));
+  let prev = 0;
+  const dot = f != null ? pt(cx, cy, r, A0 + SWEEP * f) : null;
+  return (
+    <Svg width={W * size} height={H * size} viewBox={`0 0 ${W} ${H}`}>
+      {zones?.length
+        ? zones.map((z, i) => { const f0 = prev; prev = z.to; return <Path key={i} d={arc(cx, cy, r, f0 + 0.008, Math.max(f0 + 0.012, z.to - 0.008))} stroke={z.color} strokeWidth={sw} strokeLinecap="round" fill="none" />; })
+        : <Path d={arc(cx, cy, r, 0, 1)} stroke={colors.border} strokeWidth={sw} strokeLinecap="round" fill="none" />}
+      {!zones?.length && f != null && f > 0.004 && <Path d={arc(cx, cy, r, 0, Math.max(0.012, f))} stroke={color} strokeWidth={sw} strokeLinecap="round" fill="none" />}
+      {(marker || zones?.length) && dot && <Circle cx={dot.x} cy={dot.y} r={7} fill={colors.surface} stroke={colors.text} strokeWidth={3} />}
+    </Svg>
+  );
+}
+
+const Dot = ({ c }: { c: string }) => <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c }} />;
+
+/** Barra de progresso (meta) ou barra de faixas com marcador. */
+function Track({ color, frac, bar, seg }: { color: string; frac?: number; bar?: WSpec['bar']; seg?: WSpec['seg'] }) {
+  if (seg?.length) {
+    const t = seg.reduce((s, x) => s + x.v, 0) || 1;
+    return <View style={{ flexDirection: 'row', gap: 2, height: 8, borderRadius: 4, overflow: 'hidden' }}>{seg.map((x, i) => <View key={i} style={{ flex: x.v / t, backgroundColor: x.color }} />)}</View>;
+  }
+  if (bar) {
+    let prev = 0;
+    return (
+      <View style={{ height: 14, justifyContent: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: 2, height: 8, borderRadius: 4, overflow: 'hidden' }}>
+          {bar.zones.map((z, i) => { const w = z.to - prev; prev = z.to; return <View key={i} style={{ flex: Math.max(0.001, w), backgroundColor: z.color }} />; })}
+        </View>
+        {bar.at != null && <View style={{ position: 'absolute', left: `${Math.max(2, Math.min(98, bar.at * 100))}%`, marginLeft: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.surface, borderWidth: 3, borderColor: colors.text }} />}
+      </View>
+    );
+  }
+  const f = Math.max(0, Math.min(1, frac ?? 0));
+  return (
+    <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' }}>
+      <View style={{ width: `${f * 100}%`, height: '100%', borderRadius: 4, backgroundColor: color }} />
+    </View>
+  );
+}
+
+const STAGE = () => ({ awake: MC.awake, rem: '#E040C8', light: '#1E9BF0', deep: '#0B57A6' } as const);
+const STAGE_Y = { awake: 0, rem: 1, light: 2, deep: 3 } as const;
+
+/** Gráfico do widget (barras, empilhadas, linha/área, hipnograma, faixas de máx/mín). */
+export function WChart({ s, color, height, labels = true }: { s: Series; color: string; height: number; labels?: boolean }) {
+  const [w, setW] = useState(0);
+  const lab = s.labels;
+  const body = (() => {
+    if (w <= 0) return null;
+    const H = height;
+    if (s.kind === 'bars' || s.kind === 'stack') {
+      const n = s.data.length, gap = n > 12 ? 2 : 6, bw = (w - gap * (n - 1)) / n;
+      const vals = s.kind === 'bars' ? s.data.map((v) => v ?? 0) : s.data.map((v) => v.a + v.b);
+      const max = Math.max(1e-9, s.goal ?? 0, ...vals) * 1.05;
+      const y = (v: number) => H - Math.max(0, v / max) * (H - 2);
+      return (
+        <Svg width={w} height={H}>
+          {s.kind === 'bars' && s.band && <Rect x={0} y={y(s.band[1])} width={w} height={Math.max(2, y(s.band[0]) - y(s.band[1]))} fill={color} opacity={0.14} />}
+          {s.kind === 'bars' && s.data.map((v, i) => (
+            v == null
+              ? <Rect key={i} x={i * (bw + gap)} y={H - 3} width={bw} height={3} rx={2} fill={colors.border} />
+              : <Rect key={i} x={i * (bw + gap)} y={y(v)} width={bw} height={Math.max(3, H - y(v))} rx={Math.min(3, bw / 2)} fill={s.colors?.[i] ?? (i === n - 1 ? color : color)} opacity={s.colors?.[i] ? 1 : i === n - 1 ? 1 : 0.38} />
+          ))}
+          {s.kind === 'stack' && s.data.map((v, i) => [
+            <Rect key={`a${i}`} x={i * (bw + gap)} y={y(v.a)} width={bw} height={Math.max(2, H - y(v.a))} rx={2} fill={s.colorA} />,
+            v.b > 0 ? <Rect key={`b${i}`} x={i * (bw + gap)} y={y(v.a + v.b)} width={bw} height={Math.max(2, y(v.a) - y(v.a + v.b) - 1)} rx={2} fill={s.colorB} /> : null,
+          ])}
+          {s.goal != null && <Line x1={0} x2={w} y1={y(s.goal)} y2={y(s.goal)} stroke={colors.faint} strokeWidth={1} strokeDasharray="4 4" />}
+        </Svg>
+      );
+    }
+    if (s.kind === 'line' || s.kind === 'area') {
+      const d = s.data;
+      if (d.length < 2) return null;
+      const all = [...d, ...(s.band ?? []), ...(s.bands?.flatMap((b) => [b.from, b.to]) ?? [])];
+      const lo = Math.min(...all), hi = Math.max(...all), span = Math.max(1e-9, hi - lo);
+      const X = (i: number) => 4 + (i / (d.length - 1)) * (w - 8);
+      const Y = (v: number) => H - 5 - ((v - lo) / span) * (H - 10);
+      const pts = d.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
+      const last = { x: X(d.length - 1), y: Y(d[d.length - 1]) };
+      return (
+        <Svg width={w} height={H}>
+          {s.bands?.map((b, i) => <Rect key={i} x={0} y={Y(b.to)} width={w} height={Math.max(1, Y(b.from) - Y(b.to))} fill={b.color} opacity={0.22} />)}
+          {s.band && <Rect x={0} y={Y(s.band[1])} width={w} height={Math.max(2, Y(s.band[0]) - Y(s.band[1]))} fill={color} opacity={0.14} />}
+          {s.goal != null && <Line x1={0} x2={w} y1={Y(s.goal)} y2={Y(s.goal)} stroke={colors.faint} strokeWidth={1} strokeDasharray="4 4" />}
+          {s.kind === 'area' && <Path d={`M ${X(0)} ${H} L ${pts.split(' ').join(' L ')} L ${last.x} ${H} Z`} fill={color} opacity={0.14} />}
+          <Polyline points={pts} fill="none" stroke={s.bands ? colors.text : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <Circle cx={last.x} cy={last.y} r={3.5} fill={s.bands ? colors.text : color} />
+        </Svg>
+      );
+    }
+    if (s.kind === 'stages') {
+      const a0 = Math.min(...s.segs.map((x) => x.a)), b1 = Math.max(...s.segs.map((x) => x.b)), span = Math.max(1, b1 - a0);
+      const rh = H / 4, C = STAGE();
+      return (
+        <Svg width={w} height={H}>
+          {s.segs.map((x, i) => <Rect key={i} x={((x.a - a0) / span) * w} y={STAGE_Y[x.s] * rh + 1} width={Math.max(2, ((x.b - x.a) / span) * w)} height={rh - 3} rx={3} fill={C[x.s]} />)}
+        </Svg>
+      );
+    }
+    const n = s.data.length, gap = 6, bw = Math.max(4, (w - gap * (n - 1)) / n);
+    const all = s.data.flatMap((d) => [d.hi, d.lo]).filter((x): x is number => x != null);
+    const lo = Math.min(...all), hi = Math.max(...all), span = Math.max(1e-9, hi - lo);
+    const Y = (v: number) => H - 6 - ((v - lo) / span) * (H - 12);
+    return (
+      <Svg width={w} height={H}>
+        {s.data.map((d, i) => [
+          d.hi != null ? <Rect key={`h${i}`} x={i * (bw + gap)} y={Y(d.hi) - 4} width={bw} height={8} rx={2} fill={s.colorHi} /> : null,
+          d.lo != null ? <Rect key={`l${i}`} x={i * (bw + gap)} y={Y(d.lo) - 4} width={bw} height={8} rx={2} fill={s.colorLo} /> : null,
+        ])}
+      </Svg>
+    );
+  })();
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{body}</View>
+      {labels && !!lab?.length && (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          {lab.map((l, i) => <PlainText key={i} numberOfLines={1} style={{ fontSize: 11, color: colors.muted, textAlign: s.kind === 'bars' || s.kind === 'stack' ? 'center' : 'left', flex: s.kind === 'bars' || s.kind === 'stack' ? 1 : undefined }}>{l}</PlainText>)}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const Big = ({ children, size = 34 }: { children: string; size?: number }) => (
+  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
+);
+const Unit = ({ children, size = 14 }: { children?: string; size?: number }) => (children ? <Text style={{ fontSize: size, color: colors.muted, fontWeight: '600' }}>{` ${children}`}</Text> : null);
+const Head = ({ s, short, onPress }: { s: WSpec; short?: boolean; onPress?: boolean }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    <Ionicons name={s.icon} size={16} color={s.color} />
+    <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{short ? s.short ?? s.label : s.label}</Text>
+    {onPress && <Ionicons name="chevron-forward" size={14} color={colors.faint} />}
+  </View>
+);
+const Status = ({ s }: { s: WSpec }) =>
+  s.status ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Dot c={s.status.color} />
+      <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{s.status.text}</Text>
+    </View>
+  ) : s.sub ? <Text numberOfLines={1} style={{ fontSize: 13, color: colors.muted }}>{s.sub}</Text> : null;
+
+/** O widget, em qualquer das 5 variações. `half` = metade da largura (variações 1 a 3). */
+export function Widget({ spec: s, variant, onPress, onLongPress, style, testID }: { spec: WSpec; variant: number; onPress?: () => void; onLongPress?: () => void; style?: StyleProp<ViewStyle>; testID?: string }) {
+  const card: ViewStyle = { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 8, minWidth: 0 };
+  const ser = s.series;
+  const wrap = (kids: React.ReactNode, extra?: ViewStyle) => (
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[card, extra, style]}>{kids}</Pressable>
+  );
+  const center = (extra?: ViewStyle) => (
+    <View style={{ alignItems: 'center', ...extra }}>
+      <View style={{ width: 120, height: 100 }}>
+        <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24, alignItems: 'center' }}>
+          <View style={{ maxWidth: 84 }}><Big size={s.value2 ? 24 : 30}>{s.value}</Big>{s.value2 ? <Big size={24}>{s.value2}</Big> : null}</View>
+          {!!s.unit && <Text style={{ fontSize: 12, color: colors.muted, marginTop: -2 }}>{s.unit}</Text>}
+        </View>
+      </View>
+    </View>
+  );
+  if (variant === 1) return wrap(<>{<Head s={s} short onPress={!!onPress} />}{center()}</>, { minHeight: 168 });
+  if (variant === 2) return wrap(<>
+    <Head s={s} short onPress={!!onPress} />
+    {center()}
+    <Status s={s} />
+    {ser && <WChart s={ser} color={s.color} height={44} />}
+  </>);
+  if (variant === 3) return wrap(<>
+    <Head s={s} short onPress={!!onPress} />
+    <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>
+    {s.goalText ? <Text style={{ fontSize: 13, color: colors.muted }}>{s.goalText}</Text> : <Status s={s} />}
+    <View style={{ marginTop: 'auto' }}>
+      {s.bar || s.seg || (s.frac != null && !s.zones) ? <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} /> : ser ? <WChart s={ser} color={s.color} height={30} labels={false} /> : null}
+    </View>
+  </>, { minHeight: 168 });
+  if (variant === 4) return wrap(
+    <>
+      <Head s={s} onPress={!!onPress} />
+      <View style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-end' }}>
+        <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
+          <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>
+          {s.goalText ? <Text style={{ fontSize: 13, color: colors.muted }}>{s.goalText}</Text> : <Status s={s} />}
+          {s.bar || s.seg || (s.frac != null && !s.zones) ? <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} /> : null}
+        </View>
+        {ser && <View style={{ flex: 1.2, minWidth: 0 }}><WChart s={ser} color={s.color} height={78} /></View>}
+      </View>
+    </>,
+  );
+  return wrap(
+    <>
+      <Head s={s} onPress={!!onPress} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
+        <Text numberOfLines={1}><Big size={34}>{s.value}</Big><Unit>{s.unit}</Unit>{s.goalText ? <Text style={{ fontSize: 14, color: colors.muted }}>{`  ${s.goalText}`}</Text> : null}</Text>
+        {s.stats?.slice(0, 3).map((x, i) => (
+          <View key={i} style={{ minWidth: 0, flexShrink: 1 }}>
+            <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{x.v}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{x.l}</Text>
+          </View>
+        ))}
+        <View style={{ flex: 1 }} />
+        {s.status && <Status s={s} />}
+      </View>
+      {(s.bar || s.seg || (s.frac != null && !s.zones)) && <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} />}
+      {!!s.legend?.length && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4, marginTop: 4 }}>
+          {s.legend.map((x, i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, width: '46%' }}>
+              <Dot c={x.c} /><Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: colors.muted }}>{x.l}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>{x.v}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      {ser && <View style={{ marginTop: 6 }}><WChart s={ser} color={s.color} height={110} /></View>}
+      {!!s.stats?.[3] && (
+        <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10, gap: 12 }}>
+          {s.stats.slice(3).map((x, i) => (
+            <View key={i} style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{x.v}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{x.l}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </>,
+  );
+}
+
+export const isWide = (variant: number) => variant >= 4;
+export { fmtNum };

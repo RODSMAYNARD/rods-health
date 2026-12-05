@@ -66,7 +66,9 @@ export type WorkoutHr = { avg: number; max: number; min: number; points: HrPoint
 /** Layout personalizável da tela Hoje: cartões (ordem e ocultos) e indicadores da grade (ordem e ocultos). Só o que o usuário mexeu; o resto segue o padrão. */
 export type HomeLayout = { order: string[]; hidden: string[]; tileOrder: string[]; tileHidden: string[] };
 const EMPTY_LAYOUT: HomeLayout = { order: [], hidden: [], tileOrder: [], tileHidden: [] };
-type Saved = { connected: boolean; writeWorkouts: boolean; sample: boolean; days: DayHealth[]; today: Intraday | null; syncedAt: number | null; goals: Goals; layout: HomeLayout; backfilledAt?: number | null };
+/** Widget do painel: `m` = métrica do catálogo, `v` = variação (1 a 5). */
+export type DashItem = { id: string; m: string; v: number };
+type Saved = { dash?: DashItem[]; connected: boolean; writeWorkouts: boolean; sample: boolean; days: DayHealth[]; today: Intraday | null; syncedAt: number | null; goals: Goals; layout: HomeLayout; backfilledAt?: number | null };
 
 /** Histórico: 1ª leitura puxa 180 dias; depois só os últimos 30 e o resto acumula no aparelho (até 1 ano). */
 export const HISTORY_DAYS = 180;
@@ -398,6 +400,7 @@ export function setSample(v: boolean) { set({ sample: v }); }
 export function setGoals(g: Partial<Goals>) { set({ goals: { ...state.goals, ...g } }); }
 /** Guarda a ordem e o que está oculto na tela Hoje (só neste aparelho). */
 export function setLayout(p: Partial<HomeLayout>) { set({ layout: { ...state.layout, ...p } }); }
+export function setDash(dash: DashItem[] | undefined) { set({ dash }); }
 export function resetLayout() { set({ layout: EMPTY_LAYOUT }); }
 
 /** Abre o app do sistema para gerenciar as permissões (lá o usuário revoga de verdade). */
