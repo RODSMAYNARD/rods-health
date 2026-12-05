@@ -56,8 +56,9 @@ function dayLabel(k: string) {
 }
 
 /** Último dia com valor para a métrica (mais recente primeiro). */
-function latest(days: DayHealth[], f: (d: DayHealth) => number | undefined) {
+function latest(days: DayHealth[], f: (d: DayHealth) => number | undefined, end?: string) {
   for (let i = days.length - 1; i >= 0; i--) {
+    if (end && days[i].date > end) continue;
     const v = f(days[i]);
     if (isNum(v)) return { date: days[i].date, value: v };
   }
@@ -195,8 +196,10 @@ export default function Heart() {
 
   // Hoje: batimentos do dia (só se a leitura do dia for de hoje mesmo)
   const todayK = todayKey();
-  const dayRec = h.days.find((d) => d.date === todayK);
-  const pts = h.today?.date === todayK ? h.today.hr : [];
+  const ref = h.selDate; // o dia escolhido na tela Hoje
+  const isToday = ref === todayK;
+  const dayRec = h.days.find((d) => d.date === ref);
+  const pts = isToday && h.today?.date === todayK ? h.today.hr : [];
   const bpms = pts.map((p) => p.bpm);
   const minHr = dayRec?.minHr ?? (bpms.length ? Math.min(...bpms) : undefined);
   const maxHrToday = dayRec?.maxHr ?? (bpms.length ? Math.max(...bpms) : undefined);
@@ -213,19 +216,19 @@ export default function Heart() {
 
   // Tendências: um ponto por dia do período (dia sem dado fica vazio, sem zero falso)
   const n = Number(range);
-  const keys = Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return dayKey(d); });
+  const keys = Array.from({ length: n }, (_, i) => { const d = new Date(`${ref}T12:00:00`); d.setDate(d.getDate() - (n - 1 - i)); return dayKey(d); });
   const byDate = new Map(h.days.map((d) => [d.date, d] as const));
   const series = (f: (d: DayHealth) => number | undefined): TrendPoint[] => keys.map((k) => ({ label: shortDate(k), value: f(byDate.get(k) ?? { date: k }) }));
 
   // FC de repouso e VFC: leitura mais recente vs média de 30 dias + faixa típica sombreada (como no Eight Sleep)
-  const rhr = latest(h.days, (d) => d.restingHr);
+  const rhr = latest(h.days, (d) => d.restingHr, ref);
   const rhrAvg = rhr ? avg30(h.days, rhr.date, (d) => d.restingHr) : null;
   const rhrBand = typicalBand(rhrAvg, RHR_BAND);
-  const hrv = latest(h.days, (d) => d.hrv);
+  const hrv = latest(h.days, (d) => d.hrv, ref);
   const hrvAvg = hrv ? avg30(h.days, hrv.date, (d) => d.hrv) : null;
   const hrvBand = typicalBand(hrvAvg, HRV_BAND);
   const avgAny = h.days.some((d) => isNum(d.avgHr));
-  const vo2 = latest(h.days, (d) => d.vo2max);
+  const vo2 = latest(h.days, (d) => d.vo2max, ref);
   const vo2Series = series((d) => d.vo2max);
   const vo2Count = vo2Series.filter((p) => isNum(p.value)).length;
   const band = vo2 ? vo2Band(vo2.value) : 0;
@@ -237,9 +240,9 @@ export default function Heart() {
       <ScrollView testID="health-heart" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
         {h.isSample && <HealthNotice isSample onPress={openConnect} />}
 
-        {pts.length > 0 && (
+        {(pts.length > 0 || (!isToday && dayRec?.avgHr != null)) && (
           <>
-            <HTitle title="Today" />
+            <HTitle title={isToday ? 'Today' : dayLabel(ref)} />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
@@ -252,7 +255,7 @@ export default function Heart() {
                   </Text>
                 )}
               </View>
-              <DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" />
+              {pts.length > 0 && <DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" />}
               <View style={{ flexDirection: 'row', gap: 10, paddingTop: 4 }}>
                 <StatCol label="Min" value={minHr} />
                 <StatCol label="Avg" value={avgHrToday} />
@@ -260,6 +263,8 @@ export default function Heart() {
               </View>
             </HCard>
 
+            {pts.length > 0 && (
+            <>
             <HTitle title="Heart rate zones" />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -288,6 +293,8 @@ export default function Heart() {
                 </Pressable>
               )}
             </HCard>
+            </>
+            )}
           </>
         )}
 

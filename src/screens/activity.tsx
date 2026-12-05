@@ -2,9 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, WeekRings, type IconName, type RangeId } from '../kit';
+import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
 import { Text } from '../host';
-import { weekdayShort } from '../host';
 import { Btn, Empty, Header, Screen } from '../host';
 import { toDisplayDist } from '../host';
 import { dayKey, setSample, sync, todayKey, useHealth, type DayHealth } from '../health';
@@ -33,8 +32,8 @@ const avgOf = (xs: (number | null | undefined)[]) => {
 const fmtDay = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
 /** Meio-dia de `back` dias atrás (meio-dia não erra o dia na troca do horário de verão). */
-const daysAgo = (back: number) => {
-  const d = new Date();
+const daysAgo = (back: number, from?: string) => {
+  const d = from ? new Date(`${from}T12:00:00`) : new Date();
   d.setHours(12, 0, 0, 0);
   d.setDate(d.getDate() - back);
   return d;
@@ -118,28 +117,16 @@ export default function Activity() {
 
   const byDate = new Map(h.days.map((d) => [d.date, d] as const));
   const tKey = todayKey();
-  const today = byDate.get(tKey);
+  const ref = h.selDate; // dia escolhido na tela Hoje
+  const isToday = ref === tKey;
+  const today = byDate.get(ref);
   const hasToday = !!today && [today.steps, today.distanceM, today.activeKcal, today.totalKcal, today.floors, today.exerciseMin].some((v) => v != null);
-
-  // Anéis (Mover / Exercício / Passos) de um dia: dia sem dado = só o trilho apagado
-  const ringsOf = (d: DayHealth | undefined) => [
-    { value: (d?.activeKcal ?? 0) / Math.max(1, goals.moveKcal), color: MC.move },
-    { value: (d?.exerciseMin ?? 0) / Math.max(1, goals.exerciseMin), color: MC.exercise },
-    { value: (d?.steps ?? 0) / Math.max(1, goals.steps), color: MC.steps },
-  ];
-  // Semana em mini-anéis: últimos 7 dias terminando hoje (hoje destacado no fim); some se a semana não tiver nada
-  const weekDays = Array.from({ length: 7 }, (_, i) => daysAgo(6 - i));
-  const week = weekDays.map((d, i) => ({ label: weekdayShort(d), day: d.getDate(), rings: ringsOf(byDate.get(dayKey(d))), today: i === 6 }));
-  const hasWeek = weekDays.some((d) => {
-    const x = byDate.get(dayKey(d));
-    return !!x && [x.activeKcal, x.exerciseMin, x.steps].some((v) => v != null);
-  });
 
   // Passos de hoje hora a hora (só se a leitura for de hoje; horas que ainda não chegaram ficam vazias, não 0).
   // O total do dia é o número oficial (o sistema já tira os duplicados entre relógio e celular); a série por hora
   // dá o formato e é ajustada para somar esse total, assim anéis, cabeçalho e gráficos mostram o mesmo número.
   const nowH = new Date().getHours();
-  const raw = h.today?.date === tKey && Array.isArray(h.today.stepsByHour) ? h.today.stepsByHour.map((v) => (isFinite(v) && v > 0 ? v : 0)) : null;
+  const raw = isToday && h.today?.date === tKey && Array.isArray(h.today.stepsByHour) ? h.today.stepsByHour.map((v) => (isFinite(v) && v > 0 ? v : 0)) : null;
   const rawSum = raw ? raw.slice(0, nowH + 1).reduce((a, b) => a + b, 0) : 0;
   const hourly = raw && rawSum > 0 ? raw.map((v) => (today?.steps != null ? (v * today.steps) / rawSum : v)) : null;
   const stepsNow = hourly ? today?.steps ?? rawSum : null;
@@ -152,7 +139,7 @@ export default function Activity() {
   // Período (7/30 dias terminando hoje)
   const n = Number(range);
   const rows = Array.from({ length: n }, (_, i) => {
-    const d = daysAgo(n - 1 - i);
+    const d = daysAgo(n - 1 - i, ref);
     const key = dayKey(d);
     return { key, label: d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), d: byDate.get(key) };
   });
@@ -192,8 +179,8 @@ export default function Activity() {
         {h.isSample && <HealthNotice isSample onPress={openIntegrations} />}
 
         <HTitle
-          title="Today"
-          right={<TitleRight>{new Date().toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}</TitleRight>}
+          title={isToday ? 'Today' : fmtDay(ref)}
+          right={isToday ? <TitleRight>{fmtDay(ref)}</TitleRight> : undefined}
         />
         <HCard style={{ gap: 14 }}>
           {hasToday && today ? (
@@ -205,14 +192,7 @@ export default function Activity() {
           ) : (
             <View style={{ alignItems: 'center', gap: 10, paddingVertical: 10 }}>
               <Ionicons name="walk-outline" size={32} color={colors.faint} />
-              <Text style={{ color: colors.muted, textAlign: 'center' }}>No activity data for today yet.</Text>
-            </View>
-          )}
-          {hasWeek && (
-            <View testID="activity-week" style={{ gap: 8 }}>
-              <View style={{ height: 1, backgroundColor: colors.border }} />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.muted }}>This week</Text>
-              <WeekRings days={week} selected={week.length - 1} />
+              <Text style={{ color: colors.muted, textAlign: 'center' }}>{isToday ? tr('No activity data for today yet.') : tr('No activity data for this day.')}</Text>
             </View>
           )}
         </HCard>

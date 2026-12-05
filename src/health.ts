@@ -558,7 +558,11 @@ export const fmtSleep = (m?: number) => (m == null ? '–' : `${Math.floor(m / 6
 export const fmtClock = (ms?: number) => (ms == null ? '–' : `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`);
 export const fmtKm = (m?: number) => (m == null ? '–' : `${(m / 1000).toFixed(m >= 10000 ? 1 : 2)} km`);
 
-export type HealthView = Saved & { isSample: boolean; hasData: boolean };
+/** Dia escolhido na tela Hoje: as telas de detalhe mostram esse mesmo dia (não é guardado no aparelho). */
+let selDay: string | null = null;
+export function setSelDay(k: string | null) { selDay = k; emit(); }
+
+export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string };
 let sampleCache: { key: string; data: ReturnType<typeof sampleData> } | null = null;
 /** Dados de exemplo do dia (gerados uma vez por dia, fora do render). */
 function sampleForToday() {
@@ -578,7 +582,7 @@ export function useHealth(): HealthView {
   }, []);
   if (!state.connected && state.sample) {
     const data = sampleForToday();
-    return { ...state, days: data.days, today: data.today, isSample: true, hasData: true };
+    return { ...state, days: data.days, today: data.today, isSample: true, hasData: true, selDate: selDay ?? todayKey() };
   }
-  return { ...state, isSample: false, hasData: state.connected && state.days.length > 0 };
+  return { ...state, isSample: false, hasData: state.connected && state.days.length > 0, selDate: selDay ?? todayKey() };
 }

@@ -6,7 +6,7 @@ import { Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, KpiGrid, KpiTile
 import { Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
-import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, setSample, sleepScore, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
+import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, setSample, setSelDay, sleepScore, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { colors } from '../host';
 
@@ -48,8 +48,8 @@ const stageStatus = (pct: number, [lo, hi]: [number, number]): RangeStatus =>
   pct < Math.round(lo * 100) ? 'low' : pct > Math.round(hi * 100) ? 'high' : 'ok';
 
 /** Últimos `n` dias (AAAA-MM-DD), do mais antigo até hoje. */
-const lastKeys = (n: number) => Array.from({ length: n }, (_, i) => {
-  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (n - 1 - i));
+const lastKeys = (n: number, end?: string) => Array.from({ length: n }, (_, i) => {
+  const d = end ? new Date(`${end}T12:00:00`) : new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (n - 1 - i));
   return dayKey(d);
 });
 
@@ -112,7 +112,8 @@ function RangePill({ status }: { status: RangeStatus }) {
 
 export default function SleepScreen() {
   const h = useHealth();
-  const [sel, setSel] = useState<string | null>(null);
+  const ref = h.selDate; // dia escolhido na tela Hoje
+  const setSel = (k: string) => setSelDay(k);
   const [range, setRange] = useState<Range>('7');
   const goal = h.goals.sleepMin;
   const nights = useMemo(() => h.days.filter((d) => (d.sleepMin ?? 0) > 0), [h.days]);
@@ -138,13 +139,13 @@ export default function SleepScreen() {
   }
 
   // Noite escolhida (padrão: a mais recente com sono)
-  const night = nights.find((d) => d.date === sel) ?? nights[nights.length - 1];
+  const night = nights.find((d) => d.date === ref) ?? [...nights].reverse().find((d) => d.date <= ref);
   const pos = night ? nights.indexOf(night) : -1;
   const prev = pos > 0 ? nights[pos - 1] : undefined;
   const next = pos >= 0 && pos < nights.length - 1 ? nights[pos + 1] : undefined;
 
   // Período das tendências e médias
-  const keys = lastKeys(Number(range));
+  const keys = lastKeys(Number(range), ref);
   const rangeNights = keys.map((k) => byDate.get(k)).filter((d): d is DayHealth => !!d && (d.sleepMin ?? 0) > 0);
   const staged = rangeNights.filter(hasBreakdown);
   const avgSleep = avg(rangeNights.map((d) => d.sleepMin!));
@@ -157,7 +158,7 @@ export default function SleepScreen() {
   const avgBed = clockMean(rangeNights.filter((d) => d.bedtime != null).map((d) => d.bedtime!));
   const avgWake = clockMean(rangeNights.filter((d) => d.wakeTime != null).map((d) => d.wakeTime!));
   const consistency = bedtimeConsistency(rangeNights, Math.max(1, rangeNights.length));
-  const week = lastKeys(7).map((k) => byDate.get(k)).filter((d): d is DayHealth => !!d && (d.sleepMin ?? 0) > 0);
+  const week = lastKeys(7, ref).map((k) => byDate.get(k)).filter((d): d is DayHealth => !!d && (d.sleepMin ?? 0) > 0);
   const debt = week.length ? week.reduce((s, d) => s + Math.max(0, goal - d.sleepMin!), 0) : undefined;
   const sleepBars = keys.map((k) => { const d = byDate.get(k); return { label: String(Number(k.slice(8))), value: d?.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null }; });
   const scorePts = keys.map((k) => ({ label: String(Number(k.slice(8))), value: sleepScore(byDate.get(k), goal) }));

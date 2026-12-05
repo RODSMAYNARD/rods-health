@@ -6,7 +6,7 @@ import { Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiTile, MC, 
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { toDisplayWeight } from '../host';
-import { dayKey, setSample, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
+import { dayKey, setSample, setSelDay, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
@@ -144,7 +144,9 @@ export default function BodyVitals() {
   const { profile } = useHealthProfile();
   const units = profile.units;
   const [range, setRange] = useState<Range>('7');
-  const [sel, setSel] = useState<string | null>(null);
+  const ref = h.selDate; // dia escolhido na tela Hoje
+  const sel = ref;
+  const setSel = (k: string) => setSelDay(k);
   const goIntegrations = () => router.push(routes.integrations);
 
   if (!h.hasData) {
@@ -167,14 +169,14 @@ export default function BodyVitals() {
 
   // Período escolhido: um ponto por dia (dias sem medida ficam vazios no gráfico).
   const n = Number(range);
-  const keys = Array.from({ length: n }, (_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (n - 1 - i)); return dayKey(d); });
+  const keys = Array.from({ length: n }, (_, i) => { const d = new Date(`${ref}T12:00:00`); d.setDate(d.getDate() - (n - 1 - i)); return dayKey(d); });
   const byDate = new Map(h.days.map((d) => [d.date, d] as const));
   const inRange = keys.map((k) => byDate.get(k)).filter((d): d is DayHealth => !!d);
   const lab = (k: string) => dateOf(k).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
   const vals = (f: Field) => inRange.map((d) => d[f]).filter(num);
   const series = (f: Field, map: (v: number) => number = (v) => v) => keys.map((k) => { const v = byDate.get(k)?.[f]; return { label: lab(k), value: num(v) ? map(v) : null }; });
   const latest = (f: Field) => {
-    for (let i = h.days.length - 1; i >= 0; i--) { const v = h.days[i][f]; if (num(v)) return { v, date: h.days[i].date }; }
+    for (let i = h.days.length - 1; i >= 0; i--) { if (h.days[i].date > ref) continue; const v = h.days[i][f]; if (num(v)) return { v, date: h.days[i].date }; }
     return null;
   };
   const periodLabel = rangeLabel(range);
@@ -206,7 +208,7 @@ export default function BodyVitals() {
 
   // Checagem dos sinais: dia escolhido (padrão = o mais recente com algum sinal) contra a média de 14 dias
   const vDates = h.days.filter((d) => CHECKS.some((c) => num(d[c.key]))).map((d) => d.date);
-  const vDate = sel && vDates.includes(sel) ? sel : vDates[vDates.length - 1];
+  const vDate = vDates.includes(ref) ? ref : [...vDates].reverse().find((k) => k <= ref);
   const vi = vDate ? vDates.indexOf(vDate) : -1;
   const vDay = vDate ? byDate.get(vDate) : undefined;
   const rows: VitalRowData[] = [];

@@ -12,7 +12,7 @@ import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Header, IconButton, Screen, Sheet, TextLink } from '../host';
 import { toDisplayDist, toDisplayWeight } from '../host';
-import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setGoals, setLayout, setSample, sleepScore, sync, todayKey, useHealth, vsBaseline, type DayHealth, type Goals } from '../health';
+import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { applyOrder, EditItem, HiddenTray, moveKey, shiftKey, useSortable } from '../customize';
@@ -128,7 +128,8 @@ export default function HealthHome() {
   const { profile } = useHealthProfile();
   const units = profile.units;
   const g = h.goals;
-  const [sel, setSel] = useState(todayKey);
+  const sel = h.selDate;
+  const setSel = setSelDay;
   const { width: winW } = useWindowDimensions(); // faixa de dias = largura da tela menos o padding de 16 de cada lado
   const [info, setInfo] = useState(false);
   const [editing, setEditing] = useState(false);
