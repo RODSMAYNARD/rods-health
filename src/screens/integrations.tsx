@@ -4,9 +4,30 @@ import { Platform, ScrollView, View } from 'react-native';
 import { RecoveryCard } from '../cards';
 import { Text, appName } from '../host';
 import { BarChart, Btn, Dialog, Header, Screen, Section, Toggle } from '../host';
-import { connect, DEVICES, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, sync, useHealth, type Status } from '../health';
+import { connect, DEVICES, type HealthSource, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, sync, useHealth, type Status } from '../health';
 import { tr } from '../host';
 import { colors, radius } from '../host';
+
+/** Quem escreveu dados no Health Connect: a pulseira aparece pelo app dela (QWatch, Gadgetbridge...). */
+function SourcesList({ sources }: { sources?: HealthSource[] }) {
+  if (!sources?.length) {
+    return <Text style={{ paddingHorizontal: 16, color: colors.muted, fontSize: 13 }}>No data received yet. Open your band's app, sync it, then tap Sync now.</Text>;
+  }
+  return (
+    <View style={{ paddingHorizontal: 16, gap: 10 }}>
+      {sources.map((s) => (
+        <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: colors.surface }}>
+          <Ionicons name="watch-outline" size={22} color={colors.text} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>{s.name}{s.device ? ` · ${s.device}` : ''}</Text>
+            <Text style={{ fontSize: 12, color: colors.muted }}>{s.kinds.map((k) => tr(k)).join(', ')}</Text>
+            {!!s.lastMs && <Text style={{ fontSize: 12, color: colors.muted }}>{tr('Last data')}: {new Date(s.lastMs).toLocaleString()}</Text>}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** Wearables: relógios e pulseiras chegam pelo Apple Saúde (iOS) ou Health Connect (Android). */
 export default function Integrations() {
@@ -65,6 +86,8 @@ export default function Integrations() {
                     <View style={{ paddingHorizontal: 16 }}><BarChart data={sleepBars} highlightLast /></View>
                   </>
                 )}
+                <Section title="Data sources" />
+                <SourcesList sources={h.sources} />
                 <Section title="Options" />
                 <Toggle label={`${tr('Save workouts to')} ${PROVIDER_NAME}`} subtitle="Finished workouts appear in your health app and on your watch's activity." value={h.writeWorkouts} onChange={setWriteWorkouts} />
                 <View style={{ padding: 16, gap: 10 }}>
