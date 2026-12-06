@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import type { ComponentType } from 'react';
+import type { Href } from 'expo-router';
 
 export type Units = { weight: 'kg' | 'lbs'; distance: 'km' | 'mi'; body: 'cm' | 'in' };
 
@@ -65,7 +66,8 @@ function live<T extends object>(get: () => T): T {
 
 export const colors: any = live(() => host().colors);
 export const radius: any = live(() => host().radius);
-export const routes: typeof DEFAULT_ROUTES = live(() => ({ ...DEFAULT_ROUTES, ...(host().routes ?? {}) }));
+/** Tipadas como Href: em app com rotas tipadas (typedRoutes) um texto solto não passa no tsc. */
+export const routes: Record<keyof typeof DEFAULT_ROUTES, Href> = live(() => ({ ...DEFAULT_ROUTES, ...(host().routes ?? {}) }) as Record<keyof typeof DEFAULT_ROUTES, Href>);
 
 export const appName = () => host().appName;
 export const tr = (text: string) => host().tr(text);
