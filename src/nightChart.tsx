@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
-import { lines, nearest, sampleNight, summarizeSpo2, type Point, type Series } from './core/night';
+import { GAP_MS, lines, nearest, sampleNight, summarizeSpo2, type Point, type Series } from './core/night';
 import { downsample, eachPoint, summarizeWorkoutHr } from './core/hr';
 import type { SleepSeg } from './core/types';
 import { intervalSpo2, workoutHeartRate } from './health';
@@ -80,7 +80,7 @@ export function NightChart({ segs, signals, height = 168 }: { segs: SleepSeg[]; 
   const x = (t: number) => ((t - a) / span) * w;
   const y = (v: number) => height - 4 - ((v - lo) / Math.max(1, hi - lo)) * (height - 8);
   const sel = at == null ? undefined : segs.find((s) => at >= s.a && at <= s.b);
-  const hit: Point | undefined = at != null && series ? nearest(series.points, at, 30 * 60000) : undefined;
+  const hit: Point | undefined = at != null && series ? nearest(series.points, at, GAP_MS[on!]) : undefined;
   const readout = hit ? (on === 'spo2' ? `${fmtNum(hit.v)}%` : `${fmtNum(hit.v)} bpm`) : '';
 
   return (
@@ -110,9 +110,10 @@ export function NightChart({ segs, signals, height = 168 }: { segs: SleepSeg[]; 
                   <Rect key={i} x={x(s.a)} y={ROW[s.s] * rowH + 8} width={Math.max(1.5, x(s.b) - x(s.a))} height={rowH - 16} rx={3} fill={STAGE_COLOR[s.s]} opacity={series ? 0.55 : 1} />
                 ))}
                 {on === 'hr' && series && <Line x1={0} x2={w} y1={y(series.avg)} y2={y(series.avg)} stroke={color} strokeWidth={1} strokeDasharray="6 4" />}
-                {series && lines(series.points, 30 * 60000).map((run, i) => run.length > 1
+                {series && lines(series.points, GAP_MS[on!]).map((run, i) => run.length > 1
                   ? <Polyline key={i} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" points={run.map((p) => `${x(p.t)},${y(p.v)}`).join(' ')} />
                   : <Circle key={i} cx={x(run[0].t)} cy={y(run[0].v)} r={2} fill={color} />)}
+                {on === 'spo2' && series?.points.map((p) => <Circle key={p.t} cx={x(p.t)} cy={y(p.v)} r={3} fill={color} />)}
                 {at != null && <Line x1={x(at)} x2={x(at)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
                 {hit && <Circle cx={x(hit.t)} cy={y(hit.v)} r={4} fill={color} />}
               </Svg>
@@ -120,7 +121,7 @@ export function NightChart({ segs, signals, height = 168 }: { segs: SleepSeg[]; 
           )}
         </Pressable>
         <View style={{ width: series ? AXIS_W : 0, height, justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          {series && [hi, Math.round((hi + lo) / 2), lo].map((v, i) => <Text key={i} style={{ fontSize: 10, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</Text>)}
+          {series && [hi, (hi + lo) / 2, lo].map((v, i) => <Text key={i} style={{ fontSize: 10, color: colors.muted, fontVariant: ['tabular-nums'] }}>{fmtNum(v, v % 1 ? 1 : 0)}</Text>)}
         </View>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginLeft: LABEL_W, marginRight: series ? AXIS_W : 0 }}>

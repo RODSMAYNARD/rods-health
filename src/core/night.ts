@@ -2,6 +2,9 @@
 export type Point = { t: number; v: number };
 export type Series = { avg: number; min: number; max: number; points: Point[] };
 
+/** Maior intervalo ainda ligado por linha. A pulseira mede SpO2 de hora em hora. */
+export const GAP_MS = { hr: 30 * 60000, spo2: 90 * 60000 };
+
 /** Oxigenação durante a noite. Fora de 70–100% é leitura sem sinal. null = nenhuma leitura no intervalo. */
 export function summarizeSpo2(points: readonly Point[], startMs: number, endMs: number): Series | null {
   const ps = points.filter((p) => p.t >= startMs && p.t <= endMs && p.v >= 70 && p.v <= 100).sort((a, b) => a.t - b.t);

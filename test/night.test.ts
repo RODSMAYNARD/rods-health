@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lines, nearest, sampleNight, summarizeSpo2 } from '../src/core/night';
+import { GAP_MS, lines, nearest, sampleNight, summarizeSpo2 } from '../src/core/night';
 import { local } from './helpers';
 
 const BED = local(2026, 12, 6, 2, 25);
@@ -41,4 +41,10 @@ test('noite de exemplo: fica dentro do intervalo e com valores plausíveis', () 
   assert.ok(r.hr.length > 50 && r.spo2.length > 5);
   assert.ok(r.hr.every((p) => p.t >= BED && p.t <= WAKE && p.v >= 45 && p.v <= 85));
   assert.ok(r.spo2.every((p) => p.t >= BED && p.t <= WAKE && p.v >= 94 && p.v <= 100));
+});
+
+test('SpO2 medido de hora em hora vira uma linha; um buraco de várias horas continua buraco', () => {
+  const hourly = [0, 60, 120, 180].map((m) => ({ t: BED + m * MIN, v: 97 }));
+  assert.equal(lines(hourly, GAP_MS.spo2).length, 1);
+  assert.equal(lines([...hourly, { t: BED + 420 * MIN, v: 96 }], GAP_MS.spo2).length, 2);
 });
