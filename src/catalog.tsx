@@ -75,6 +75,18 @@ function helpers(c: Ctx) {
     const base = mean(prior);
     return cur != null && base != null && prior.length >= 3 ? { cur, base } : null;
   };
+  /** Faixa típica (média dos 14 dias anteriores ± tol) e diferença para a média, como o antigo cartão Sinais vitais. */
+  const vital = (f: (d: DayHealth) => number | undefined, tol: number, abs?: boolean, dec = 0, rangeDec = dec): WSpec['vital'] => {
+    const u = usual(f);
+    if (!u) return undefined;
+    const dev = abs ? tol : u.base * tol;
+    const d = u.cur - u.base, sign = d > 0 ? '+' : d < 0 ? '−' : '';
+    return {
+      range: `${n(u.base - dev, rangeDec)}–${n(u.base + dev, rangeDec)}`,
+      diff: Math.abs(d) < dev * 0.15 ? tr('steady') : `${sign}${n(Math.abs(d), dec)}`,
+      ok: Math.abs(d) <= dev,
+    };
+  };
   const stat = (f: (d: DayHealth) => number | undefined, tol: number, abs?: boolean) => {
     const u = usual(f);
     if (!u) return {};
@@ -94,7 +106,7 @@ function helpers(c: Ctx) {
     return `${x > 0 ? '+' : x < 0 ? '−' : ''}${n(Math.abs(x), d)}`;
   };
   const asOf = (d?: DayHealth) => (d && d.date !== c.sel ? shortD(d.date) : undefined);
-  return { byDate, day, week, wl, w7, upto, l30, span, usual, stat, delta30, asOf };
+  return { byDate, day, week, wl, w7, upto, l30, span, usual, stat, vital, delta30, asOf };
 }
 
 const stressOf = (days: DayHealth[], d: DayHealth) => {
@@ -137,9 +149,8 @@ export const METRICS: MetricDef[] = [
   } },
   { id: 'hrv', label: 'HRV', icon: 'pulse', color: MC.hrv, to: '/health/heart', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.hrv, 0.2);
-    const u = h.usual((d) => d.hrv);
     return { label: tr('HRV'), icon: 'pulse', color: G.green, value: n(h.day?.hrv), unit: 'ms', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.hrv == null,
-      series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }, { v: u ? `${n(s.band![0])}–${n(s.band![1])}` : '–', l: tr('Baseline') }] };
+      series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }], vital: h.vital((d) => d.hrv, 0.2) };
   } },
   { id: 'steps', label: 'Steps', icon: 'footsteps', color: G.green, to: '/health/activity', build: (c) => {
     const h = helpers(c), v = h.day?.steps;
@@ -168,7 +179,7 @@ export const METRICS: MetricDef[] = [
   { id: 'rhr', label: 'Resting HR', icon: 'heart', color: MC.heart, to: '/health/heart', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.restingHr, 0.1);
     return { label: tr('Resting HR'), icon: 'heart', color: MC.heart, value: n(h.day?.restingHr), unit: 'bpm', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.restingHr == null,
-      series: { kind: 'bars', data: h.w7((d) => d.restingHr), labels: h.wl, band: s.band }, stats: [{ v: `${n(h.day?.restingHr)} bpm`, l: '' }] };
+      series: { kind: 'bars', data: h.w7((d) => d.restingHr), labels: h.wl, band: s.band }, stats: [{ v: `${n(h.day?.restingHr)} bpm`, l: '' }], vital: h.vital((d) => d.restingHr, 0.1) };
   } },
   { id: 'floors', label: 'Floors', icon: 'trending-up', color: MC.floors, to: '/health/activity', build: (c) => {
     const h = helpers(c), v = h.day?.floors;
@@ -199,7 +210,7 @@ export const METRICS: MetricDef[] = [
   { id: 'spo2', label: 'Blood oxygen', short: 'SpO2', icon: 'water', color: G.green, to: '/health/body', build: (c) => {
     const h = helpers(c), v = h.day?.spo2;
     return { label: 'SpO2', icon: 'water', color: G.green, value: n(v, 0), unit: '%', frac: v != null ? (v - 85) / 15 : undefined, noData: v == null, status: v != null ? { text: tr(v >= 95 ? 'Normal' : 'Low'), color: v >= 95 ? G.green : G.amber } : undefined,
-      series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, colors: h.w7((d) => d.spo2).map((x) => (x == null ? undefined : x >= 95 ? G.green : G.amber)) }, stats: [{ v: `${n(v)}%`, l: '' }] };
+      series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, colors: h.w7((d) => d.spo2).map((x) => (x == null ? undefined : x >= 95 ? G.green : G.amber)) }, stats: [{ v: `${n(v)}%`, l: '' }], vital: h.vital((d) => d.spo2, 2, true, 1, 0) };
   } },
   { id: 'active', label: 'Active time', icon: 'stopwatch', color: MC.exercise, to: '/health/activity', build: (c) => {
     const h = helpers(c), v = h.day?.exerciseMin;
@@ -224,7 +235,7 @@ export const METRICS: MetricDef[] = [
   { id: 'resp', label: 'Respiratory rate', short: 'Respiratory', icon: 'cloud-outline', color: '#3B82F6', to: '/health/body', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.respRate, 0.1);
     return { label: tr('Respiratory rate'), short: tr('Respiratory'), icon: 'cloud-outline', color: '#3B82F6', value: n(h.day?.respRate), unit: tr('br/min'), frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.respRate == null,
-      series: { kind: 'line', data: h.l30((d) => d.respRate), labels: h.span(), band: s.band }, stats: [{ v: n(h.day?.respRate), l: '' }] };
+      series: { kind: 'line', data: h.l30((d) => d.respRate), labels: h.span(), band: s.band }, stats: [{ v: n(h.day?.respRate), l: '' }], vital: h.vital((d) => d.respRate, 0.1, false, 1) };
   } },
   { id: 'weight', label: 'Weight', icon: 'scale-outline', color: G.green, to: '/health/body', build: (c) => {
     const h = helpers(c), last = [...h.upto].reverse().find((d) => d.weightKg != null), kg = last?.weightKg;

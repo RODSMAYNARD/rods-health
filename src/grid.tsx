@@ -26,8 +26,12 @@ export const isFullWidget = (it: { m: string; v: number }) => {
 export const defaultWidgets = (days: DayHealth[]): DashItem[] =>
   DEFAULT_DASH.filter((x) => days.some((d) => d[x.has] != null)).map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
 
-/** Ordem antiga da tela Hoje ('tiles' = onde ficava a grade de widgets). */
-export const DEFAULT_CARDS = ['activity', 'readiness', 'insight', 'vitals', 'tiles', 'week', 'goals'];
+/**
+ * Ordem antiga da tela Hoje ('tiles' = onde ficava a grade de widgets).
+ * Sem 'vitals' desde 2026-12-08 (decisão do Rod): repetia os números dos widgets; a faixa e o "vs média" foram para os
+ * widgets e o "N/M na faixa" para o cabeçalho do dia. O cartão continua em Adicionar widget e em painéis já salvos.
+ */
+export const DEFAULT_CARDS = ['activity', 'readiness', 'insight', 'tiles', 'week', 'goals'];
 /** Marca em `layout.order`: o painel salvo já é a lista única (cartões + widgets), mesmo que a pessoa tenha tirado todos os cartões. */
 export const UNIFIED = '__unified';
 

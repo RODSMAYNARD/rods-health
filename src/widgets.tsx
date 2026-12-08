@@ -37,6 +37,8 @@ export type WSpec = {
   /** Cor do arco de progresso (variação 6); padrão = `color`. */ arcColor?: string;
   /** Valor numa linha só nas variações sem medidor (ex.: "118/76" quando o medidor mostra 118 e 76 empilhados). */ valueLine?: string;
   /** Horário da medida (aparece ao lado do valor na variação larga). */ at?: string;
+  /** Sinais vitais: faixa típica (média de 14 dias ± tolerância) e diferença para a média ("+3", "estável"). */
+  vital?: { range: string; diff: string; ok: boolean };
 };
 
 const A0 = 160, SWEEP = 220;
@@ -195,6 +197,13 @@ const Status = ({ s }: { s: WSpec }) =>
       <Text numberOfLines={2} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{s.status.text}</Text>
     </View>
   ) : s.sub ? <Text numberOfLines={2} style={{ fontSize: 13, color: colors.muted }}>{s.sub}</Text> : null;
+/** Linha pequena dos sinais vitais: "típico 53–65 · +3 vs média". */
+const VitalLine = ({ s }: { s: WSpec }) =>
+  s.vital ? (
+    <Text numberOfLines={1} style={{ fontSize: 11, color: colors.faint }}>
+      {`${tr('typical')} ${s.vital.range} · ${s.vital.diff === tr('steady') ? s.vital.diff : `${s.vital.diff} ${tr('vs avg')}`}`}
+    </Text>
+  ) : null;
 
 /** Cores que o widget usa, para a legenda: as da própria métrica ou, sem elas, a cor principal, a meta e a faixa usual. */
 export function legendOf(s: WSpec): { c: string; l: string; v?: string }[] {
@@ -293,6 +302,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     <Head s={s} short onPress={!!onPress} />
     {center()}
     <Status s={s} />
+    <VitalLine s={s} />
     {ser && <WChart s={ser} color={s.color} height={44} />}
   </>);
   const line = s.valueLine ?? s.value;
@@ -301,6 +311,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     {/* Valor longo (118/76) sem unidade e menor, para não cortar em meia largura */}
     {s.valueLine ? <Big size={28}>{line}</Big> : <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>}
     {s.goalText ? <Text style={{ fontSize: 13, color: colors.muted }}>{s.goalText}</Text> : <Status s={s} />}
+    <VitalLine s={s} />
     <View style={{ marginTop: 'auto' }}>
       {s.bar || s.seg || (s.frac != null && !s.zones) ? <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} /> : ser ? <WChart s={ser} color={s.color} height={30} labels={false} /> : null}
     </View>
@@ -312,6 +323,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
         <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
           <Text numberOfLines={1}><Big size={32}>{line}</Big><Unit>{s.at ?? s.unit}</Unit></Text>
           {s.goalText ? <Text style={{ fontSize: 13, color: colors.muted }}>{s.goalText}</Text> : <Status s={s} />}
+          <VitalLine s={s} />
           {s.bar || s.seg || (s.frac != null && !s.zones) ? <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} /> : null}
         </View>
         {ser && <View style={{ flex: 1.2, minWidth: 0 }}><WChart s={ser} color={s.color} height={78} /></View>}
@@ -344,9 +356,9 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
         </View>
       )}
       {ser && <View style={{ marginTop: 6 }}><WChart s={ser} color={s.color} height={110} /></View>}
-      {!!s.stats?.[3] && (
+      {(!!s.stats?.[3] || !!s.vital) && (
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10, gap: 12 }}>
-          {s.stats.slice(3).map((x, i) => (
+          {[...(s.stats ?? []).slice(3), ...(s.vital ? [{ v: s.vital.range, l: tr('Typical range') }, { v: s.vital.diff, l: tr('vs 14-day average') }] : [])].map((x, i) => (
             <View key={i} style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{x.v}</Text>
               <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{x.l}</Text>

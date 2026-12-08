@@ -448,7 +448,24 @@ export default function HealthHome() {
         {/* Dias da Saúde (AS1): mesma faixa que desliza da H2 (DateScroller); o anel enche com a % da meta de passos.
             Dias sem dado ficam com o trilho vazio; futuros apagados. Toque escolhe o dia (sel). */}
         <View testID="health-days" style={{ gap: 6 }}>
-          <DayHeader day={new Date(`${sel}T12:00:00`)} onToday={() => setSel(todayKey())} testID="health-day-header" />
+          {/* Cabeçalho do dia + "N/M na faixa" (no lugar do cartão Sinais vitais, 2026-12-08): toque abre Corpo e sinais vitais */}
+          {/* Num dia passado o "Voltar para hoje" ocupa a linha: o selo desce para não cortar a data */}
+          <View style={isToday ? { flexDirection: 'row', alignItems: 'center', gap: 8 } : { alignItems: 'flex-end', gap: 4 }}>
+            <View style={isToday ? { flex: 1, minWidth: 0 } : { alignSelf: 'stretch' }}>
+              <DayHeader day={new Date(`${sel}T12:00:00`)} onToday={() => setSel(todayKey())} testID="health-day-header" />
+            </View>
+            {vitals.length > 0 && !arranging && (() => {
+              const ok = vitals.filter((x) => x.ok).length;
+              const all = ok === vitals.length;
+              return (
+                <Pressable onPress={() => router.push('/health/body')} hitSlop={6} accessibilityRole="button" testID="health-vitals-range"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 10, borderRadius: 999, backgroundColor: colors.surface, flexShrink: 0 }}>
+                  <Ionicons name={all ? 'checkmark-circle' : 'alert-circle'} size={15} color={all ? colors.success : colors.warn} />
+                  <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{tr('{n}/{m} in range').replace('{n}', String(ok)).replace('{m}', String(vitals.length))}</Text>
+                </Pressable>
+              );
+            })()}
+          </View>
           {(
             <DateScroller width={winW - 32} focus={new Date(`${sel}T12:00:00`)} renderDay={({ d, off, cw }: { d: Date; off: number; cw: number }) => {
               const k = dayKey(d);
