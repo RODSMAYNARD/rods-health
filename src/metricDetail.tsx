@@ -8,7 +8,8 @@ import { ScrollView, View } from 'react-native';
 import { BpNotice } from './bpCard';
 import { METRIC, sampleBp, type Ctx } from './catalog';
 import { bpByDay, DAY_FIELD, intOf, rangeKeys, rangeStats } from './core/metrics';
-import { setSample, todayKey, useHealth, type DayHealth } from './health';
+import { DayChart } from './dayChart';
+import { intradayOf, setSample, todayKey, useHealth, type DayHealth } from './health';
 import { Btn, colors, hasStress, Header, locale, radius, readBloodPressure, routes, Screen, Text, toDisplayDist, toDisplayWeight, tr, useHealthProfile, type BpReading } from './host';
 import { fmtNum, HCard, HealthNotice, HTitle, LegendRow, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId } from './kit';
 import { MockBand } from './mock';
@@ -29,6 +30,9 @@ const ABOUT: Record<string, string> = {
   readiness: 'Our own score from sleep, HRV and resting heart rate compared with your last 14 days.',
   load: 'Active calories of the last 7 days, compared with your last 4 weeks.',
 };
+
+/** Assuntos com gráfico do dia (00–24 h): batimentos em linha ou passos por hora. */
+const DAY_CHART: Record<string, 'hr' | 'steps'> = { heart: 'hr', rhr: 'hr', steps: 'steps' };
 
 const parseKey = (k: string) => new Date(`${k}T12:00:00`);
 const shortDate = (k: string) => parseKey(k).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
@@ -82,7 +86,7 @@ export function MetricDetail({ id }: { id: string }) {
 
   const sel = h.selDate;
   const ctx: Ctx = {
-    days: h.days, today: h.today, goals: h.goals, sel, isToday: sel === todayKey(), units,
+    days: h.days, today: h.today, pastDays: h.pastDays, goals: h.goals, sel, isToday: sel === todayKey(), units,
     toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? fakeBp : bp,
   };
   const spec = def.build(ctx);
@@ -121,6 +125,29 @@ export function MetricDetail({ id }: { id: string }) {
           {!!spec.sub && <Text style={{ fontSize: 13, color: colors.muted }}>{spec.sub}</Text>}
           {!!spec.asOf && <Text style={{ fontSize: 13, color: colors.muted }}>{`${tr('Last reading')}: ${spec.asOf}`}</Text>}
         </HCard>
+
+        {!!DAY_CHART[id] && (() => {
+          const intra = intradayOf(h, sel);
+          const rest = byDate.get(sel)?.restingHr;
+          const hasHr = !!intra && intra.hr.length > 1;
+          const hasSteps = !!intra && intra.stepsByHour.some((x) => x > 0);
+          const ok = DAY_CHART[id] === 'hr' ? hasHr : hasSteps;
+          return (
+            <>
+              <HTitle title="Through the day" />
+              <HCard>
+                {ok && intra && DAY_CHART[id] === 'hr' && (
+                  <DayChart kind="line" day={sel} points={intra.hr.map((p) => ({ t: p.t, v: p.bpm }))} color={spec.color} unit="bpm" testID="metric-day-chart"
+                    refLine={rest != null ? { v: rest, label: `${tr('Resting')} ${fmtNum(rest)}` } : undefined} />
+                )}
+                {ok && intra && DAY_CHART[id] === 'steps' && (
+                  <DayChart kind="bars" day={sel} hours={intra.stepsByHour.map((v, i) => (sel === todayKey() && i > new Date().getHours() ? null : v))} color={spec.color} unit="steps" fmt={(v) => fmtNum(v)} testID="metric-day-chart" />
+                )}
+                {!ok && <Text style={{ fontSize: 13, color: colors.muted, textAlign: 'center', paddingVertical: 16 }}>Hour-by-hour detail is kept for today and the last 7 days.</Text>}
+              </HCard>
+            </>
+          );
+        })()}
 
         {hasTrend && (
           <>

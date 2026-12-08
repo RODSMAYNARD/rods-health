@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyReads, commitSync, coverFrom, hasUsableData, mergeToday, readAllPages, runRead, visibleDays } from '../src/core/merge';
+import { applyReads, commitSync, coverFrom, hasUsableData, mergeToday, PAST_DAYS, readAllPages, rollPast, runRead, visibleDays } from '../src/core/merge';
 import type { FetchResult, GroupRead } from '../src/core/merge';
 import { EMPTY_SAVED } from '../src/core/store';
 import type { DayHealth, Group, Saved } from '../src/core/types';
@@ -106,4 +106,24 @@ test('um tipo que sempre falha não faz reler 180 dias para sempre', () => {
   assert.deepEqual([state.backfilledAt, state.dataVersion], [null, undefined]);
   state = { ...state, ...commitSync(state, r, { endMs: END, want: 180 }) };
   assert.deepEqual([state.backfilledAt, state.dataVersion, state.syncedAt], [END, 2, 111]);
+});
+
+test('ao virar o dia, o detalhe de ontem vai para pastDays (até 7 dias, sem repetir)', () => {
+  const day = (date: string, bpm = 60) => ({ date, hr: [{ t: 1, bpm }], stepsByHour: new Array(24).fill(0) });
+  assert.equal(rollPast(undefined, day('2026-12-07'), '2026-12-07'), undefined);
+  assert.deepEqual(rollPast(undefined, day('2026-12-06'), '2026-12-07')?.map((x) => x.date), ['2026-12-06']);
+  const many = Array.from({ length: 9 }, (_, i) => day(`2026-11-${String(20 + i).padStart(2, '0')}`));
+  const out = rollPast(many, day('2026-12-06', 70), '2026-12-07')!;
+  assert.equal(out.length, PAST_DAYS);
+  assert.equal(out[0].date, '2026-12-06');
+  assert.deepEqual(rollPast([day('2026-12-06', 50)], day('2026-12-06', 70), '2026-12-07')!.map((x) => x.hr[0].bpm), [70]);
+  // dia sem nada medido não entra
+  assert.deepEqual(rollPast([], { date: '2026-12-06', hr: [], stepsByHour: new Array(24).fill(0) }, '2026-12-07'), []);
+});
+
+test('commitSync guarda o dia anterior quando a leitura já é de outro dia', () => {
+  const prev: Saved = { ...EMPTY_SAVED, today: { date: '2026-12-06', hr: [{ t: 1, bpm: 61 }], stepsByHour: new Array(24).fill(0) } };
+  const p = commitSync(prev, result([]), { endMs: END, want: 30 });
+  assert.deepEqual(p.pastDays?.map((x) => x.date), ['2026-12-06']);
+  assert.equal(p.today?.date, '2026-12-07');
 });

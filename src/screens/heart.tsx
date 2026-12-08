@@ -2,10 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
+import { Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
-import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
+import { dayKey, fmtClock, hrZones, HR_ZONES, intradayOf, setSample, todayKey, useHealth, type DayHealth } from '../health';
+import { DayChart } from '../dayChart';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors, radius } from '../host';
@@ -201,7 +202,7 @@ function HeartOverview() {
   const ref = h.selDate; // o dia escolhido na tela Hoje
   const isToday = ref === todayK;
   const dayRec = h.days.find((d) => d.date === ref);
-  const pts = isToday && h.today?.date === todayK ? h.today.hr : [];
+  const pts = intradayOf(h, ref)?.hr ?? []; // batimentos do dia escolhido (hoje ou um dos 7 dias anteriores guardados)
   const bpms = pts.map((p) => p.bpm);
   const minHr = dayRec?.minHr ?? (bpms.length ? Math.min(...bpms) : undefined);
   const maxHrToday = dayRec?.maxHr ?? (bpms.length ? Math.max(...bpms) : undefined);
@@ -258,7 +259,10 @@ function HeartOverview() {
                   </Text>
                 )}
               </View>
-              {pts.length > 0 && <DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" />}
+              {pts.length > 1 && (
+                <DayChart kind="line" day={ref} points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" testID="heart-day-chart"
+                  refLine={dayRec?.restingHr != null ? { v: dayRec.restingHr, label: `${tr('Resting')} ${fmtNum(dayRec.restingHr)}` } : undefined} />
+              )}
               <View style={{ flexDirection: 'row', gap: 10, paddingTop: 4 }}>
                 <StatCol label="Min" value={minHr} />
                 <StatCol label="Avg" value={avgHrToday} />
@@ -271,7 +275,7 @@ function HeartOverview() {
             <HTitle title="Heart rate zones" />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>Time in each zone today</Text>
+                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>{isToday ? 'Time in each zone today' : 'Time in each zone'}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>
                   {fmtMin(zoneTotal)} {tr('total')}
                 </Text>

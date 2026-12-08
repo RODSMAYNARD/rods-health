@@ -2,14 +2,14 @@
  * Catálogo de widgets da Saúde: para cada métrica, monta o `WSpec` do dia escolhido a partir dos dados do aparelho.
  * Sem dado = valor "–" e faixa vazia (nunca 0 inventado). Estresse, prontidão, carga de treino e PAI são indicadores NOSSOS (não médicos).
  */
-import { fmtSleep, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
+import { fmtSleep, intradayOf, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC } from './kit';
 import { stateOf, STRESS_STATES, stressSummary, stressValue, type StressDay } from './core/stress';
 import { locale, tr, weekdayShort, type BpReading } from './host';
 import type { Series, WSpec, Zone } from './widgets';
 import type { Href } from 'expo-router';
 
-export type Ctx = { days: DayHealth[]; today: Intraday | null; goals: Goals; sel: string; isToday: boolean; units: { weight: 'kg' | 'lbs'; distance: 'km' | 'mi' }; toDist: (m: number) => number; toWeight: (kg: number) => number; bp?: BpReading[];
+export type Ctx = { days: DayHealth[]; today: Intraday | null; /** detalhe hora a hora dos dias anteriores */ pastDays?: Intraday[]; goals: Goals; sel: string; isToday: boolean; units: { weight: 'kg' | 'lbs'; distance: 'km' | 'mi' }; toDist: (m: number) => number; toWeight: (kg: number) => number; bp?: BpReading[];
   /** Estresse medido pelo relógio (por dia) e os ajustes do widget que está sendo desenhado. */ stress?: StressDay[]; opt?: Record<string, string> };
 /** Ajuste próprio de um widget (a lista de cada um será definida depois; a tela Configuration já mostra o que vier aqui). */
 export type WidgetSetting = {
@@ -181,7 +181,8 @@ export const METRICS: MetricDef[] = [
   { id: 'steps', label: 'Steps', icon: 'footsteps', color: G.green, to: '/health/activity?m=steps', build: (c) => {
     const h = helpers(c), v = h.day?.steps;
     let cum: number[] | undefined;
-    if (c.isToday && c.today?.date === c.sel) { let t = 0; cum = c.today.stepsByHour.map((x) => (t += x)); }
+    const intra = intradayOf(c, c.sel);
+    if (intra && intra.stepsByHour.some((x) => x > 0)) { let t = 0; cum = intra.stepsByHour.map((x) => (t += x)); }
     const series: Series = cum ? { kind: 'area', data: cum, goal: c.goals.steps, labels: ['00', '06', '12', '18', '24'] } : { kind: 'bars', data: h.w7((d) => d.steps), labels: h.wl, goal: c.goals.steps };
     return { label: tr('Steps'), icon: 'footsteps', color: G.green, value: n(v), ...goalSpec(v, c.goals.steps, (x) => n(x)), noData: v == null, series,
       stats: [{ v: `${n(v)}`, l: tr('Steps') }, { v: `${n(c.toDist(h.day?.distanceM ?? 0), 1)} ${c.units.distance}`, l: tr('Distance') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }, { v: n(Math.max(0, c.goals.steps - (v ?? 0))), l: tr('To goal') }] };
@@ -195,7 +196,8 @@ export const METRICS: MetricDef[] = [
   } },
   { id: 'heart', label: 'Heart rate', short: 'Heart rate', icon: 'heart', color: MC.heart, to: '/health/heart?m=heart', build: (c) => {
     const h = helpers(c), v = h.day?.avgHr;
-    const line = c.isToday && c.today?.date === c.sel && c.today.hr.length > 3 ? c.today.hr.map((p) => p.bpm) : undefined;
+    const hr = intradayOf(c, c.sel)?.hr ?? [];
+    const line = hr.length > 3 ? hr.map((p) => p.bpm) : undefined;
     const zones: Zone[] = [{ to: 0.2, color: '#9CA3AF' }, { to: 0.4, color: G.blue }, { to: 0.6, color: G.green }, { to: 0.8, color: G.amber }, { to: 1, color: G.red }];
     return { label: tr('Heart rate'), short: tr('Heart rate'), icon: 'heart', color: MC.heart, value: n(v), unit: 'bpm', frac: v != null ? (v - 40) / 140 : undefined, zones,
       status: h.day?.restingHr != null ? { text: `${tr('Resting')} ${n(h.day.restingHr)}`, color: MC.heart } : undefined, noData: v == null,

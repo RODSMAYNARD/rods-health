@@ -8,7 +8,7 @@ import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { CARD_PREFIX, cardOf, DEFAULT_DASH, hasDataFor, isOn, METRIC, METRICS, settingOf, type CardDef, type Ctx, type MetricDef, type WItem } from './catalog';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { applyOrder } from './customize';
-import type { DashItem, DayHealth, HomeLayout } from './health';
+import { intradayOf, type DashItem, type DayHealth, type HomeLayout } from './health';
 import { colors, Header, radius, Screen, Text, tr } from './host';
 import { ActivityRings, fmtNum } from './kit';
 import { LegendList, Widget } from './widgets';
@@ -119,9 +119,10 @@ function DualClock({ c, it }: { c: Ctx; it: WItem }) {
       }
     }
   };
-  if (c.isToday && c.today && c.today.date === c.sel) {
-    for (const p of c.today.hr) { const h = H(p.t); if (h >= 0 && h < 24) spans.push({ h0: h, h1: Math.min(24, h + hrMin / 60), color: k.worn }); }
-    c.today.stepsByHour.forEach((n, h) => { if (n > 250) spans.push({ h0: h, h1: h + 1, color: k.activity }); });
+  const intra = intradayOf(c, c.sel);
+  if (intra) {
+    for (const p of intra.hr) { const h = H(p.t); if (h >= 0 && h < 24) spans.push({ h0: h, h1: Math.min(24, h + hrMin / 60), color: k.worn }); }
+    intra.stepsByHour.forEach((n, h) => { if (n > 250) spans.push({ h0: h, h1: h + 1, color: k.activity }); });
   }
   stageSpans(dayStart, 0, Math.min(24, nowH));
   if (c.isToday && isOn(it, 'yesterday')) stageSpans(dayStart - 864e5, nowH, 24, isOn(it, 'yesterdayDim') ? 0.35 : 1);

@@ -245,7 +245,7 @@ export default function HealthHome() {
     if (!num(cur) || base == null || xs.length < MIN_BASE) return null;
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
-  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days };
+  const ctx: Ctx = { days: h.days, today: h.today, pastDays: h.pastDays, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days };
   const list = (draft ?? saved) as WItem[];
 
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)

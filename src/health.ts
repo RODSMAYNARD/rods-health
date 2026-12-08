@@ -301,7 +301,28 @@ async function hkFetch(startMs: number, endMs: number): Promise<FetchResult> {
 
 // ---------- Dados de exemplo (só para ver as telas) ----------
 function rand(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
-export function sampleData(daysBack = HISTORY_DAYS): { days: DayHealth[]; today: Intraday } {
+/** Detalhe hora a hora fictício de um dia: batimentos a cada 5 min (sono, dia, treino) e passos por hora somando `steps`. */
+function sampleIntraday(d0: Date, i: number, day: DayHealth, until: number): Intraday {
+  const r = rand(1000 + i * 7919);
+  const rest = day.restingHr ?? 58;
+  const wake = 6.5 + r() * 1.2, gym = 17 + Math.floor(r() * 3);
+  const hr: HrPoint[] = [];
+  for (let t = d0.getTime(); t <= Math.min(until, d0.getTime() + 864e5 - 1); t += 5 * 60000) {
+    const h = (t - d0.getTime()) / 3600000;
+    const asleep = h < wake || h > 23;
+    const workout = h >= gym && h < gym + 1;
+    const walk = h >= 8 && h < 8.4 || h >= 12 && h < 12.5;
+    const bpm = asleep ? rest - 3 + r() * 6 : workout ? 115 + r() * 45 : walk ? 95 + r() * 20 : rest + 12 + r() * 18;
+    hr.push({ t, bpm: Math.round(bpm) });
+  }
+  const untilH = (until - d0.getTime()) / 3600000;
+  const w = new Array(24).fill(0).map((_, h) => (h < Math.floor(wake) || h > 22 || h > untilH ? 0 : (h === 8 || h === 12 || h === gym ? 4 : 1) * (0.6 + r())));
+  const sum = w.reduce((a, b) => a + b, 0);
+  const stepsByHour = w.map((x) => (sum > 0 && day.steps ? Math.round((x / sum) * day.steps) : 0));
+  return { date: day.date, hr, stepsByHour };
+}
+
+export function sampleData(daysBack = HISTORY_DAYS): { days: DayHealth[]; today: Intraday; pastDays: Intraday[] } {
   const rnd = rand(42);
   const days: DayHealth[] = [];
   const now = new Date();
@@ -344,16 +365,24 @@ export function sampleData(daysBack = HISTORY_DAYS): { days: DayHealth[]; today:
     if (i % 2 === 0) { day.weightKg = Math.round((82 - (daysBack - i) * 0.04 + rnd() * 0.6) * 10) / 10; day.bodyFatPct = Math.round((19 - (daysBack - i) * 0.03 + rnd() * 0.5) * 10) / 10; }
     days.push(day);
   }
-  const t0 = new Date(now); t0.setHours(0, 0, 0, 0);
-  const hr: HrPoint[] = [];
-  for (let t = t0.getTime(); t <= now.getTime(); t += 5 * 60000) {
-    const h = new Date(t).getHours() + new Date(t).getMinutes() / 60;
-    const asleep = h < 7;
-    const workout = h >= 18 && h < 19;
-    hr.push({ t, bpm: Math.round(asleep ? 52 + rnd() * 6 : workout ? 120 + rnd() * 40 : 68 + rnd() * 22) });
+  // Detalhe hora a hora dos últimos 30 dias, coerente com os totais do dia (média/mín./máx. saem dos próprios pontos)
+  const pastDays: Intraday[] = [];
+  let today: Intraday | null = null;
+  for (let i = 0; i < Math.min(30, days.length); i++) {
+    const day = days[days.length - 1 - i];
+    const d0 = new Date(`${day.date}T00:00:00`);
+    const it = sampleIntraday(d0, i, day, i === 0 ? now.getTime() : d0.getTime() + 864e5);
+    const b = it.hr.map((p) => p.bpm);
+    if (b.length) { day.avgHr = Math.round(b.reduce((a, x) => a + x, 0) / b.length); day.minHr = Math.min(...b); day.maxHr = Math.max(...b); }
+    if (i === 0) today = it; else pastDays.push(it);
   }
-  const stepsByHour = new Array(24).fill(0).map((_, h) => (h < 7 || h > now.getHours() ? 0 : Math.round((h === 8 || h === 12 || h === 18 ? 900 : 250) + rnd() * 500)));
-  return { days, today: { date: dayKey(t0), hr, stepsByHour } };
+  return { days, today: today!, pastDays };
+}
+
+/** Detalhe hora a hora do dia `date` (hoje ou um dos dias anteriores guardados); null se não houver. */
+export function intradayOf(h: { today: Intraday | null; pastDays?: Intraday[] }, date: string): Intraday | null {
+  if (h.today?.date === date) return h.today;
+  return h.pastDays?.find((x) => x.date === date) ?? null;
 }
 
 // ---------- API pública ----------
@@ -565,7 +594,7 @@ export function useHealth(): HealthView {
   const state = store.get();
   if (!state.connected && state.sample) {
     const data = sampleForToday();
-    return { ...state, days: data.days, today: data.today, isSample: true, hasData: true, selDate: selDay ?? todayKey() };
+    return { ...state, days: data.days, today: data.today, pastDays: data.pastDays, isSample: true, hasData: true, selDate: selDay ?? todayKey() };
   }
   const days = shownDays(state);
   return { ...state, days, isSample: false, hasData: state.connected && days.length > 0, selDate: selDay ?? todayKey() };

@@ -100,6 +100,16 @@ export function mergeToday(prev: Intraday | null, t: TodayRead): Intraday {
   return { date: t.date, hr: pick(t.hr, same?.hr, []), stepsByHour: pick(t.steps, same?.stepsByHour, new Array<number>(24).fill(0)) };
 }
 
+/** Quantos dias anteriores guardam o detalhe hora a hora. */
+export const PAST_DAYS = 7;
+/** Quando o dia vira, o detalhe do dia que acabou vai para `pastDays` (o mais novo primeiro, sem repetir data, até `PAST_DAYS`). */
+export function rollPast(past: readonly Intraday[] | undefined, prev: Intraday | null, nextDate: string): Intraday[] | undefined {
+  if (!prev || prev.date === nextDate) return past ? [...past] : undefined;
+  const has = prev.hr.length > 0 || prev.stepsByHour.some((v) => v > 0);
+  const rest = (past ?? []).filter((x) => x.date !== prev.date && x.date < nextDate);
+  return (has ? [prev, ...rest] : rest).sort((a, b) => b.date.localeCompare(a.date)).slice(0, PAST_DAYS);
+}
+
 const hasErrors = (r: FetchResult) => r.reads.some((x) => x.status === 'error') || r.today.hr.status === 'error' || r.today.steps.status === 'error';
 export const hasUsableData = (r: FetchResult) => r.reads.some((x) => x.status === 'ok' && x.days.length > 0);
 
@@ -123,6 +133,7 @@ export function commitSync(prev: Saved, r: FetchResult, ctx: { endMs: number; wa
   return {
     days: applyReads(prev.days, r.reads, ctx.endMs),
     today: mergeToday(prev.today, r.today),
+    pastDays: rollPast(prev.pastDays, prev.today, r.today.date),
     sources: r.sources && r.sourcesComplete ? r.sources : prev.sources,
     denied: r.reads.filter((x) => x.status === 'denied').map((x) => x.group),
     attemptAt: ctx.endMs,

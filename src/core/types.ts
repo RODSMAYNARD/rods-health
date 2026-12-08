@@ -37,6 +37,8 @@ export type Group = 'sleep' | 'restingHr' | 'hrv' | 'spo2' | 'respRate' | 'vo2ma
 /** O que é gravado no aparelho. Campos novos são sempre opcionais (código antigo continua lendo). */
 export type Saved = {
   dash?: DashItem[]; connected: boolean; writeWorkouts: boolean; sample: boolean; days: DayHealth[]; today: Intraday | null;
+  /** Detalhe hora a hora dos dias anteriores (o último `today` de cada dia, até `PAST_DAYS`), para os gráficos 0–24 h. */
+  pastDays?: Intraday[];
   syncedAt: number | null; goals: Goals; layout: HomeLayout; backfilledAt?: number | null; sources?: HealthSource[];
   attemptAt?: number | null; // última tentativa, mesmo com leitura falhando
   dataVersion?: number; // 2 = histórico já relido com o cálculo de sono corrigido

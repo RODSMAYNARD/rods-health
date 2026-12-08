@@ -6,7 +6,8 @@ import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, Kpi
 import { Text } from '../host';
 import { Btn, Empty, Header, Screen } from '../host';
 import { toDisplayDist } from '../host';
-import { dayKey, setSample, sync, todayKey, useHealth, type DayHealth } from '../health';
+import { dayKey, intradayOf, setSample, sync, todayKey, useHealth, type DayHealth } from '../health';
+import { DayChart } from '../dayChart';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
@@ -127,8 +128,10 @@ function ActivityOverview() {
   // Passos de hoje hora a hora (só se a leitura for de hoje; horas que ainda não chegaram ficam vazias, não 0).
   // O total do dia é o número oficial (o sistema já tira os duplicados entre relógio e celular); a série por hora
   // dá o formato e é ajustada para somar esse total, assim anéis, cabeçalho e gráficos mostram o mesmo número.
-  const nowH = new Date().getHours();
-  const raw = isToday && h.today?.date === tKey && Array.isArray(h.today.stepsByHour) ? h.today.stepsByHour.map((v) => (isFinite(v) && v > 0 ? v : 0)) : null;
+  // Dia passado: o dia inteiro conta (até 23 h); hoje, só até a hora atual
+  const nowH = isToday ? new Date().getHours() : 23;
+  const intra = intradayOf(h, ref);
+  const raw = intra && Array.isArray(intra.stepsByHour) ? intra.stepsByHour.map((v) => (isFinite(v) && v > 0 ? v : 0)) : null;
   const rawSum = raw ? raw.slice(0, nowH + 1).reduce((a, b) => a + b, 0) : 0;
   const hourly = raw && rawSum > 0 ? raw.map((v) => (today?.steps != null ? (v * today.steps) / rawSum : v)) : null;
   const stepsNow = hourly ? today?.steps ?? rawSum : null;
@@ -235,7 +238,7 @@ function ActivityOverview() {
               right={peak != null && (hourData[peak].value ?? 0) > 0 ? <TitleRight>{tr('Peak')} {hh(peak)}</TitleRight> : undefined}
             />
             <HCard>
-              <TrendChart data={hourData} kind="bar" color={MC.steps} height={110} format={fmtN} />
+              <DayChart kind="bars" day={ref} hours={hourData.map((p) => p.value)} color={MC.steps} unit="steps" fmt={fmtN} height={120} testID="activity-hour-chart" />
             </HCard>
           </>
         )}

@@ -103,7 +103,7 @@ export function createHealthStore(d: { storage: KV; key: () => string; platform:
     disconnect() {
       epoch++;
       syncing = null;
-      update({ connected: false, days: [], today: null, syncedAt: null, backfilledAt: null, attemptAt: null, dataVersion: undefined, denied: undefined, fullTries: undefined, sources: undefined });
+      update({ connected: false, days: [], today: null, pastDays: undefined, syncedAt: null, backfilledAt: null, attemptAt: null, dataVersion: undefined, denied: undefined, fullTries: undefined, sources: undefined });
     },
   };
 }
