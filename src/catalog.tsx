@@ -127,7 +127,7 @@ const goalSpec = (cur: number | undefined, goal: number, fmt: (v: number) => str
 const NO = (s: Partial<WSpec> & Pick<WSpec, 'label' | 'icon' | 'color'>): WSpec => ({ value: '–', status: undefined, sub: tr('No data'), noData: true, ...s });
 
 export const METRICS: MetricDef[] = [
-  { id: 'stress', label: 'Stress', icon: 'happy-outline', color: G.green, to: '/health/heart', variants: 9, wide: [4, 5, 9],
+  { id: 'stress', label: 'Stress', icon: 'happy-outline', color: G.green, to: '/health/heart?m=stress', variants: 9, wide: [4, 5, 9],
     // 1–5 = as variações de sempre; 6–9 = pedidas pelo Rod (2026-12-07) a partir das referências do relógio
     variantNames: ['Gauge', 'Gauge and chart', 'Value and range', 'Wide', 'Large', 'Progress arc', 'Time in each state', 'Value and chart', 'Gauge with time in each state'],
     settings: () => [{ id: 'value', label: 'Value', kind: 'choice', icon: 'time-outline', def: 'Latest value', hint: 'Shows the latest value until your watch sends stress readings through the day',
@@ -147,7 +147,7 @@ export const METRICS: MetricDef[] = [
       dist: cnt.map((k, i) => ({ v: k, color: sc[i] })), legendNote: tr('Last 7 days'), arcColor: v != null ? stressCol(v) : undefined,
       stats: [] };
   } },
-  { id: 'hrv', label: 'HRV', icon: 'pulse', color: MC.hrv, to: '/health/heart', build: (c) => {
+  { id: 'hrv', label: 'HRV', icon: 'pulse', color: MC.hrv, to: '/health/heart?m=hrv', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.hrv, 0.2);
     return { label: tr('HRV'), icon: 'pulse', color: G.green, value: n(h.day?.hrv), unit: 'ms', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.hrv == null,
       series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }], vital: h.vital((d) => d.hrv, 0.2) };
@@ -160,7 +160,7 @@ export const METRICS: MetricDef[] = [
     return { label: tr('Steps'), icon: 'footsteps', color: G.green, value: n(v), ...goalSpec(v, c.goals.steps, (x) => n(x)), noData: v == null, series,
       stats: [{ v: `${n(v)}`, l: tr('Steps') }, { v: `${n(Math.round((h.day?.distanceM ?? 0) / 100) / 10, 1)} km`, l: tr('Distance') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }, { v: n(Math.max(0, c.goals.steps - (v ?? 0))), l: tr('To goal') }] };
   } },
-  { id: 'distance', label: 'Distance', icon: 'navigate', color: '#F0A23A', to: '/health/activity', build: (c) => {
+  { id: 'distance', label: 'Distance', icon: 'navigate', color: '#F0A23A', to: '/health/activity?m=distance', build: (c) => {
     const h = helpers(c), m = h.day?.distanceM, goalM = 5000;
     const km = m != null ? c.toDist(m) : undefined;
     return { label: tr('Distance'), icon: 'navigate', color: '#F0A23A', value: n(km, 2), unit: c.units.distance, frac: m != null ? m / goalM : undefined,
@@ -176,12 +176,12 @@ export const METRICS: MetricDef[] = [
       series: line ? { kind: 'area', data: line, goal: h.day?.restingHr, labels: ['00', '06', '12', '18', '24'] } : { kind: 'bars', data: h.w7((d) => d.avgHr), labels: h.wl },
       stats: [{ v: `${n(v)} bpm`, l: '' }, { v: `${n(h.day?.restingHr)} bpm`, l: tr('Resting') }, { v: `${n(h.day?.minHr)} bpm`, l: tr('Minimum') }, { v: `${n(h.day?.maxHr)} bpm`, l: tr('Maximum') }] };
   } },
-  { id: 'rhr', label: 'Resting HR', icon: 'heart', color: MC.heart, to: '/health/heart', build: (c) => {
+  { id: 'rhr', label: 'Resting HR', icon: 'heart', color: MC.heart, to: '/health/heart?m=rhr', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.restingHr, 0.1);
     return { label: tr('Resting HR'), icon: 'heart', color: MC.heart, value: n(h.day?.restingHr), unit: 'bpm', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.restingHr == null,
       series: { kind: 'bars', data: h.w7((d) => d.restingHr), labels: h.wl, band: s.band }, stats: [{ v: `${n(h.day?.restingHr)} bpm`, l: '' }], vital: h.vital((d) => d.restingHr, 0.1) };
   } },
-  { id: 'floors', label: 'Floors', icon: 'trending-up', color: MC.floors, to: '/health/activity', build: (c) => {
+  { id: 'floors', label: 'Floors', icon: 'trending-up', color: MC.floors, to: '/health/activity?m=floors', build: (c) => {
     const h = helpers(c), v = h.day?.floors;
     return { label: tr('Floors'), icon: 'trending-up', color: MC.floors, value: n(v), ...goalSpec(v, c.goals.floors, (x) => n(x)), noData: v == null,
       series: { kind: 'bars', data: h.w7((d) => d.floors), labels: h.wl, goal: c.goals.floors }, stats: [{ v: n(v), l: '' }] };
@@ -207,18 +207,18 @@ export const METRICS: MetricDef[] = [
       legend: [{ c: '#0B57A6', l: tr('Deep'), v: fmtSleep(d?.deepMin ?? 0) }, { c: '#1E9BF0', l: tr('Light'), v: fmtSleep(d?.lightMin ?? 0) }, { c: '#E040C8', l: tr('REM'), v: fmtSleep(d?.remMin ?? 0) }, { c: MC.awake, l: tr('Awake'), v: fmtSleep(d?.awakeMin ?? 0) }],
       stats: [{ v: d?.sleepMin != null ? fmtSleep(Math.round(d.sleepMin)) : '–', l: tr('Asleep') }] };
   } },
-  { id: 'spo2', label: 'Blood oxygen', short: 'SpO2', icon: 'water', color: G.green, to: '/health/body', build: (c) => {
+  { id: 'spo2', label: 'Blood oxygen', short: 'SpO2', icon: 'water', color: G.green, to: '/health/body?m=spo2', build: (c) => {
     const h = helpers(c), v = h.day?.spo2;
     return { label: 'SpO2', icon: 'water', color: G.green, value: n(v, 0), unit: '%', frac: v != null ? (v - 85) / 15 : undefined, noData: v == null, status: v != null ? { text: tr(v >= 95 ? 'Normal' : 'Low'), color: v >= 95 ? G.green : G.amber } : undefined,
       series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, colors: h.w7((d) => d.spo2).map((x) => (x == null ? undefined : x >= 95 ? G.green : G.amber)) }, stats: [{ v: `${n(v)}%`, l: '' }], vital: h.vital((d) => d.spo2, 2, true, 1, 0) };
   } },
-  { id: 'active', label: 'Active time', icon: 'stopwatch', color: MC.exercise, to: '/health/activity', build: (c) => {
+  { id: 'active', label: 'Active time', icon: 'stopwatch', color: MC.exercise, to: '/health/activity?m=active', build: (c) => {
     const h = helpers(c), v = h.day?.exerciseMin;
     return { label: tr('Active time'), icon: 'stopwatch', color: MC.exercise, value: v != null ? `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}` : '–', ...goalSpec(v, c.goals.exerciseMin, (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`),
       noData: v == null, series: { kind: 'bars', data: h.w7((d) => d.exerciseMin), labels: h.wl, goal: c.goals.exerciseMin },
       stats: [{ v: n(h.day?.steps), l: tr('Steps') }, { v: `${n((h.day?.distanceM ?? 0) / 1000, 1)} km`, l: tr('Distance') }, { v: `${n(Math.max(0, c.goals.exerciseMin - (v ?? 0)))} min`, l: tr('To goal') }] };
   } },
-  { id: 'calories', label: 'Calories', icon: 'flame-outline', color: '#3B82F6', to: '/health/activity', build: (c) => {
+  { id: 'calories', label: 'Calories', icon: 'flame-outline', color: '#3B82F6', to: '/health/activity?m=calories', build: (c) => {
     const h = helpers(c), t = h.day?.totalKcal, a = h.day?.activeKcal;
     const rest = t != null && a != null ? Math.max(0, t - a) : undefined;
     return { label: tr('Calories'), icon: 'flame-outline', color: '#3B82F6', value: n(t), noData: t == null, sub: a != null ? `${n(a)} ${tr('active')}` : undefined, frac: t != null && a != null ? 1 - a / Math.max(1, t) : undefined,
@@ -226,31 +226,31 @@ export const METRICS: MetricDef[] = [
       series: { kind: 'stack', data: h.week.map((d) => { const x = h.byDate.get(dkey(d)); return { a: Math.max(0, (x?.totalKcal ?? 0) - (x?.activeKcal ?? 0)), b: x?.activeKcal ?? 0 }; }), colorA: '#3B82F6', colorB: '#DC3A32', labels: h.wl },
       stats: [{ v: `${n(rest)} kcal`, l: tr('Resting') }, { v: `${n(a)} kcal`, l: tr('Active') }] };
   } },
-  { id: 'activeCal', label: 'Active calories', icon: 'flame', color: '#DC3A32', to: '/health/activity', build: (c) => {
+  { id: 'activeCal', label: 'Active calories', icon: 'flame', color: '#DC3A32', to: '/health/activity?m=activeCal', build: (c) => {
     const h = helpers(c), a = h.day?.activeKcal;
     return { label: tr('Active calories'), icon: 'flame', color: '#DC3A32', value: n(a), ...goalSpec(a, c.goals.moveKcal, (x) => n(x)), noData: a == null,
       series: { kind: 'bars', data: h.w7((d) => d.activeKcal), labels: h.wl, goal: c.goals.moveKcal },
       stats: [{ v: n(a), l: '' }, { v: `${n(Math.max(0, (h.day?.totalKcal ?? 0) - (a ?? 0)))} kcal`, l: tr('Resting') }, { v: n(Math.max(0, c.goals.moveKcal - (a ?? 0))), l: tr('To goal') }] };
   } },
-  { id: 'resp', label: 'Respiratory rate', short: 'Respiratory', icon: 'cloud-outline', color: '#3B82F6', to: '/health/body', build: (c) => {
+  { id: 'resp', label: 'Respiratory rate', short: 'Respiratory', icon: 'cloud-outline', color: '#3B82F6', to: '/health/body?m=resp', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.respRate, 0.1);
     return { label: tr('Respiratory rate'), short: tr('Respiratory'), icon: 'cloud-outline', color: '#3B82F6', value: n(h.day?.respRate), unit: tr('br/min'), frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.respRate == null,
       series: { kind: 'line', data: h.l30((d) => d.respRate), labels: h.span(), band: s.band }, stats: [{ v: n(h.day?.respRate), l: '' }], vital: h.vital((d) => d.respRate, 0.1, false, 1) };
   } },
-  { id: 'weight', label: 'Weight', icon: 'scale-outline', color: G.green, to: '/health/body', build: (c) => {
+  { id: 'weight', label: 'Weight', icon: 'scale-outline', color: G.green, to: '/health/body?m=weight', build: (c) => {
     const h = helpers(c), last = [...h.upto].reverse().find((d) => d.weightKg != null), kg = last?.weightKg;
     const v = kg != null ? c.toWeight(kg) : undefined;
     const dl = h.delta30((d) => (d.weightKg != null ? c.toWeight(d.weightKg) : undefined));
     return { asOf: h.asOf(last), label: tr('Weight'), icon: 'scale-outline', color: G.green, value: n(v, 1), unit: c.units.weight, noData: v == null, sub: dl ? `${dl} ${c.units.weight} ${tr('in 30 days')}` : undefined, frac: v != null ? 0.3 : undefined,
       series: { kind: 'line', data: h.l30((d) => (d.weightKg != null ? c.toWeight(d.weightKg) : undefined)), labels: h.span() }, stats: [] };
   } },
-  { id: 'bodyfat', label: 'Body fat', short: 'Body fat', icon: 'scale-outline', color: G.green, to: '/health/body', build: (c) => {
+  { id: 'bodyfat', label: 'Body fat', short: 'Body fat', icon: 'scale-outline', color: G.green, to: '/health/body?m=bodyfat', build: (c) => {
     const h = helpers(c), last = [...h.upto].reverse().find((d) => d.bodyFatPct != null), v = last?.bodyFatPct;
     const zones: Zone[] = [{ to: 0.06, color: G.amber }, { to: 0.4, color: G.green }, { to: 1, color: G.red }];
     return { asOf: h.asOf(last), label: tr('Body fat'), short: tr('Body fat'), icon: 'scale-outline', color: G.green, value: n(v, 1), unit: '%', noData: v == null, status: v != null ? { text: tr(v < 25 ? 'Healthy' : 'High'), color: v < 25 ? G.green : G.red } : undefined,
       frac: v != null ? Math.min(1, v / 40) : undefined, bar: { zones, at: v != null ? Math.min(1, v / 40) : undefined }, series: { kind: 'line', data: h.l30((d) => d.bodyFatPct), labels: h.span() }, stats: [] };
   } },
-  { id: 'vo2', label: 'VO₂ max', icon: 'speedometer', color: '#10B981', to: '/health/heart',
+  { id: 'vo2', label: 'VO₂ max', icon: 'speedometer', color: '#10B981', to: '/health/heart?m=vo2',
     // O sistema ainda não separa o VO₂ por esporte: o ajuste fica guardado para quando o dado vier separado
     settings: () => [{ id: 'sport', label: 'Sport', kind: 'choice', icon: 'fitness-outline', def: 'Any sport', options: ['Any sport', 'Running VO₂ max', 'Cycling VO₂ max'] }],
     build: (c) => {
@@ -261,7 +261,7 @@ export const METRICS: MetricDef[] = [
       status: v != null ? { text: tr(v >= 45 ? 'Good' : v >= 35 ? 'Fair' : 'Low'), color: '#10B981' } : undefined, sub: dl,
       series: { kind: 'line', data: h.l30((d) => d.vo2max), labels: h.span(), bands: v != null ? [{ from: 38, to: 60, color: '#10B981' }, { from: 30, to: 38, color: '#F6A609' }] : undefined }, stats: [{ v: dl ?? '–', l: tr('Change') }] };
   } },
-  { id: 'readiness', label: 'Training readiness', short: 'Readiness', icon: 'barbell-outline', color: '#2196F3', to: '/health', build: (c) => {
+  { id: 'readiness', label: 'Training readiness', short: 'Readiness', icon: 'barbell-outline', color: '#2196F3', to: '/health/heart?m=readiness', build: (c) => {
     const h = helpers(c), r = readiness(c.days, c.sel, c.goals.sleepMin);
     const zones: Zone[] = [{ to: 0.25, color: G.red }, { to: 0.5, color: G.amber }, { to: 0.75, color: G.green }, { to: 0.92, color: '#2196F3' }, { to: 1, color: '#9333EA' }];
     const sc = r?.score;
@@ -271,7 +271,7 @@ export const METRICS: MetricDef[] = [
       legend: [{ c: G.green, l: tr('HRV'), v: `${n(h.day?.hrv)} ms` }, { c: G.green, l: tr('Sleep'), v: n(h.day ? sleepScore(h.day, c.goals.sleepMin) : null) }, { c: '#6B7280', l: tr('Resting HR'), v: `${n(h.day?.restingHr)} bpm` }, { c: '#38BDF8', l: tr('Stress'), v: n(h.day ? stressOf(c.days, h.day) : undefined) }],
       stats: [{ v: n(sc), l: '' }] };
   } },
-  { id: 'load', label: 'Training load', short: 'Training load', icon: 'trending-up', color: '#2E9E4F', to: '/health/activity', build: (c) => {
+  { id: 'load', label: 'Training load', short: 'Training load', icon: 'trending-up', color: '#2E9E4F', to: '/health/activity?m=load', build: (c) => {
     const h = helpers(c), acute = (end: number) => { const a = h.upto.slice(Math.max(0, end - 7), end).map((d) => d.activeKcal).filter(num); return a.length ? a.reduce((s, x) => s + x, 0) : undefined; };
     const end = h.upto.length, v = acute(end);
     const chronic = (() => { const parts = [0, 1, 2, 3].map((i) => acute(end - i * 7)).filter(num); return mean(parts); })();
@@ -282,14 +282,14 @@ export const METRICS: MetricDef[] = [
       series: { kind: 'line', data: line, labels: h.span(), band: chronic ? [chronic * 0.8, chronic * 1.3] : undefined }, stats: [{ v: n(chronic), l: tr('Chronic') }, { v: chronic ? `${n(chronic * 0.8)}–${n(chronic * 1.3)}` : '–', l: tr('Optimal') }] };
   } },
   // Sem fonte de dado no aparelho (precisam de balança inteligente, medidor de pressão ou relógio compatível): aparecem em "Sem dispositivo compatível".
-  { id: 'bodywater', label: 'Body water', icon: 'water-outline', color: '#0EA5E9', to: '/health/body', build: () => NO({ label: tr('Body water'), icon: 'water-outline', color: '#0EA5E9', unit: '%', frac: 0, series: { kind: 'line', data: [], labels: [] } }) },
-  { id: 'bmi', label: 'BMI', icon: 'body-outline', color: G.green, to: '/health/body', build: () => NO({ label: 'BMI', icon: 'body-outline', color: G.green, bar: { zones: [{ to: 0.2, color: G.amber }, { to: 0.45, color: G.green }, { to: 0.7, color: G.amber }, { to: 1, color: G.red }] } }) },
-  { id: 'bmr', label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', to: '/health/body', build: () => NO({ label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', frac: 0 }) },
-  { id: 'muscle', label: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', to: '/health/body', build: () => NO({ label: tr('Muscle'), icon: 'barbell-outline', color: '#0EA5E9', unit: 'kg', frac: 0 }) },
+  { id: 'bodywater', label: 'Body water', icon: 'water-outline', color: '#0EA5E9', to: '/health/body?m=bodywater', build: () => NO({ label: tr('Body water'), icon: 'water-outline', color: '#0EA5E9', unit: '%', frac: 0, series: { kind: 'line', data: [], labels: [] } }) },
+  { id: 'bmi', label: 'BMI', icon: 'body-outline', color: G.green, to: '/health/body?m=bmi', build: () => NO({ label: 'BMI', icon: 'body-outline', color: G.green, bar: { zones: [{ to: 0.2, color: G.amber }, { to: 0.45, color: G.green }, { to: 0.7, color: G.amber }, { to: 1, color: G.red }] } }) },
+  { id: 'bmr', label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', to: '/health/body?m=bmr', build: () => NO({ label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', frac: 0 }) },
+  { id: 'muscle', label: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', to: '/health/body?m=muscle', build: () => NO({ label: tr('Muscle'), icon: 'barbell-outline', color: '#0EA5E9', unit: 'kg', frac: 0 }) },
   { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health', build: () => NO({ label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%', frac: 0 }) },
   { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health', build: () => NO({ label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L', frac: 0, goalText: `${tr('of')} 2 L` }) },
-  { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/activity', build: () => NO({ label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', frac: 0 }) },
-  { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/body', kinds: ['Blood pressure'],
+  { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/activity?m=pai', build: () => NO({ label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', frac: 0 }) },
+  { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/body?m=bp', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },
   { id: 'goals', label: 'Goals', icon: 'checkmark-done', color: G.green, to: '/health', special: 'goals', variants: 3, variantNames: ['Large rings', 'Rings and list', 'Compact'], wide: [1, 2], build: () => NO({ label: tr('Goals'), icon: 'checkmark-done', color: G.green }) },
   { id: 'day24', label: '24 Hours', icon: 'calendar-outline', color: '#1E9BF0', to: '/health', special: 'day24', variants: 4, wide: [1, 2, 4], variantNames: ['Clock', 'Timeline', 'Small clock', 'Dual 12-hour clock'],

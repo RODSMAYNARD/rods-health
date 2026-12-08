@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
@@ -11,6 +11,8 @@ import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
 import type { Units } from '../host';
+import { MetricDetail } from '../metricDetail';
+import { MockBand } from '../mock';
 
 /**
  * Atividade (relógio/pulseira): anéis de hoje (Mover / Exercício / Passos) com a semana em mini-anéis (como o Apple Fitness),
@@ -84,7 +86,7 @@ function AvgRight({ text }: { text: string | null }) {
   return <TitleRight>{tr('Daily avg')} {text}</TitleRight>;
 }
 
-export default function Activity() {
+function ActivityOverview() {
   const h = useHealth();
   const { profile } = useHealthProfile();
   const units = profile.units;
@@ -176,6 +178,7 @@ export default function Activity() {
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}
         refreshControl={h.connected ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.muted} /> : undefined}
       >
+        {h.isSample && <MockBand />}
         {h.isSample && <HealthNotice isSample onPress={openIntegrations} />}
 
         <HTitle
@@ -288,4 +291,10 @@ export default function Activity() {
       </ScrollView>
     </Screen>
   );
+}
+
+/** Com `?m=` (widget tocado) abre o detalhe daquele assunto; sem ele, a visão geral. */
+export default function Activity() {
+  const { m } = useLocalSearchParams<{ m?: string }>();
+  return m ? <MetricDetail id={m} /> : <ActivityOverview />;
 }

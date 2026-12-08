@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
@@ -9,6 +9,8 @@ import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, ty
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors, radius } from '../host';
+import { MetricDetail } from '../metricDetail';
+import { MockBand } from '../mock';
 
 /**
  * Coração (como Apple Saúde / Whoop / Garmin / Eight Sleep): batimentos de hoje, zonas (tempo e % do tempo nas zonas),
@@ -168,7 +170,7 @@ function Muted({ children }: { children: React.ReactNode }) {
   return <Text style={{ fontSize: 12, lineHeight: 17, color: colors.muted }}>{children}</Text>;
 }
 
-export default function Heart() {
+function HeartOverview() {
   const h = useHealth();
   const { profile } = useHealthProfile();
   const [range, setRange] = useState<Range>('7');
@@ -238,6 +240,7 @@ export default function Heart() {
     <Screen>
       <Header title="Heart" />
       <ScrollView testID="health-heart" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {h.isSample && <MockBand />}
         {h.isSample && <HealthNotice isSample onPress={openConnect} />}
 
         {(pts.length > 0 || (!isToday && dayRec?.avgHr != null)) && (
@@ -366,4 +369,10 @@ export default function Heart() {
       </ScrollView>
     </Screen>
   );
+}
+
+/** Com `?m=` (widget tocado) abre o detalhe daquele assunto; sem ele, a visão geral. */
+export default function Heart() {
+  const { m } = useLocalSearchParams<{ m?: string }>();
+  return m ? <MetricDetail id={m} /> : <HeartOverview />;
 }

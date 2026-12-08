@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
@@ -10,6 +10,8 @@ import { dayKey, setSample, setSelDay, todayKey, useHealth, vsBaseline, type Day
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
+import { MetricDetail } from '../metricDetail';
+import { MockBand } from '../mock';
 
 /**
  * Corpo e sinais vitais (como Withings / Apple Saúde): peso, gordura corporal, SpO2, frequência respiratória
@@ -139,7 +141,7 @@ function VitalRow({ c, cur, base, typical, pos }: VitalRowData) {
   );
 }
 
-export default function BodyVitals() {
+function BodyVitalsOverview() {
   const h = useHealth();
   const { profile } = useHealthProfile();
   const units = profile.units;
@@ -233,6 +235,7 @@ export default function BodyVitals() {
     <Screen>
       <Header title="Body & Vitals" />
       <ScrollView testID="health-body" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {h.isSample && <MockBand />}
         {h.isSample && <HealthNotice isSample onPress={goIntegrations} />}
 
         <RangeTabs<Range> value={range} onChange={setRange} options={RANGE_OPTIONS} />
@@ -349,4 +352,10 @@ export default function BodyVitals() {
       </ScrollView>
     </Screen>
   );
+}
+
+/** Com `?m=` (widget tocado) abre o detalhe daquele assunto; sem ele, a visão geral. */
+export default function BodyVitals() {
+  const { m } = useLocalSearchParams<{ m?: string }>();
+  return m ? <MetricDetail id={m} /> : <BodyVitalsOverview />;
 }
