@@ -6,6 +6,7 @@
  * - Android: Health Connect → Fitbit / Pixel Watch, Samsung Galaxy Watch, Garmin, Oura, Whoop, Polar, Xiaomi/Amazfit (Zepp), etc.
  * - Fitbit no iPhone NÃO grava no Apple Saúde: para esse caso será preciso a Google Health API (OAuth + servidor), ver `CLOUD_PROVIDERS`.
  *
+ * Os cálculos (noites, junção com o que já estava guardado, batimentos, estado) ficam em `core/`, sem nada nativo, com testes (`npm test`).
  * Os módulos nativos são carregados com try/require: sem eles (build antigo, Expo Go, web) tudo devolve "indisponível", sem erro.
  * Os dados ficam SÓ NO APARELHO (AsyncStorage (chave definida em `configureHealth`; no Reps é `reps:health:v1`)), nunca vão para o Supabase.
  * "Dados de exemplo" (`sample`) gera 30 dias fictícios só para ver as telas; nunca são gravados nem misturados com os reais.
@@ -13,6 +14,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
+import { downsample, eachHcHrSample, eachPoint, summarizeWorkoutHr } from './core/hr';
+import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS, visibleDays } from './core/merge';
+import type { FetchResult, GroupRead } from './core/merge';
+import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
+import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
+import { addDays, avg, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
+import type { DashItem, DayHealth, Goals, Group, HealthSource, HomeLayout, HrPoint, Intraday, Saved, SleepSeg, SleepStageName, Status, WorkoutHr } from './core/types';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 let HK: typeof import('@kingstinct/react-native-healthkit') | null = null;
@@ -37,91 +45,11 @@ export const CLOUD_PROVIDERS = [
   { id: 'garmin', name: 'Garmin Connect', note: 'Direct Garmin sync, including Garmin on iPhone without Apple Health.' },
 ] as const;
 
-export type Status = 'unsupported' | 'needs-build' | 'not-installed' | 'needs-update' | 'ready';
-export type SleepStageName = 'awake' | 'light' | 'deep' | 'rem';
-/** Pedaço da noite (hipnograma): início/fim em ms. */
-export type SleepSeg = { s: SleepStageName; a: number; b: number };
-export type HrPoint = { t: number; bpm: number };
-
-/** Um dia de saúde. Campos ausentes = sem dado (nunca 0 inventado). */
-export type DayHealth = {
-  date: string; // AAAA-MM-DD (para o sono: dia em que a noite TERMINOU)
-  // Sono
-  sleepMin?: number; deepMin?: number; remMin?: number; lightMin?: number; awakeMin?: number;
-  bedtime?: number; wakeTime?: number; // ms
-  stages?: SleepSeg[]; // só nas últimas 7 noites (economiza espaço)
-  // Coração
-  restingHr?: number; hrv?: number; avgHr?: number; minHr?: number; maxHr?: number;
-  // Atividade
-  steps?: number; activeKcal?: number; totalKcal?: number; distanceM?: number; floors?: number; exerciseMin?: number;
-  // Sinais vitais e corpo
-  spo2?: number; respRate?: number; vo2max?: number; weightKg?: number; bodyFatPct?: number;
-};
-/** Detalhe do dia de hoje (gráficos ao longo do dia). */
-export type Intraday = { date: string; hr: HrPoint[]; stepsByHour: number[] };
-/** App/aparelho que gravou dados no Health Connect (a pulseira chega por aqui, via o app dela). */
-export type HealthSource = { id: string; name: string; device?: string; kinds: string[]; lastMs: number };
-export type Goals = { steps: number; moveKcal: number; exerciseMin: number; sleepMin: number; floors: number };
-export const DEFAULT_GOALS: Goals = { steps: 8000, moveKcal: 500, exerciseMin: 30, sleepMin: 480, floors: 10 };
-
-export type WorkoutHr = { avg: number; max: number; min: number; points: HrPoint[] };
-/** Layout personalizável da tela Hoje: cartões (ordem e ocultos) e indicadores da grade (ordem e ocultos). Só o que o usuário mexeu; o resto segue o padrão. */
-export type HomeLayout = { order: string[]; hidden: string[]; tileOrder: string[]; tileHidden: string[] };
-const EMPTY_LAYOUT: HomeLayout = { order: [], hidden: [], tileOrder: [], tileHidden: [] };
-/** Widget do painel: `m` = métrica do catálogo, `v` = variação (1 a 5). */
-export type DashItem = { id: string; m: string; v: number };
-type Saved = { dash?: DashItem[]; connected: boolean; writeWorkouts: boolean; sample: boolean; days: DayHealth[]; today: Intraday | null; syncedAt: number | null; goals: Goals; layout: HomeLayout; backfilledAt?: number | null; sources?: HealthSource[] };
-
-/** Histórico: 1ª leitura puxa 180 dias; depois só os últimos 30 e o resto acumula no aparelho (até 1 ano). */
-export const HISTORY_DAYS = 180;
-const RECENT_DAYS = 30;
-const KEEP_DAYS = 365;
-const STAGE_NIGHTS = 7;
+export type { DashItem, DayHealth, Goals, HealthSource, HomeLayout, HrPoint, Intraday, SleepSeg, SleepStageName, Status, WorkoutHr };
+export { DEFAULT_GOALS, HISTORY_DAYS, dayKey, todayKey };
 
 let KEY = 'rods-health:v1';
 export function setStorageKey(k: string) { KEY = k; }
-const EMPTY: Saved = { connected: false, writeWorkouts: true, sample: false, days: [], today: null, syncedAt: null, goals: DEFAULT_GOALS, layout: EMPTY_LAYOUT };
-let state: Saved = EMPTY;
-let loaded = false;
-const subs = new Set<() => void>();
-const emit = () => subs.forEach((f) => f());
-const persist = () => AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
-const set = (patch: Partial<Saved>) => { state = { ...state, ...patch }; persist(); emit(); };
-const load = async () => {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (raw) { const j = JSON.parse(raw); state = { ...EMPTY, ...j, goals: { ...DEFAULT_GOALS, ...(j.goals ?? {}) }, layout: { ...EMPTY_LAYOUT, ...(j.layout ?? {}) } }; }
-  } catch {}
-  emit();
-};
-
-export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export const todayKey = () => dayKey(new Date());
-const mins = (a: Date | string | number, b: Date | string | number) => Math.max(0, (new Date(b).getTime() - new Date(a).getTime()) / 60000);
-const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : undefined);
-const r0 = (x: number | undefined) => (x == null || !isFinite(x) ? undefined : Math.round(x));
-const r1 = (x: number | undefined) => (x == null || !isFinite(x) ? undefined : Math.round(x * 10) / 10);
-const pct = (x: number | undefined) => (x == null ? undefined : x <= 1.5 ? x * 100 : x); // HealthKit devolve fração (0,97)
-
-/** Junta pontos de batimento em médias de `stepMin` minutos (gráfico leve). */
-function downsample(points: HrPoint[], stepMin = 5): HrPoint[] {
-  const g = new Map<number, number[]>();
-  points.forEach((p) => { const k = Math.floor(p.t / (stepMin * 60000)); g.set(k, [...(g.get(k) ?? []), p.bpm]); });
-  return [...g.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => ({ t: k * stepMin * 60000, bpm: Math.round(avg(v)!) }));
-}
-
-/** Monta o resumo da noite a partir dos pedaços (vale para as duas plataformas). */
-function applySleep(d: DayHealth, segs: SleepSeg[], keepStages: boolean) {
-  if (!segs.length) return;
-  segs.sort((x, y) => x.a - y.a);
-  const by = (s: SleepStageName) => segs.filter((x) => x.s === s).reduce((m, x) => m + mins(x.a, x.b), 0);
-  d.deepMin = r0(by('deep')); d.remMin = r0(by('rem')); d.lightMin = r0(by('light')); d.awakeMin = r0(by('awake'));
-  d.sleepMin = r0((d.deepMin ?? 0) + (d.remMin ?? 0) + (d.lightMin ?? 0));
-  d.bedtime = segs[0].a; d.wakeTime = Math.max(...segs.map((x) => x.b));
-  if (keepStages) d.stages = segs;
-}
 
 // ---------- Health Connect (Android) ----------
 const HC_READ = [
@@ -148,20 +76,19 @@ async function hcConnect(): Promise<boolean> {
   return granted.some((p: any) => p.accessType === 'read' && p.recordType !== 'ReadHealthDataHistory');
 }
 
-async function hcRead(type: HcType, start: Date, end: Date): Promise<any[]> {
-  const out: any[] = [];
-  let pageToken: string | undefined;
-  for (let i = 0; i < 100; i++) {
-    const r: any = await HC!.readRecords(type as any, { timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() }, pageToken });
-    out.push(...r.records);
-    pageToken = r.pageToken;
-    if (!pageToken) break;
-  }
-  return out;
+const hcRead = (type: HcType, start: Date, end: Date) =>
+  readAllPages<any>((pageToken) => HC!.readRecords(type as any, { timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() }, pageToken }) as Promise<any>);
+
+/** Permissões de leitura que valem agora (a de histórico a biblioteca não informa). */
+async function hcAccess(): Promise<{ granted: ReadonlySet<string> | null }> {
+  try {
+    const list: any[] = await HC!.getGrantedPermissions();
+    return { granted: new Set<string>(list.filter((p) => p.accessType === 'read').map((p) => p.recordType)) };
+  } catch { return { granted: null }; }
 }
 
 /** Totais por dia pelo próprio Health Connect (ele tira duplicados entre relógio e celular). */
-async function hcDaily(type: 'Steps' | 'ActiveCaloriesBurned' | 'TotalCaloriesBurned' | 'Distance' | 'FloorsClimbed' | 'ExerciseSession', start: Date, end: Date) {
+async function hcDaily(type: 'HeartRate' | 'Steps' | 'ActiveCaloriesBurned' | 'TotalCaloriesBurned' | 'Distance' | 'FloorsClimbed' | 'ExerciseSession', start: Date, end: Date) {
   const rows: any[] = await HC!.aggregateGroupByPeriod({ recordType: type, timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() }, timeRangeSlicer: { period: 'DAYS', length: 1 } } as any);
   return rows.map((r) => ({ date: dayKey(new Date(r.startTime)), res: r.result as any, origins: (r.dataOrigins ?? []) as string[], endMs: new Date(r.endTime ?? r.startTime).getTime() }));
 }
@@ -181,7 +108,7 @@ export function sourceName(pkg: string) {
 }
 
 /** Junta, por app de origem, o que ele gravou e quando foi o último dado (lido do `metadata` dos registros do Health Connect). */
-function collectSources(groups: { kind: string; rows: any[]; at?: (r: any) => any }[], stepOrigins: { origins: string[]; at: number }[]): HealthSource[] {
+function collectSources(groups: { kind: string; rows: any[]; at?: (r: any) => any }[], totals: { kind: string; origins: string[]; at: number }[]): HealthSource[] {
   const map = new Map<string, HealthSource>();
   const add = (id: string | undefined, kind: string, ms: number, device?: string) => {
     if (!id) return;
@@ -198,80 +125,87 @@ function collectSources(groups: { kind: string; rows: any[]; at?: (r: any) => an
       add(m.dataOrigin, g.kind, new Date((g.at ? g.at(r) : r.endTime ?? r.time ?? r.startTime) ?? 0).getTime(), dev);
     }
   }
-  for (const s of stepOrigins) s.origins.forEach((o) => add(o, 'Steps', s.at));
+  for (const s of totals) s.origins.forEach((o) => add(o, s.kind, s.at));
   return [...map.values()].sort((a, b) => b.lastMs - a.lastMs);
 }
 
-const HC_STAGE: Record<number, SleepStageName | null> = { 1: 'awake', 2: 'light', 3: 'awake', 4: 'light', 5: 'deep', 6: 'rem', 7: 'awake', 0: null };
+const SOURCE_KINDS = ['Sleep', 'Heart rate', 'Resting heart rate', 'HRV', 'Oxygen saturation', 'Respiratory rate', 'Weight', 'Body fat'];
+const mean0 = (v: number[]) => r0(avg(v));
+const mean1 = (v: number[]) => r1(avg(v));
+const last1 = (v: number[]) => r1(v[v.length - 1]);
 
-async function hcFetch(start: Date, end: Date): Promise<{ days: DayHealth[]; today: Intraday; sources?: HealthSource[] }> {
-  const map = new Map<string, DayHealth>();
-  const day = (k: string) => { let d = map.get(k); if (!d) { d = { date: k }; map.set(k, d); } return d; };
-  const safe = <T,>(p: Promise<T>, dflt: T) => p.catch(() => dflt); // permissão negada para um tipo não derruba os outros
-  const recentNights = new Date(end.getTime() - STAGE_NIGHTS * 86400000);
-  // Batimentos brutos são pesados: só os últimos 30 dias (o resto do histórico vem sem média/mín/máx de FC do dia).
-  const hrStart = new Date(Math.max(start.getTime(), end.getTime() - RECENT_DAYS * 86400000));
-  const [sleep, rest, hrv, spo2, resp, vo2, weight, fat, hr, steps, active, total, dist, floors, exer] = await Promise.all([
-    safe(hcRead('SleepSession', start, end), []), safe(hcRead('RestingHeartRate', start, end), []),
-    safe(hcRead('HeartRateVariabilityRmssd', start, end), []), safe(hcRead('OxygenSaturation', start, end), []),
-    safe(hcRead('RespiratoryRate', start, end), []), safe(hcRead('Vo2Max', start, end), []),
-    safe(hcRead('Weight', start, end), []), safe(hcRead('BodyFat', start, end), []), safe(hcRead('HeartRate', hrStart, end), []),
-    safe(hcDaily('Steps', start, end), []), safe(hcDaily('ActiveCaloriesBurned', start, end), []), safe(hcDaily('TotalCaloriesBurned', start, end), []),
-    safe(hcDaily('Distance', start, end), []), safe(hcDaily('FloorsClimbed', start, end), []), safe(hcDaily('ExerciseSession', start, end), []),
-  ]);
-  // Sono: cada sessão vira pedaços; sem estágios, a sessão inteira conta como "leve" (dormindo sem detalhe)
-  const nights = new Map<string, SleepSeg[]>();
-  for (const s of sleep) {
-    const k = dayKey(new Date(s.endTime));
-    const st: any[] = s.stages ?? [];
-    const segs: SleepSeg[] = st.length
-      ? st.map((x) => ({ s: HC_STAGE[x.stage] ?? null, a: new Date(x.startTime).getTime(), b: new Date(x.endTime).getTime() })).filter((x): x is SleepSeg => !!x.s)
-      : [{ s: 'light', a: new Date(s.startTime).getTime(), b: new Date(s.endTime).getTime() }];
-    nights.set(k, [...(nights.get(k) ?? []), ...segs]);
-  }
-  nights.forEach((segs, k) => applySleep(day(k), segs, new Date(`${k}T12:00:00`) >= recentNights));
+async function hcFetch(startMs: number, endMs: number, granted: ReadonlySet<string> | null): Promise<FetchResult> {
+  const start = new Date(startMs), end = new Date(endMs);
+  const from = dayKey(start), to = dayKey(end);
+  const safeFrom = dayKey(new Date(addDays(endMs, -(RECENT_DAYS - 1))));
+  const stagesFrom = dayKey(new Date(addDays(endMs, -STAGE_NIGHTS)));
+  const raw: Record<string, any[]> = {}; // registros crus, para saber quem gravou
+  const totals: Record<string, Awaited<ReturnType<typeof hcDaily>>> = {};
 
-  const group = (rows: any[], val: (r: any) => number | undefined, at = (r: any) => r.time ?? r.startTime) => {
-    const g = new Map<string, number[]>();
-    rows.forEach((r) => { const v = val(r); if (v == null || !isFinite(v)) return; const k = dayKey(new Date(at(r))); g.set(k, [...(g.get(k) ?? []), v]); });
-    return g;
+  const read = async (group: Group, load: () => Promise<DayHealth[]>): Promise<GroupRead> => {
+    const o = await runRead(granted, GROUP_HC_TYPE[group], load);
+    return o.status === 'ok' ? { group, status: 'ok', from: coverFrom(from, safeFrom, o.value), to, days: o.value } : { group, status: o.status };
   };
-  group(rest, (r) => r.beatsPerMinute).forEach((v, k) => { day(k).restingHr = r0(avg(v)); });
-  group(hrv, (r) => r.heartRateVariabilityMillis).forEach((v, k) => { day(k).hrv = r0(avg(v)); });
-  group(spo2, (r) => r.percentage).forEach((v, k) => { day(k).spo2 = r1(avg(v)); });
-  group(resp, (r) => r.rate).forEach((v, k) => { day(k).respRate = r1(avg(v)); });
-  group(vo2, (r) => r.vo2MillilitersPerMinuteKilogram).forEach((v, k) => { day(k).vo2max = r1(v[v.length - 1]); });
-  group(weight, (r) => r.weight?.inKilograms).forEach((v, k) => { day(k).weightKg = r1(v[v.length - 1]); });
-  group(fat, (r) => r.percentage).forEach((v, k) => { day(k).bodyFatPct = r1(v[v.length - 1]); });
+  const records = (group: Group, type: HcType, kind: string, field: keyof DayHealth, val: (r: any) => number | undefined, reduce: (v: number[]) => number | undefined) =>
+    read(group, async () => {
+      const rows = await hcRead(type, start, end);
+      raw[kind] = rows;
+      return [...valuesByDay(rows, (r: any) => r.time ?? r.startTime, val)].map(([date, v]) => ({ date, [field]: reduce(v) }) as DayHealth);
+    });
+  const daily = (group: Group, type: Parameters<typeof hcDaily>[0], field: keyof DayHealth, val: (res: any) => number | undefined) =>
+    read(group, async () => {
+      const rows = (totals[type] = await hcDaily(type, start, end));
+      const out: DayHealth[] = [];
+      for (const x of rows) { const v = val(x.res); if (v) out.push({ date: x.date, [field]: r0(v) } as DayHealth); }
+      return out;
+    });
 
-  const hrPts: HrPoint[] = hr.flatMap((r: any) => (r.samples ?? []).map((s: any) => ({ t: new Date(s.time).getTime(), bpm: s.beatsPerMinute })));
-  const hrByDay = new Map<string, number[]>();
-  hrPts.forEach((p) => { const k = dayKey(new Date(p.t)); hrByDay.set(k, [...(hrByDay.get(k) ?? []), p.bpm]); });
-  hrByDay.forEach((v, k) => { const d = day(k); d.avgHr = r0(avg(v)); d.minHr = Math.min(...v); d.maxHr = Math.max(...v); });
-
-  steps.forEach((x: any) => { if (x.res.COUNT_TOTAL) day(x.date).steps = r0(x.res.COUNT_TOTAL); });
-  active.forEach((x: any) => { const v = x.res.ACTIVE_CALORIES_TOTAL?.inKilocalories; if (v) day(x.date).activeKcal = r0(v); });
-  total.forEach((x: any) => { const v = x.res.ENERGY_TOTAL?.inKilocalories; if (v) day(x.date).totalKcal = r0(v); });
-  dist.forEach((x: any) => { const v = x.res.DISTANCE?.inMeters; if (v) day(x.date).distanceM = r0(v); });
-  floors.forEach((x: any) => { if (x.res.FLOORS_CLIMBED_TOTAL) day(x.date).floors = r0(x.res.FLOORS_CLIMBED_TOTAL); });
-  exer.forEach((x: any) => { const v = x.res.EXERCISE_DURATION_TOTAL?.inSeconds; if (v) day(x.date).exerciseMin = r0(v / 60); });
+  const reads = await Promise.all([
+    read('sleep', async () => {
+      const rows = await hcRead('SleepSession', new Date(startMs - SLEEP_PAD_MS), end);
+      raw.Sleep = rows;
+      return sleepDays(hcSleepSamples(rows), { firstDay: from, lastDay: to, stagesFrom });
+    }),
+    records('restingHr', 'RestingHeartRate', 'Resting heart rate', 'restingHr', (r) => r.beatsPerMinute, mean0),
+    records('hrv', 'HeartRateVariabilityRmssd', 'HRV', 'hrv', (r) => r.heartRateVariabilityMillis, mean0),
+    records('spo2', 'OxygenSaturation', 'Oxygen saturation', 'spo2', (r) => r.percentage, mean1),
+    records('respRate', 'RespiratoryRate', 'Respiratory rate', 'respRate', (r) => r.rate, mean1),
+    records('vo2max', 'Vo2Max', 'VO2', 'vo2max', (r) => r.vo2MillilitersPerMinuteKilogram, last1),
+    records('weight', 'Weight', 'Weight', 'weightKg', (r) => r.weight?.inKilograms, last1),
+    records('bodyFat', 'BodyFat', 'Body fat', 'bodyFatPct', (r) => r.percentage, last1),
+    // média/mín/máx do dia calculadas pelo Health Connect (batimentos crus de meses não cabem na memória)
+    read('hrDay', async () => {
+      const rows = (totals.HeartRate = await hcDaily('HeartRate', start, end));
+      return rows.filter((x) => x.res.BPM_AVG).map((x) => ({ date: x.date, avgHr: r0(x.res.BPM_AVG), minHr: r0(x.res.BPM_MIN), maxHr: r0(x.res.BPM_MAX) }));
+    }),
+    daily('steps', 'Steps', 'steps', (x) => x.COUNT_TOTAL),
+    daily('activeKcal', 'ActiveCaloriesBurned', 'activeKcal', (x) => x.ACTIVE_CALORIES_TOTAL?.inKilocalories),
+    daily('totalKcal', 'TotalCaloriesBurned', 'totalKcal', (x) => x.ENERGY_TOTAL?.inKilocalories),
+    daily('distance', 'Distance', 'distanceM', (x) => x.DISTANCE?.inMeters),
+    daily('floors', 'FloorsClimbed', 'floors', (x) => x.FLOORS_CLIMBED_TOTAL),
+    daily('exercise', 'ExerciseSession', 'exerciseMin', (x) => (x.EXERCISE_DURATION_TOTAL?.inSeconds ?? 0) / 60),
+  ]);
 
   // Hoje: batimentos e passos por hora
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  const stepsByHour = new Array(24).fill(0);
-  try {
+  const t0 = new Date(startOfDay(endMs));
+  const hr = await runRead(granted, 'HeartRate', async () => {
+    const rows = await hcRead('HeartRate', t0, end);
+    raw['Heart rate'] = rows;
+    return downsample(eachHcHrSample(rows), 5, t0.getTime());
+  });
+  const steps = await runRead(granted, 'Steps', async () => {
     const rows: any[] = await HC!.aggregateGroupByDuration({ recordType: 'Steps', timeRangeFilter: { operator: 'between', startTime: t0.toISOString(), endTime: end.toISOString() }, timeRangeSlicer: { duration: 'HOURS', length: 1 } } as any);
-    rows.forEach((r) => { stepsByHour[new Date(r.startTime).getHours()] = r.result?.COUNT_TOTAL ?? 0; });
-  } catch {}
+    const byHour = new Array<number>(24).fill(0);
+    rows.forEach((r) => { byHour[new Date(r.startTime).getHours()] = r.result?.COUNT_TOTAL ?? 0; });
+    return byHour;
+  });
+  const recent = (type: string, kind: string) => (totals[type] ?? []).slice(-3).map((x) => ({ kind, origins: x.origins, at: x.endMs }));
   const sources = collectSources(
-    [
-      { kind: 'Sleep', rows: sleep }, { kind: 'Heart rate', rows: hr }, { kind: 'Resting heart rate', rows: rest },
-      { kind: 'HRV', rows: hrv }, { kind: 'Oxygen saturation', rows: spo2 }, { kind: 'Respiratory rate', rows: resp },
-      { kind: 'Weight', rows: weight }, { kind: 'Body fat', rows: fat },
-    ],
-    steps.slice(-3).map((x: any) => ({ origins: x.origins, at: x.endMs })),
+    SOURCE_KINDS.map((kind) => ({ kind, rows: raw[kind] ?? [] })),
+    [...recent('Steps', 'Steps'), ...recent('HeartRate', 'Heart rate')],
   );
-  return { days: [...map.values()], today: { date: dayKey(t0), hr: downsample(hrPts.filter((p) => p.t >= t0.getTime())), stepsByHour }, sources };
+  const sourcesComplete = ![...reads, hr, steps].some((x) => x.status === 'error');
+  return { reads, today: { date: dayKey(t0), hr, steps }, sources, sourcesComplete };
 }
 
 // ---------- Apple Saúde (iOS) ----------
@@ -294,78 +228,74 @@ async function hkConnect(): Promise<boolean> {
   return HK.requestAuthorization({ toRead: HK_READ as any, toShare: ['HKWorkoutTypeIdentifier'] as any });
 }
 
-const HK_STAGE: Record<number, SleepStageName | null> = { 0: null, 1: 'light', 2: 'awake', 3: 'light', 4: 'deep', 5: 'rem' };
-
-async function hkFetch(start: Date, end: Date): Promise<{ days: DayHealth[]; today: Intraday; sources?: HealthSource[] }> {
+async function hkFetch(startMs: number, endMs: number): Promise<FetchResult> {
   const h = HK!;
-  const map = new Map<string, DayHealth>();
-  const day = (k: string) => { let d = map.get(k); if (!d) { d = { date: k }; map.set(k, d); } return d; };
+  const start = new Date(startMs), end = new Date(endMs);
+  const from = dayKey(start), to = dayKey(end);
+  const stagesFrom = dayKey(new Date(addDays(endMs, -STAGE_NIGHTS)));
   const filter = { date: { startDate: start, endDate: end } };
-  const safe = <T,>(p: Promise<T>, dflt: T) => p.catch(() => dflt);
-  const q = (id: any, unit: string) => safe(h.queryQuantitySamples(id, { limit: 0, filter, unit } as any) as Promise<any>, [] as any[]);
-  const stats = (id: any, opts: any[], unit: string, interval: any = { day: 1 }, from = start) =>
-    safe(h.queryStatisticsCollectionForQuantity(id, opts, from, interval, { filter: { date: { startDate: from, endDate: end } }, unit } as any) as Promise<any>, [] as any[]);
-  const [sleep, rest, hrv, spo2, resp, vo2, weight, fat] = await Promise.all([
-    safe(h.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', { limit: 0, filter }), [] as any[]),
-    q('HKQuantityTypeIdentifierRestingHeartRate', 'count/min'), q('HKQuantityTypeIdentifierHeartRateVariabilitySDNN', 'ms'),
-    q('HKQuantityTypeIdentifierOxygenSaturation', '%'), q('HKQuantityTypeIdentifierRespiratoryRate', 'count/min'),
-    q('HKQuantityTypeIdentifierVO2Max', 'ml/(kg*min)'), q('HKQuantityTypeIdentifierBodyMass', 'kg'), q('HKQuantityTypeIdentifierBodyFatPercentage', '%'),
-  ]);
-  const [steps, active, basal, dist, floors, exer, hrDay] = await Promise.all([
-    stats('HKQuantityTypeIdentifierStepCount', ['cumulativeSum'], 'count'), stats('HKQuantityTypeIdentifierActiveEnergyBurned', ['cumulativeSum'], 'kcal'),
-    stats('HKQuantityTypeIdentifierBasalEnergyBurned', ['cumulativeSum'], 'kcal'), stats('HKQuantityTypeIdentifierDistanceWalkingRunning', ['cumulativeSum'], 'm'),
-    stats('HKQuantityTypeIdentifierFlightsClimbed', ['cumulativeSum'], 'count'), stats('HKQuantityTypeIdentifierAppleExerciseTime', ['cumulativeSum'], 'min'),
-    stats('HKQuantityTypeIdentifierHeartRate', ['discreteAverage', 'discreteMin', 'discreteMax'], 'count/min'),
-  ]);
-
-  // Sono: várias fontes (relógio + celular) repetem a mesma noite → fica a fonte com mais minutos dormindo por noite.
-  const recentNights = new Date(end.getTime() - STAGE_NIGHTS * 86400000);
-  const perNight = new Map<string, Map<string, SleepSeg[]>>();
-  for (const s of sleep as any[]) {
-    const st = HK_STAGE[s.value as number];
-    if (!st) continue;
-    const src = s.sourceRevision?.source?.bundleIdentifier ?? s.sourceRevision?.source?.name ?? 'x';
-    const k = dayKey(new Date(s.endDate));
-    const m = perNight.get(k) ?? new Map<string, SleepSeg[]>(); perNight.set(k, m);
-    m.set(src, [...(m.get(src) ?? []), { s: st, a: new Date(s.startDate).getTime(), b: new Date(s.endDate).getTime() }]);
-  }
-  perNight.forEach((m, k) => {
-    const asleep = (segs: SleepSeg[]) => segs.filter((x) => x.s !== 'awake').reduce((t, x) => t + (x.b - x.a), 0);
-    const best = [...m.values()].sort((a, b) => asleep(b) - asleep(a))[0];
-    applySleep(day(k), best, new Date(`${k}T12:00:00`) >= recentNights);
-  });
-
-  const group = (rows: readonly any[], f = (x: number) => x) => {
-    const g = new Map<string, number[]>();
-    rows.forEach((r) => { const k = dayKey(new Date(r.startDate)); g.set(k, [...(g.get(k) ?? []), f(r.quantity)]); });
-    return g;
+  // O iPhone nunca diz se a leitura foi liberada: sem permissão vem vazio. Exceção (aparelho bloqueado) é erro.
+  const read = async (group: Group, load: () => Promise<DayHealth[]>): Promise<GroupRead> => {
+    const o = await runRead(null, null, load);
+    return o.status === 'ok' ? { group, status: 'ok', from, to, days: o.value } : { group, status: o.status };
   };
-  group(rest).forEach((v, k) => { day(k).restingHr = r0(avg(v)); });
-  group(hrv).forEach((v, k) => { day(k).hrv = r0(avg(v)); });
-  group(spo2, (x) => pct(x)!).forEach((v, k) => { day(k).spo2 = r1(avg(v)); });
-  group(resp).forEach((v, k) => { day(k).respRate = r1(avg(v)); });
-  group(vo2).forEach((v, k) => { day(k).vo2max = r1(v[v.length - 1]); });
-  group(weight).forEach((v, k) => { day(k).weightKg = r1(v[v.length - 1]); });
-  group(fat, (x) => pct(x)!).forEach((v, k) => { day(k).bodyFatPct = r1(v[v.length - 1]); });
+  const stats = (id: any, opts: any[], unit: string, interval: any = { day: 1 }, since = start) =>
+    h.queryStatisticsCollectionForQuantity(id, opts, since, interval, { filter: { date: { startDate: since, endDate: end } }, unit } as any) as Promise<any>;
+  const samples = (group: Group, id: any, unit: string, field: keyof DayHealth, reduce: (v: number[]) => number | undefined, f = (x: number) => x) =>
+    read(group, async () => {
+      const rows: any[] = await (h.queryQuantitySamples(id, { limit: 0, filter, unit } as any) as Promise<any>);
+      return [...valuesByDay(rows, (r) => r.startDate, (r) => f(r.quantity))].map(([date, v]) => ({ date, [field]: reduce(v) }) as DayHealth);
+    });
+  const sum = (group: Group, id: any, unit: string, field: keyof DayHealth) =>
+    read(group, async () => {
+      const rows: any[] = await stats(id, ['cumulativeSum'], unit);
+      return rows.filter((r) => r.startDate && r.sumQuantity?.quantity).map((r) => ({ date: dayKey(new Date(r.startDate)), [field]: r0(r.sumQuantity.quantity) }) as DayHealth);
+    });
 
-  const each = (rows: any[], fn: (d: DayHealth, r: any) => void) => rows.forEach((r) => { if (r.startDate) fn(day(dayKey(new Date(r.startDate))), r); });
-  each(steps, (d, r) => { if (r.sumQuantity?.quantity) d.steps = r0(r.sumQuantity.quantity); });
-  each(active, (d, r) => { if (r.sumQuantity?.quantity) d.activeKcal = r0(r.sumQuantity.quantity); });
-  each(basal, (d, r) => { if (r.sumQuantity?.quantity) d.totalKcal = r0(r.sumQuantity.quantity + (d.activeKcal ?? 0)); });
-  each(dist, (d, r) => { if (r.sumQuantity?.quantity) d.distanceM = r0(r.sumQuantity.quantity); });
-  each(floors, (d, r) => { if (r.sumQuantity?.quantity) d.floors = r0(r.sumQuantity.quantity); });
-  each(exer, (d, r) => { if (r.sumQuantity?.quantity) d.exerciseMin = r0(r.sumQuantity.quantity); });
-  each(hrDay, (d, r) => { if (r.averageQuantity) { d.avgHr = r0(r.averageQuantity.quantity); d.minHr = r0(r.minimumQuantity?.quantity); d.maxHr = r0(r.maximumQuantity?.quantity); } });
+  const reads = await Promise.all([
+    read('sleep', async () => {
+      const rows: any = await h.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', { limit: 0, filter: { date: { startDate: new Date(startMs - SLEEP_PAD_MS), endDate: end } } });
+      return sleepDays(hkSleepSamples(rows), { firstDay: from, lastDay: to, stagesFrom });
+    }),
+    samples('restingHr', 'HKQuantityTypeIdentifierRestingHeartRate', 'count/min', 'restingHr', mean0),
+    samples('hrv', 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN', 'ms', 'hrv', mean0),
+    samples('spo2', 'HKQuantityTypeIdentifierOxygenSaturation', '%', 'spo2', mean1, (x) => pct(x)!),
+    samples('respRate', 'HKQuantityTypeIdentifierRespiratoryRate', 'count/min', 'respRate', mean1),
+    samples('vo2max', 'HKQuantityTypeIdentifierVO2Max', 'ml/(kg*min)', 'vo2max', last1),
+    samples('weight', 'HKQuantityTypeIdentifierBodyMass', 'kg', 'weightKg', last1),
+    samples('bodyFat', 'HKQuantityTypeIdentifierBodyFatPercentage', '%', 'bodyFatPct', last1, (x) => pct(x)!),
+    sum('steps', 'HKQuantityTypeIdentifierStepCount', 'count', 'steps'),
+    sum('activeKcal', 'HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal', 'activeKcal'),
+    read('totalKcal', async () => {
+      const [basal, active]: any[][] = await Promise.all([
+        stats('HKQuantityTypeIdentifierBasalEnergyBurned', ['cumulativeSum'], 'kcal'), stats('HKQuantityTypeIdentifierActiveEnergyBurned', ['cumulativeSum'], 'kcal'),
+      ]);
+      const act = new Map<string, number>(active.filter((r) => r.startDate && r.sumQuantity).map((r) => [dayKey(new Date(r.startDate)), r0(r.sumQuantity.quantity)!]));
+      return basal.filter((r) => r.startDate && r.sumQuantity?.quantity).map((r) => { const date = dayKey(new Date(r.startDate)); return { date, totalKcal: r0(r.sumQuantity.quantity + (act.get(date) ?? 0)) }; });
+    }),
+    sum('distance', 'HKQuantityTypeIdentifierDistanceWalkingRunning', 'm', 'distanceM'),
+    sum('floors', 'HKQuantityTypeIdentifierFlightsClimbed', 'count', 'floors'),
+    sum('exercise', 'HKQuantityTypeIdentifierAppleExerciseTime', 'min', 'exerciseMin'),
+    read('hrDay', async () => {
+      const rows: any[] = await stats('HKQuantityTypeIdentifierHeartRate', ['discreteAverage', 'discreteMin', 'discreteMax'], 'count/min');
+      return rows.filter((r) => r.startDate && r.averageQuantity).map((r) => ({ date: dayKey(new Date(r.startDate)), avgHr: r0(r.averageQuantity.quantity), minHr: r0(r.minimumQuantity?.quantity), maxHr: r0(r.maximumQuantity?.quantity) }));
+    }),
+  ]);
 
   // Hoje: batimentos e passos por hora
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  const stepsByHour = new Array(24).fill(0);
-  (await stats('HKQuantityTypeIdentifierStepCount', ['cumulativeSum'], 'count', { hour: 1 }, t0)).forEach((r: any) => {
-    if (r.startDate && r.sumQuantity) stepsByHour[new Date(r.startDate).getHours()] = Math.round(r.sumQuantity.quantity);
+  const t0 = new Date(startOfDay(endMs));
+  const steps = await runRead(null, null, async () => {
+    const byHour = new Array<number>(24).fill(0);
+    ((await stats('HKQuantityTypeIdentifierStepCount', ['cumulativeSum'], 'count', { hour: 1 }, t0)) as any[]).forEach((r) => {
+      if (r.startDate && r.sumQuantity) byHour[new Date(r.startDate).getHours()] = Math.round(r.sumQuantity.quantity);
+    });
+    return byHour;
   });
-  const hrRows: any[] = await safe(h.queryQuantitySamples('HKQuantityTypeIdentifierHeartRate', { limit: 0, ascending: true, unit: 'count/min', filter: { date: { startDate: t0, endDate: end } } }) as Promise<any>, []);
-  const hr = downsample(hrRows.map((r) => ({ t: new Date(r.startDate).getTime(), bpm: r.quantity })));
-  return { days: [...map.values()], today: { date: dayKey(t0), hr, stepsByHour } };
+  const hr = await runRead(null, null, async () => {
+    const rows: any[] = await (h.queryQuantitySamples('HKQuantityTypeIdentifierHeartRate', { limit: 0, ascending: true, unit: 'count/min', filter: { date: { startDate: t0, endDate: end } } }) as Promise<any>);
+    return downsample(eachPoint(rows.map((r) => ({ t: new Date(r.startDate).getTime(), bpm: r.quantity }))));
+  });
+  return { reads, today: { date: dayKey(t0), hr, steps } };
 }
 
 // ---------- Dados de exemplo (só para ver as telas) ----------
@@ -435,19 +365,19 @@ export async function getStatus(): Promise<Status> {
 export async function connect(): Promise<boolean> {
   try {
     const ok = PROVIDER === 'apple' ? await hkConnect() : PROVIDER === 'healthconnect' ? await hcConnect() : false;
-    if (ok) { set({ connected: true, sample: false }); await sync(); }
+    if (ok) { await store.ready(); store.update({ connected: true, sample: false }); await store.sync(); }
     return ok;
   } catch { return false; }
 }
 
-export function disconnect() { set({ connected: false, days: [], today: null, syncedAt: null, backfilledAt: null }); }
-export function setWriteWorkouts(v: boolean) { set({ writeWorkouts: v }); }
-export function setSample(v: boolean) { set({ sample: v }); }
-export function setGoals(g: Partial<Goals>) { set({ goals: { ...state.goals, ...g } }); }
+export function disconnect() { store.disconnect(); }
+export function setWriteWorkouts(v: boolean) { store.update({ writeWorkouts: v }); }
+export function setSample(v: boolean) { store.update({ sample: v }); }
+export function setGoals(g: Partial<Goals>) { store.update((s) => ({ goals: { ...s.goals, ...g } })); }
 /** Guarda a ordem e o que está oculto na tela Hoje (só neste aparelho). */
-export function setLayout(p: Partial<HomeLayout>) { set({ layout: { ...state.layout, ...p } }); }
-export function setDash(dash: DashItem[] | undefined) { set({ dash }); }
-export function resetLayout() { set({ layout: EMPTY_LAYOUT }); }
+export function setLayout(p: Partial<HomeLayout>) { store.update((s) => ({ layout: { ...s.layout, ...p } })); }
+export function setDash(dash: DashItem[] | undefined) { store.update({ dash }); }
+export function resetLayout() { store.update({ layout: EMPTY_LAYOUT }); }
 
 /** Abre o app do sistema para gerenciar as permissões (lá o usuário revoga de verdade). */
 export function openSystemSettings() {
@@ -459,72 +389,44 @@ export function installHealthConnect() {
   Linking.openURL('market://details?id=com.google.android.apps.healthdata').catch(() => Linking.openURL('https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata'));
 }
 
-let syncing: Promise<void> | null = null;
-/** Junta o que já estava guardado com a leitura nova: dia novo ganha por campo, dia fora da janela fica. */
-function mergeDays(old: DayHealth[], fresh: DayHealth[], end: Date): DayHealth[] {
-  const map = new Map<string, DayHealth>();
-  old.forEach((d) => map.set(d.date, d));
-  fresh.forEach((d) => map.set(d.date, { ...(map.get(d.date) ?? {}), ...d }));
-  const stageFrom = dayKey(new Date(end.getTime() - STAGE_NIGHTS * 86400000));
-  const keepFrom = dayKey(new Date(end.getTime() - KEEP_DAYS * 86400000));
-  return [...map.values()]
-    .filter((d) => d.date >= keepFrom)
-    .map((d) => (d.stages && d.date < stageFrom ? { ...d, stages: undefined } : d)) // estágios (pesados) só das últimas noites
-    .sort((a, b) => a.date.localeCompare(b.date));
-}
-
-async function fetchRange(days: number, end: Date) {
-  const start = new Date(end); start.setDate(start.getDate() - days); start.setHours(0, 0, 0, 0);
-  return PROVIDER === 'apple' ? hkFetch(start, end) : hcFetch(start, end);
-}
+const store = createHealthStore({
+  storage: AsyncStorage,
+  key: () => KEY,
+  platform: {
+    status: getStatus,
+    access: PROVIDER === 'healthconnect' ? hcAccess : undefined,
+    fetch: (startMs, endMs, granted) => (PROVIDER === 'apple' ? hkFetch(startMs, endMs) : hcFetch(startMs, endMs, granted)),
+  },
+});
 
 /**
  * Sincroniza e ACUMULA no aparelho. Sem `days`: a 1ª vez lê 180 dias (histórico), as seguintes só 30 (os dias
  * mais antigos já estão guardados). Uma sincronização por vez.
  */
-export function sync(days?: number): Promise<void> {
-  if (!state.connected) return Promise.resolve();
-  if (syncing) return syncing;
-  syncing = (async () => {
-    try {
-      if ((await getStatus()) !== 'ready') return;
-      const end = new Date();
-      let want = days ?? (state.backfilledAt ? RECENT_DAYS : HISTORY_DAYS);
-      let r = await fetchRange(want, end);
-      // Android sem a permissão de histórico pode recusar o período longo: tenta de novo só com os últimos 30 dias.
-      if (!r.days.length && want > RECENT_DAYS) { want = RECENT_DAYS; r = await fetchRange(want, end); }
-      set({
-        days: mergeDays(state.days, r.days, end), today: r.today, syncedAt: Date.now(), sources: r.sources ?? state.sources,
-        backfilledAt: want >= HISTORY_DAYS && r.days.length ? Date.now() : state.backfilledAt ?? null,
-      });
-    } catch {} finally { syncing = null; }
-  })();
-  return syncing;
-}
+export function sync(days?: number): Promise<void> { return store.sync(days); }
 
 /** Batimentos durante um treino (início/fim). null = sem dados ou sem conexão. */
 export async function workoutHeartRate(startMs: number, endMs: number): Promise<WorkoutHr | null> {
-  if (!state.connected || (await getStatus()) !== 'ready') return null;
+  await store.ready();
+  if (!store.get().connected || (await getStatus()) !== 'ready') return null;
   const start = new Date(startMs), end = new Date(endMs);
-  let points: HrPoint[] = [];
+  const points: HrPoint[] = [];
   try {
     if (PROVIDER === 'apple') {
       const rows = await HK!.queryQuantitySamples('HKQuantityTypeIdentifierHeartRate', { limit: 0, ascending: true, unit: 'count/min', filter: { date: { startDate: start, endDate: end } } });
-      points = rows.map((r: any) => ({ t: new Date(r.startDate).getTime(), bpm: Math.round(r.quantity) }));
+      for (const r of rows as readonly any[]) points.push({ t: new Date(r.startDate).getTime(), bpm: Math.round(r.quantity) });
     } else {
-      const rows = await hcRead('HeartRate', start, end);
-      points = rows.flatMap((r: any) => (r.samples ?? []).map((s: any) => ({ t: new Date(s.time).getTime(), bpm: s.beatsPerMinute })));
+      eachHcHrSample(await hcRead('HeartRate', start, end))((t, bpm) => points.push({ t, bpm }));
     }
   } catch { return null; }
-  points = points.filter((p) => p.t >= startMs && p.t <= endMs && p.bpm > 25 && p.bpm < 250).sort((a, b) => a.t - b.t);
-  if (!points.length) return null;
-  const bpms = points.map((p) => p.bpm);
-  return { avg: Math.round(avg(bpms)!), max: Math.max(...bpms), min: Math.min(...bpms), points };
+  return summarizeWorkoutHr(points, startMs, endMs);
 }
 
 /** Grava o treino terminado no Apple Saúde / Health Connect (musculação). Falha em silêncio. */
 export async function saveWorkout(startMs: number, endMs: number, title: string): Promise<boolean> {
-  if (!state.connected || !state.writeWorkouts || endMs <= startMs || (await getStatus()) !== 'ready') return false;
+  await store.ready(); // o treino pode terminar antes de qualquer tela de saúde ter aberto
+  const { connected, writeWorkouts } = store.get();
+  if (!connected || !writeWorkouts || endMs <= startMs || (await getStatus()) !== 'ready') return false;
   try {
     if (PROVIDER === 'apple') {
       await HK!.saveWorkoutSample(HK!.WorkoutActivityType.traditionalStrengthTraining, [], new Date(startMs), new Date(endMs), undefined, { HKWorkoutBrandName: title } as any);
@@ -606,7 +508,15 @@ export const fmtKm = (m?: number) => (m == null ? '–' : `${(m / 1000).toFixed(
 
 /** Dia escolhido na tela Hoje: as telas de detalhe mostram esse mesmo dia (não é guardado no aparelho). */
 let selDay: string | null = null;
-export function setSelDay(k: string | null) { selDay = k; emit(); }
+const selSubs = new Set<() => void>();
+export function setSelDay(k: string | null) { selDay = k; selSubs.forEach((f) => f()); }
+
+let shown: { days: DayHealth[]; denied: Saved['denied']; out: DayHealth[] } | null = null;
+/** Dias sem os dados dos tipos sem permissão (mesma lista enquanto nada mudar). */
+function shownDays(s: Saved) {
+  if (shown?.days !== s.days || shown.denied !== s.denied) shown = { days: s.days, denied: s.denied, out: visibleDays(s.days, s.denied) };
+  return shown.out;
+}
 
 export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string };
 let sampleCache: { key: string; data: ReturnType<typeof sampleData> } | null = null;
@@ -622,13 +532,22 @@ export function useHealth(): HealthView {
   const [, force] = useState(0);
   useEffect(() => {
     const f = () => force((n) => n + 1);
-    subs.add(f);
-    load().then(() => { if (state.connected && (!state.syncedAt || Date.now() - state.syncedAt > 30 * 60000)) sync(); });
-    return () => { subs.delete(f); };
+    selSubs.add(f);
+    const off = store.subscribe(f);
+    let on = true;
+    store.ready().then(() => {
+      if (on) f();
+      const x = store.get();
+      // conta também a tentativa que falhou, para não reler a cada tela aberta
+      if (x.connected && Date.now() - Math.max(x.syncedAt ?? 0, x.attemptAt ?? 0) > 30 * 60000) store.sync();
+    });
+    return () => { on = false; selSubs.delete(f); off(); };
   }, []);
+  const state = store.get();
   if (!state.connected && state.sample) {
     const data = sampleForToday();
     return { ...state, days: data.days, today: data.today, isSample: true, hasData: true, selDate: selDay ?? todayKey() };
   }
-  return { ...state, isSample: false, hasData: state.connected && state.days.length > 0, selDate: selDay ?? todayKey() };
+  const days = shownDays(state);
+  return { ...state, days, isSample: false, hasData: state.connected && days.length > 0, selDate: selDay ?? todayKey() };
 }
