@@ -45,7 +45,7 @@ function StateCards({ minutes, avg }: { minutes: number[]; avg?: boolean }) {
       {STRESS_STATES.map((s, i) => (
         <View key={s.label} testID={`stress-state-${i}`} style={{ flexGrow: 1, flexBasis: '45%', alignItems: 'center', gap: 2, paddingVertical: 14, borderRadius: radius.lg, borderWidth: 2, borderColor: s.color }}>
           <PlainText style={{ fontSize: 22, fontWeight: '700', color: colors.text }}>{fmtMinutes(minutes[i])}</PlainText>
-          <Text style={{ fontSize: 13, color: colors.muted }}>{avg ? `${tr(s.label)} (${tr('daily average')})` : s.label}</Text>
+          <Text style={{ fontSize: 13, color: colors.muted, textAlign: 'center', paddingHorizontal: 6 }}>{avg ? `${tr(s.label)} (${tr('daily average')})` : s.label}</Text>
         </View>
       ))}
     </View>
