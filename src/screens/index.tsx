@@ -40,13 +40,17 @@ const num = (x: unknown): x is number => typeof x === 'number' && isFinite(x);
 const scoreColor = (s: number) => (s >= 75 ? colors.success : s >= 50 ? colors.warn : colors.danger);
 
 /** Metas editáveis (passo do +/-, limites) e onde está o valor do dia. */
-const GOALS: { key: keyof Goals; label: string; sub: string; icon: IconName; color: string; step: number; min: number; max: number; fmt: (v: number) => string; unit?: string; get: Num }[] = [
+const GOALS: { key: keyof Goals; label: string; sub: string; icon: IconName; color: string; step: number; min: number; max: number; fmt: (v: number) => string; unit?: string; get: Num; dist?: boolean }[] = [
   { key: 'steps', label: 'Steps', sub: 'Per day', icon: 'footsteps', color: MC.steps, step: 500, min: 500, max: 50000, fmt: n0, get: (d) => d.steps },
   { key: 'moveKcal', label: 'Move', sub: 'Active calories per day', icon: 'flame', color: MC.move, step: 50, min: 50, max: 5000, fmt: n0, unit: 'kcal', get: (d) => d.activeKcal },
   { key: 'exerciseMin', label: 'Exercise', sub: 'Minutes per day', icon: 'stopwatch', color: MC.exercise, step: 5, min: 5, max: 600, fmt: n0, unit: 'min', get: (d) => d.exerciseMin },
   { key: 'sleepMin', label: 'Sleep', sub: 'Per night', icon: 'moon', color: MC.sleep, step: 15, min: 240, max: 720, fmt: sleepTxt, get: (d) => d.sleepMin },
   { key: 'floors', label: 'Floors', sub: 'Per day', icon: 'trending-up', color: MC.floors, step: 1, min: 1, max: 200, fmt: n0, get: (d) => d.floors },
+  // Guardada em metros; aparece em km ou mi (`goalView`) e anda de 0,5 em 0,5 na unidade da pessoa
+  { key: 'distanceM', label: 'Distance', sub: 'Per day', icon: 'navigate', color: '#F0A23A', step: 500, min: 500, max: 100000, fmt: n1, get: (d) => d.distanceM, dist: true },
 ];
+/** Metros por unidade de distância mostrada. */
+const M_PER = { km: 1000, mi: 1609.344 } as const;
 const withUnit = (txt: string, unit?: string) => (unit ? `${txt} ${unit}` : txt);
 
 /**
@@ -115,6 +119,8 @@ export default function HealthHome() {
   const h = useHealth();
   const { profile } = useHealthProfile();
   const units = profile.units;
+  /** Formato e unidade da meta (a distância segue km/mi do perfil). */
+  const goalView = (x: (typeof GOALS)[number]) => (x.dist ? { fmt: (m: number) => n1(toDisplayDist(m, units)), unit: units.distance as string } : { fmt: x.fmt, unit: x.unit });
   const g = h.goals;
   const sel = h.selDate;
   const setSel = setSelDay;
@@ -419,12 +425,13 @@ export default function HealthHome() {
           {GOALS.map((x) => {
             const cur = day ? x.get(day) : undefined;
             const goal = g[x.key];
+            const gv = goalView(x);
             return (
               <LegendRow
                 key={x.key}
                 color={x.color}
                 label={x.label}
-                value={cur != null ? withUnit(`${x.fmt(cur)} / ${x.fmt(goal)}`, x.unit) : withUnit(x.fmt(goal), x.unit)}
+                value={cur != null ? withUnit(`${gv.fmt(cur)} / ${gv.fmt(goal)}`, gv.unit) : withUnit(gv.fmt(goal), gv.unit)}
                 frac={cur != null ? cur / Math.max(1, goal) : undefined}
               />
             );
@@ -618,9 +625,15 @@ export default function HealthHome() {
         <View style={{ gap: 2, paddingBottom: 8 }}>
           {GOALS.map((x) => {
             const v = g[x.key];
+            const gv = goalView(x);
             const change = (dir: 1 | -1) => {
               const patch: Partial<Goals> = {};
-              patch[x.key] = Math.min(x.max, Math.max(x.min, v + dir * x.step));
+              if (x.dist) {
+                // De 0,5 em 0,5 km ou mi, encaixando no meio mais próximo (a meta antiga em metros pode não bater)
+                const per = M_PER[units.distance];
+                const half = Math.round((v / per) * 2) / 2 + dir * 0.5;
+                patch[x.key] = Math.round(Math.min(x.max, Math.max(x.min, half * per)));
+              } else patch[x.key] = Math.min(x.max, Math.max(x.min, v + dir * x.step));
               setGoals(patch);
             };
             return (
@@ -634,8 +647,8 @@ export default function HealthHome() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                   <StepBtn icon="remove" disabled={v <= x.min} onPress={() => change(-1)} testID={`goal-${x.key}-minus`} />
                   <View style={{ width: 80, alignItems: 'center' }}>
-                    <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{x.fmt(v)}</Text>
-                    {!!x.unit && <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11 }}>{x.unit}</Text>}
+                    <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{gv.fmt(v)}</Text>
+                    {!!gv.unit && <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11 }}>{gv.unit}</Text>}
                   </View>
                   <StepBtn icon="add" disabled={v >= x.max} onPress={() => change(1)} testID={`goal-${x.key}-plus`} />
                 </View>
