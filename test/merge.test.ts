@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyReads, commitSync, coverFrom, hasUsableData, mergeToday, readAllPages, runRead } from '../src/core/merge';
+import { applyReads, commitSync, coverFrom, hasUsableData, mergeToday, readAllPages, runRead, visibleDays } from '../src/core/merge';
 import type { FetchResult, GroupRead } from '../src/core/merge';
 import { EMPTY_SAVED } from '../src/core/store';
 import type { DayHealth, Group, Saved } from '../src/core/types';
@@ -27,9 +27,11 @@ test('o que está fora do período lido fica como estava', () => {
   assert.deepEqual(out, [{ date: '2026-10-01', steps: 5 }]);
 });
 
-test('tipo sem permissão não congela o valor antigo (some em todos os dias)', () => {
-  const out = applyReads([{ date: '2026-10-01', hrv: 40, steps: 5 }, { date: '2026-12-06', hrv: 50 }], [{ group: 'hrv', status: 'denied' }], END);
-  assert.deepEqual(out, [{ date: '2026-10-01', steps: 5 }]);
+test('tipo sem permissão não congela o valor: some da tela, sem apagar o histórico guardado', () => {
+  const old = [{ date: '2026-03-01', hrv: 40 }, { date: '2026-10-01', hrv: 40, steps: 5 }, { date: '2026-12-06', hrv: 50 }];
+  assert.deepEqual(applyReads(old, [{ group: 'hrv', status: 'denied' }], END), old);
+  assert.deepEqual(visibleDays(old, ['hrv']), [{ date: '2026-10-01', steps: 5 }]);
+  assert.equal(visibleDays(old, []), old);
 });
 
 test('erro passageiro de leitura não apaga nada', () => {
@@ -95,4 +97,13 @@ test('Android: antes dos últimos 29 dias, vazio não prova que foi apagado (pod
   assert.equal(coverFrom(from, safe, [{ date: '2026-12-01' }]), safe);
   assert.equal(coverFrom(from, safe, [{ date: '2026-09-01' }, { date: '2026-08-01' }]), '2026-08-01');
   assert.equal(coverFrom('2026-11-20', safe, []), '2026-11-20');
+});
+
+test('um tipo que sempre falha não faz reler 180 dias para sempre', () => {
+  let state: Saved = { ...prev };
+  const r = result([ok('steps', [{ date: '2026-12-07', steps: 9 }]), { group: 'hrv', status: 'error' }]);
+  for (let i = 0; i < 2; i++) state = { ...state, ...commitSync(state, r, { endMs: END, want: 180 }) };
+  assert.deepEqual([state.backfilledAt, state.dataVersion], [null, undefined]);
+  state = { ...state, ...commitSync(state, r, { endMs: END, want: 180 }) };
+  assert.deepEqual([state.backfilledAt, state.dataVersion, state.syncedAt], [END, 2, 111]);
 });

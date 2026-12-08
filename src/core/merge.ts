@@ -1,7 +1,7 @@
 /**
  * O que fazer com o que foi lido da origem. Cada grupo é independente:
  * - 'ok' (mesmo vazio): o período lido é SUBSTITUÍDO (o que foi apagado na origem some);
- * - 'denied' (sem permissão): os campos do grupo saem de todos os dias (nada de valor congelado);
+ * - 'denied' (sem permissão): o guardado não é apagado (o que passou de 180 dias não voltaria), mas some da tela (`visibleDays`);
  * - 'error' (falha passageira, aparelho bloqueado): nada muda.
  */
 import type { DayHealth, Group, HealthSource, HrPoint, Intraday, Saved } from './types';
@@ -20,6 +20,8 @@ export const KEEP_DAYS = 365;
 export const STAGE_NIGHTS = 7;
 /** Versão do cálculo: abaixo disso o histórico é relido uma vez. */
 export const DATA_VERSION = 2;
+/** Depois disso, um tipo que sempre falha deixa de forçar a releitura do histórico. */
+const MAX_FULL_TRIES = 3;
 
 export const GROUP_FIELDS: Record<Group, readonly Exclude<keyof DayHealth, 'date'>[]> = {
   sleep: ['sleepMin', 'deepMin', 'remMin', 'lightMin', 'awakeMin', 'bedtime', 'wakeTime', 'stages'],
@@ -56,13 +58,12 @@ export async function readAllPages<T>(page: (token?: string) => Promise<{ record
 export function applyReads(old: readonly DayHealth[], reads: readonly GroupRead[], endMs: number): DayHealth[] {
   const map = new Map<string, DayHealth>(old.map((d) => [d.date, { ...d }]));
   for (const r of reads) {
-    if (r.status === 'error') continue;
+    if (r.status !== 'ok') continue;
     const fields = GROUP_FIELDS[r.group];
     for (const d of map.values()) {
-      if (r.status === 'ok' && (d.date < r.from || d.date > r.to)) continue;
+      if (d.date < r.from || d.date > r.to) continue;
       for (const f of fields) delete d[f];
     }
-    if (r.status !== 'ok') continue;
     for (const fresh of r.days) {
       if (fresh.date < r.from || fresh.date > r.to) continue;
       const d: any = map.get(fresh.date) ?? { date: fresh.date };
@@ -78,6 +79,19 @@ export function applyReads(old: readonly DayHealth[], reads: readonly GroupRead[
     if (d.date >= keepFrom && Object.keys(d).length > 1) out.push(d);
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** O que as telas mostram: sem os campos dos grupos sem permissão (nada de valor congelado). */
+export function visibleDays(days: DayHealth[], denied: readonly Group[] | undefined): DayHealth[] {
+  if (!denied?.length) return days;
+  const fields = denied.flatMap((g) => GROUP_FIELDS[g]);
+  const out: DayHealth[] = [];
+  for (const day of days) {
+    const d = { ...day };
+    for (const f of fields) delete d[f];
+    if (Object.keys(d).length > 1) out.push(d);
+  }
+  return out;
 }
 
 export function mergeToday(prev: Intraday | null, t: TodayRead): Intraday {
@@ -102,6 +116,10 @@ export function coverFrom(from: string, safeFrom: string, days: readonly DayHeal
 /** `want` = dias pedidos na leitura. */
 export function commitSync(prev: Saved, r: FetchResult, ctx: { endMs: number; want: number }): Partial<Saved> {
   const clean = !hasErrors(r);
+  const full = ctx.want >= HISTORY_DAYS;
+  const usable = full && hasUsableData(r);
+  const tries = usable && !clean ? (prev.fullTries ?? 0) + 1 : prev.fullTries ?? 0;
+  const done = usable && (clean || tries >= MAX_FULL_TRIES);
   return {
     days: applyReads(prev.days, r.reads, ctx.endMs),
     today: mergeToday(prev.today, r.today),
@@ -109,7 +127,8 @@ export function commitSync(prev: Saved, r: FetchResult, ctx: { endMs: number; wa
     denied: r.reads.filter((x) => x.status === 'denied').map((x) => x.group),
     attemptAt: ctx.endMs,
     syncedAt: clean ? ctx.endMs : prev.syncedAt,
-    backfilledAt: clean && ctx.want >= HISTORY_DAYS && hasUsableData(r) ? ctx.endMs : prev.backfilledAt ?? null,
-    dataVersion: clean && ctx.want >= HISTORY_DAYS ? DATA_VERSION : prev.dataVersion,
+    backfilledAt: done ? ctx.endMs : prev.backfilledAt ?? null,
+    dataVersion: done || (clean && full) ? DATA_VERSION : prev.dataVersion,
+    fullTries: done ? 0 : tries,
   };
 }

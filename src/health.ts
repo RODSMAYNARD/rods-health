@@ -15,7 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { downsample, eachHcHrSample, eachPoint, summarizeWorkoutHr } from './core/hr';
-import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS } from './core/merge';
+import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS, visibleDays } from './core/merge';
 import type { FetchResult, GroupRead } from './core/merge';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
@@ -511,6 +511,13 @@ let selDay: string | null = null;
 const selSubs = new Set<() => void>();
 export function setSelDay(k: string | null) { selDay = k; selSubs.forEach((f) => f()); }
 
+let shown: { days: DayHealth[]; denied: Saved['denied']; out: DayHealth[] } | null = null;
+/** Dias sem os dados dos tipos sem permissão (mesma lista enquanto nada mudar). */
+function shownDays(s: Saved) {
+  if (shown?.days !== s.days || shown.denied !== s.denied) shown = { days: s.days, denied: s.denied, out: visibleDays(s.days, s.denied) };
+  return shown.out;
+}
+
 export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string };
 let sampleCache: { key: string; data: ReturnType<typeof sampleData> } | null = null;
 /** Dados de exemplo do dia (gerados uma vez por dia, fora do render). */
@@ -527,18 +534,20 @@ export function useHealth(): HealthView {
     const f = () => force((n) => n + 1);
     selSubs.add(f);
     const off = store.subscribe(f);
+    let on = true;
     store.ready().then(() => {
-      f();
+      if (on) f();
       const x = store.get();
       // conta também a tentativa que falhou, para não reler a cada tela aberta
       if (x.connected && Date.now() - Math.max(x.syncedAt ?? 0, x.attemptAt ?? 0) > 30 * 60000) store.sync();
     });
-    return () => { selSubs.delete(f); off(); };
+    return () => { on = false; selSubs.delete(f); off(); };
   }, []);
   const state = store.get();
   if (!state.connected && state.sample) {
     const data = sampleForToday();
     return { ...state, days: data.days, today: data.today, isSample: true, hasData: true, selDate: selDay ?? todayKey() };
   }
-  return { ...state, isSample: false, hasData: state.connected && state.days.length > 0, selDate: selDay ?? todayKey() };
+  const days = shownDays(state);
+  return { ...state, days, isSample: false, hasData: state.connected && days.length > 0, selDate: selDay ?? todayKey() };
 }

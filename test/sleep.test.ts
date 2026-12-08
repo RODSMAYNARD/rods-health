@@ -28,8 +28,9 @@ test('Android: sessão sem estágios vira sono leve no dia de acordar', () => {
 });
 
 test('duas fontes sobrepostas viram uma (a com mais sono), sem somar', () => {
-  const d = only([night('relogio'), s(local(2026, 6, 9, 22, 45), local(2026, 6, 10, 6, 0), 'light', 'celular')]);
-  assert.equal(d.sleepMin, 480);
+  // parcialmente sobrepostas: somar ou unir daria 9 h; vale a fonte de 8 h
+  const d = only([s(local(2026, 6, 9, 22, 0), local(2026, 6, 10, 5, 0), 'light', 'celular'), s(local(2026, 6, 9, 23, 0), local(2026, 6, 10, 7, 0), 'light', 'relogio')]);
+  assert.deepEqual([d.sleepMin, d.bedtime], [480, local(2026, 6, 9, 23, 0)]);
 });
 
 test('registros repetidos da MESMA fonte não contam em dobro', () => {
@@ -83,4 +84,24 @@ test('estágios só nas noites recentes; "na cama" do iPhone não conta como son
 test('empate entre fontes sempre dá a mesma resposta (a com mais estágios)', () => {
   const rich = [s(night().a, night().a + 3600000, 'deep', 'b'), s(night().a + 3600000, night().b, 'light', 'b')];
   for (const order of [[night('a'), ...rich], [...rich, night('a')]]) assert.equal(only(order).deepMin, 60);
+});
+
+test('noite interrompida por mais de 2 h de madrugada soma os dois pedaços', () => {
+  const d = only([s(local(2026, 6, 9, 23, 0), local(2026, 6, 10, 2, 0)), s(local(2026, 6, 10, 4, 30), local(2026, 6, 10, 8, 0))]);
+  assert.deepEqual([d.sleepMin, d.bedtime, d.wakeTime], [390, local(2026, 6, 9, 23, 0), local(2026, 6, 10, 8, 0)]);
+});
+
+test('cochilo no fim da manhã e cochilo do começo da noite continuam fora', () => {
+  assert.equal(only([night(), s(local(2026, 6, 10, 9, 30), local(2026, 6, 10, 10, 30))]).sleepMin, 480);
+  const d = sleepDays([night(), s(local(2026, 6, 9, 19, 0), local(2026, 6, 9, 20, 0))], W).find((x) => x.date === '2026-06-10')!;
+  assert.equal(d.sleepMin, 480);
+});
+
+test('app que grava a noite inteira E os estágios: os estágios não somem', () => {
+  const iph = (a: number, b: number, value: number) => ({ startDate: iso(a), endDate: iso(b), value });
+  const d = only(hkSleepSamples([
+    iph(local(2026, 6, 9, 23, 0), local(2026, 6, 10, 7, 0), 1),
+    iph(local(2026, 6, 10, 0, 0), local(2026, 6, 10, 1, 0), 4), iph(local(2026, 6, 10, 3, 0), local(2026, 6, 10, 4, 0), 5),
+  ]));
+  assert.deepEqual([d.sleepMin, d.deepMin, d.remMin, d.lightMin], [480, 60, 60, 360]);
 });

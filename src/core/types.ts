@@ -40,5 +40,6 @@ export type Saved = {
   syncedAt: number | null; goals: Goals; layout: HomeLayout; backfilledAt?: number | null; sources?: HealthSource[];
   attemptAt?: number | null; // última tentativa, mesmo com leitura falhando
   dataVersion?: number; // 2 = histórico já relido com o cálculo de sono corrigido
-  denied?: Group[]; // grupos sem permissão na última leitura (ao voltar, relê o histórico)
+  denied?: Group[]; // grupos sem permissão na última leitura (escondidos; ao voltar, relê o histórico)
+  fullTries?: number; // leituras do histórico que terminaram com algum erro
 };

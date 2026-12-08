@@ -1,13 +1,15 @@
 /**
  * Montagem das noites (vale para Apple Saúde e Health Connect).
  * - Cada fonte (relógio, celular, app) é tratada sozinha; fontes nunca são somadas.
- * - Pedaços com até 2 h de intervalo são o mesmo período de sono; o período vale para o dia em que TERMINA.
+ * - Pedaços com até 2 h de intervalo (ou mais, se o intervalo todo cai entre 22h e 8h) são o mesmo período de sono;
+ *   o período vale para o dia em que TERMINA.
  * - Em cada dia, o período mais longo é a noite; os outros são cochilos e ficam fora (quem dorme de dia é contado).
  */
 import type { DayHealth, SleepSeg, SleepStageName } from './types';
 import { dayKey, mins, r0 } from './time';
 
-export type SleepSample = { src: string; s: SleepStageName; a: number; b: number };
+/** `generic` = "dormindo", sem estágio. */
+export type SleepSample = { src: string; s: SleepStageName; a: number; b: number; generic?: boolean };
 export const SLEEP_GAP_MS = 2 * 3600000;
 /** Lê o sono a partir de um dia antes, para a 1ª noite da janela vir inteira. */
 export const SLEEP_PAD_MS = 24 * 3600000;
@@ -22,8 +24,8 @@ export function hcSleepSamples(sessions: readonly any[]): SleepSample[] {
   for (const x of sessions) {
     const src: string = x.metadata?.dataOrigin ?? 'x';
     const stages: any[] = x.stages ?? [];
-    if (!stages.length) { out.push({ src, s: 'light', a: ms(x.startTime), b: ms(x.endTime) }); continue; }
-    for (const y of stages) { const s = HC_STAGE[y.stage]; if (s) out.push({ src, s, a: ms(y.startTime), b: ms(y.endTime) }); }
+    if (!stages.length) { out.push({ src, s: 'light', a: ms(x.startTime), b: ms(x.endTime), generic: true }); continue; }
+    for (const y of stages) { const s = HC_STAGE[y.stage]; if (s) out.push({ src, s, a: ms(y.startTime), b: ms(y.endTime), generic: y.stage === 2 }); }
   }
   return out;
 }
@@ -33,7 +35,7 @@ export function hkSleepSamples(rows: readonly any[]): SleepSample[] {
   const out: SleepSample[] = [];
   for (const r of rows) {
     const s = HK_STAGE[r.value];
-    if (s) out.push({ src: r.sourceRevision?.source?.bundleIdentifier ?? r.sourceRevision?.source?.name ?? 'x', s, a: ms(r.startDate), b: ms(r.endDate) });
+    if (s) out.push({ src: r.sourceRevision?.source?.bundleIdentifier ?? r.sourceRevision?.source?.name ?? 'x', s, a: ms(r.startDate), b: ms(r.endDate), generic: r.value === 1 });
   }
   return out;
 }
@@ -51,14 +53,44 @@ export function applySleep(d: DayHealth, segs: SleepSeg[], keepStages: boolean) 
 
 type Period = { segs: SleepSeg[]; end: number; asleep: number; kinds: number };
 
+/** Onde a mesma fonte tem estágios, o registro "dormindo" só preenche os buracos. */
+function fillWithGeneric(samples: SleepSample[]): SleepSample[] {
+  const detail = samples.filter((x) => !x.generic).sort((x, y) => x.a - y.a);
+  if (!detail.length || detail.length === samples.length) return samples;
+  const out = detail.slice();
+  for (const g of samples) {
+    if (!g.generic) continue;
+    let a = g.a;
+    for (const x of detail) {
+      if (x.a >= g.b) break;
+      if (x.b <= a) continue;
+      if (x.a > a) out.push({ ...g, a, b: x.a });
+      a = x.b;
+    }
+    if (g.b > a) out.push({ ...g, a });
+  }
+  return out;
+}
+
+/** Até 2 h de intervalo a qualquer hora; mais que isso só se o intervalo todo cai de madrugada (22h–8h). */
+function sameNight(end: number, next: number) {
+  if (next - end <= SLEEP_GAP_MS) return true;
+  const limit = new Date(end);
+  if (limit.getHours() >= 22) limit.setDate(limit.getDate() + 1);
+  else if (limit.getHours() >= 8) return false;
+  limit.setHours(8, 0, 0, 0);
+  return next <= limit.getTime();
+}
+
 /** Períodos de sono de UMA fonte, sem contar duas vezes pedaços que se sobrepõem. */
-function periods(samples: SleepSample[]): Period[] {
+function periods(list: SleepSample[]): Period[] {
+  const samples = fillWithGeneric(list);
   samples.sort((x, y) => x.a - y.a || y.b - x.b);
   const out: Period[] = [];
   let cur: Period | null = null;
   for (const x of samples) {
     if (cur && x.b <= cur.end) continue;
-    if (!cur || x.a - cur.end > SLEEP_GAP_MS) { cur = { segs: [], end: x.a, asleep: 0, kinds: 0 }; out.push(cur); }
+    if (!cur || !sameNight(cur.end, x.a)) { cur = { segs: [], end: x.a, asleep: 0, kinds: 0 }; out.push(cur); }
     const a = Math.max(x.a, cur.end);
     cur.segs.push({ s: x.s, a, b: x.b });
     cur.end = x.b;
