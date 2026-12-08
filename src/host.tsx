@@ -45,7 +45,10 @@ export type HealthHost = {
   toDisplayWeight: (kg: number, units: Units) => number;
   weekdayShort: (d: Date) => string;
   ui: HealthUi;
+  /** Medições de pressão arterial guardadas pelo app (pulseira); sem isso o widget mostra "sem dado". */
+  readBloodPressure?: () => Promise<BpReading[]>;
 };
+export type BpReading = { systolic: number; diastolic: number; at: number };
 
 let H: HealthHost | null = null;
 export function setHost(h: HealthHost) { H = h; }
@@ -76,6 +79,7 @@ export const toDisplayDist = (m: number, u: Units) => host().toDisplayDist(m, u)
 export const toDisplayWeight = (kg: number, u: Units) => host().toDisplayWeight(kg, u);
 export const weekdayShort = (d: Date) => host().weekdayShort(d);
 export const useHealthProfile = () => host().useProfile();
+export const readBloodPressure = (): Promise<BpReading[]> => (H?.readBloodPressure ? H.readBloodPressure().catch(() => []) : Promise.resolve([]));
 
 const ui = (k: keyof HealthUi): ComponentType<any> => {
   const C = (props: any) => { const X = host().ui[k]; return <X {...props} />; };

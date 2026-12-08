@@ -1,25 +1,27 @@
 /**
  * Saúde > Hoje: painel do dia como nos apps de relógio (Apple Fitness, Fitbit, Garmin, Oura, Whoop, Bevel, Ultrahuman):
  * semana em mini-anéis, prontidão, anéis de atividade, resumo do dia em frases (regras simples, sem IA), checagem dos sinais vitais,
- * grade com todos os indicadores, semana contra a anterior e metas. Dados só no aparelho (`lib/health.ts`); sem dado = "–", nunca 0 inventado.
+ * grade de widgets que a pessoa monta (`grid.tsx`), semana contra a anterior e metas. Dados só no aparelho (`lib/health.ts`); sem dado = "–", nunca 0 inventado.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { router, type Href } from 'expo-router';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ActivityPanel, Delta, fmtNum, GaugeCard, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, WeekRings, type GaugeSpec, type IconName } from '../kit';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { cardOf, CARDS, METRIC, sampleBp, type Ctx, type WItem } from '../catalog';
+import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
+import { DashWidget, dashboardOf, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
+import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, WeekRings, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
-import { Btn, Header, IconButton, Screen, Sheet, TextLink } from '../host';
+import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../host';
 import { toDisplayDist, toDisplayWeight } from '../host';
-import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DayHealth, type Goals } from '../health';
+import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DashItem, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
-import { routes, useHealthProfile } from '../host';
-import { applyOrder, EditItem, HiddenTray, moveKey, shiftKey, useSortable } from '../customize';
+import { readBloodPressure, routes, useHealthProfile, type BpReading } from '../host';
+import { EditItem, moveKey, useSortable } from '../customize';
 import { colors, radius } from '../host';
 
 type Num = (d: DayHealth) => number | undefined;
-type Tile = { id: string; icon: IconName; color: string; label: string; value: string; unit?: string; sub?: string; delta?: ReactNode; to: Href; gauge?: GaugeSpec };
 /** Frase do resumo do dia: `text` = chave do dicionário (frase inteira, sem o ponto); `a` (negrito) e `b` = números, fora da chave. */
 type Fact = { id: string; text: string; tone: -1 | 0 | 1; w: number; a?: string; b?: string };
 
@@ -27,7 +29,6 @@ type Fact = { id: string; text: string; tone: -1 | 0 | 1; w: number; a?: string;
 const n0 = (v: number) => fmtNum(v);
 const n1 = (v: number) => fmtNum(v, 1);
 const sleepTxt = (m: number) => fmtSleep(Math.round(m));
-const pctOf = (v: number, goal: number) => `${fmtNum((v / Math.max(1, goal)) * 100)}% ${tr('of goal')}`;
 /** Sinal na frente (+12% / −4 bpm), com o menos tipográfico. */
 const signed = (v: number, body: string) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${body}`;
 const shortDate = (k: string) => (k === todayKey() ? tr('Today') : new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }));
@@ -35,8 +36,6 @@ const hourNow = () => new Date().getHours();
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : undefined);
 const total = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) : undefined);
 const num = (x: unknown): x is number => typeof x === 'number' && isFinite(x);
-/** Valor do cartão: sem dado = "–" e sem unidade. */
-const val = (v: number | undefined, fmt: (x: number) => string, unit?: string) => (v == null ? { value: '–' } : { value: fmt(v), unit });
 /** Cor da prontidão (lida na hora: o tema troca a paleta). */
 const scoreColor = (s: number) => (s >= 75 ? colors.success : s >= 50 ? colors.warn : colors.danger);
 
@@ -48,17 +47,6 @@ const GOALS: { key: keyof Goals; label: string; sub: string; icon: IconName; col
   { key: 'sleepMin', label: 'Sleep', sub: 'Per night', icon: 'moon', color: MC.sleep, step: 15, min: 240, max: 720, fmt: sleepTxt, get: (d) => d.sleepMin },
   { key: 'floors', label: 'Floors', sub: 'Per day', icon: 'trending-up', color: MC.floors, step: 1, min: 1, max: 200, fmt: n0, get: (d) => d.floors },
 ];
-/** Cartões da tela Hoje na ordem padrão e como aparecem na bandeja dos ocultos. */
-const DEFAULT_CARDS = ['activity', 'readiness', 'insight', 'vitals', 'tiles', 'week', 'goals'];
-const CARD_META: Record<string, { label: string; icon: IconName; color: string }> = {
-  activity: { label: 'Activity', icon: 'flame', color: MC.move },
-  readiness: { label: 'Readiness', icon: 'speedometer', color: MC.hrv },
-  insight: { label: "Today's insight", icon: 'bulb', color: MC.calories },
-  vitals: { label: 'Vitals', icon: 'fitness', color: MC.heart },
-  tiles: { label: 'Indicators', icon: 'grid', color: MC.steps },
-  week: { label: 'This week vs last week', icon: 'calendar', color: MC.exercise },
-  goals: { label: 'Goals', icon: 'flag', color: MC.floors },
-};
 const withUnit = (txt: string, unit?: string) => (unit ? `${txt} ${unit}` : txt);
 
 /**
@@ -134,14 +122,30 @@ export default function HealthHome() {
   const [info, setInfo] = useState(false);
   const [editing, setEditing] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  // Personalizar: segurar um cartão faz tudo tremer (ocultar, arrastar, mover). Ordem e ocultos ficam em `h.layout`.
-  const [arranging, setArranging] = useState(false);
-  const cardsRef = useRef<string[]>([]);
-  const tilesRef = useRef<string[]>([]);
-  const cardSort = useSortable((k, to) => saveCardOrder(moveKey(cardsRef.current, k, to)));
-  const tileSort = useSortable((k, to) => saveTileOrder(moveKey(tilesRef.current, k, to)));
-  const saveCardOrder = (vis: string[]) => setLayout({ order: [...vis, ...DEFAULT_CARDS.filter((id) => !vis.includes(id))] });
-  const saveTileOrder = (vis: string[]) => setLayout({ tileOrder: [...vis, ...(h.layout.tileOrder ?? []).filter((id) => !vis.includes(id))] });
+  // Editar o painel: as mudanças vão para um rascunho; Done salva, Discard Changes volta ao que estava.
+  const [draft, setDraft] = useState<DashItem[] | null>(null);
+  const arranging = draft != null;
+  const sort = useSortable((k, to) => setDraft((d) => (d ? moveKey(d.map((w) => w.id), k, to).map((id) => d.find((w) => w.id === id)!) : d)));
+  const [pick, setPick] = useState<Pick | null>(null); // "Add widget" ou trocar a variação
+  const [menu, setMenu] = useState(false);
+  const [dashSettings, setDashSettings] = useState(false);
+  const [acting, setActing] = useState<string | null>(null); // item com a folha do pincel aberta
+  const [config, setConfig] = useState<string | null>(null); // item na tela Configuration
+  const [ask, setAsk] = useState<'discard' | 'reset' | null>(null);
+  // Pressão arterial vem do app (pulseira); relê ao abrir e ao sair da edição
+  const [bp, setBp] = useState<BpReading[]>([]);
+  useEffect(() => { let on = true; readBloodPressure().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
+  const saved = dashboardOf(h);
+  const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
+  const startEdit = () => { setMenu(false); setDraft(saved); };
+  const finishEdit = () => { if (draft) { setDash(draft); setLayout({ order: [UNIFIED] }); } setDraft(null); };
+  const discardEdit = () => (changed ? setAsk('discard') : setDraft(null));
+  // Voltar do Android no modo de edição = Discard Changes (nunca sai da tela com o rascunho perdido sem perguntar)
+  useEffect(() => {
+    if (!arranging) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (changed) setAsk('discard'); else setDraft(null); return true; });
+    return () => sub.remove();
+  }, [arranging, changed]);
 
   // Recalcula ao virar o dia com a tela aberta (a chave de hoje entra nas dependências)
   const tk = todayKey();
@@ -171,18 +175,17 @@ export default function HealthHome() {
     setSyncing(true);
     try { await sync(); } finally { setSyncing(false); }
   };
-  const header = (
+  const header = arranging ? (
+    <Header title="Edit dashboard" onLeft={discardEdit} />
+  ) : (
     <Header
       title="Health"
-      right={arranging
-        ? <TextLink title="Done" onPress={() => setArranging(false)} testID="health-arrange-done" />
-        : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <IconButton name="albums-outline" onPress={() => router.push('/health/dashboard' as Href)} testID="health-dashboard-open" />
-            <IconButton name="apps-outline" onPress={() => setArranging(true)} testID="health-arrange" />
-            <IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />
-          </View>
-        )}
+      right={(
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <IconButton name="apps-outline" onPress={() => setMenu(true)} testID="health-arrange" />
+          <IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />
+        </View>
+      )}
     />
   );
 
@@ -223,18 +226,6 @@ export default function HealthHome() {
   const ss = sleepScore(day, g.sleepMin);
   const hrvBase = vsBaseline(h.days, sel, (d) => d.hrv)?.base;
   const rhrBase = vsBaseline(h.days, sel, (d) => d.restingHr)?.base;
-  const ever = (f: Num) => h.days.some((d) => f(d) != null);
-  /** Último valor conhecido até o dia escolhido (VO2 máx., peso, gordura: não são medidos todo dia). */
-  const latest = (f: Num) => {
-    for (let i = h.days.length - 1; i >= 0; i--) { const d = h.days[i]; const v = f(d); if (d.date <= sel && v != null) return { v, date: d.date }; }
-    return null;
-  };
-  /** Seta contra a média de 14 dias; "vs avg" só quando há diferença. */
-  const vsAvg = (f: Num, higherIsBetter: boolean) => {
-    const b = vsBaseline(h.days, sel, f);
-    if (!b) return {};
-    return { sub: Math.round(Math.abs(b.diff)) !== 0 ? 'vs avg' : undefined, delta: <Delta diff={b.diff} higherIsBetter={higherIsBetter} /> };
-  };
   /** Valor do dia contra a média dos 14 registros anteriores (mesma janela do `vsBaseline`), só com 3+ medidas nela. */
   const vsUsual = (f: Num) => {
     const cur = day ? f(day) : undefined;
@@ -243,85 +234,8 @@ export default function HealthHome() {
     if (!num(cur) || base == null || xs.length < MIN_BASE) return null;
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
-  const distTxt = (m: number) => { const v = toDisplayDist(m, units); return fmtNum(v, v >= 10 ? 1 : 2); };
-
-  const tiles: Tile[] = [];
-  const add = (f: Num, t: Tile) => { if (ever(f)) tiles.push(t); };
-  add((d) => d.sleepMin, { id: 'sleep', icon: 'moon', color: MC.sleep, label: 'Sleep', ...val(day?.sleepMin, sleepTxt), sub: ss != null ? `${tr('Score')} ${ss}` : undefined, to: '/health/sleep' });
-  add((d) => d.restingHr, { id: 'rhr', icon: 'heart', color: MC.heart, label: 'Resting HR', ...val(day?.restingHr, n0, 'bpm'), ...(day?.restingHr != null ? vsAvg((d) => d.restingHr, false) : {}), to: '/health/heart' });
-  add((d) => d.hrv, { id: 'hrv', icon: 'pulse', color: MC.hrv, label: 'HRV', ...val(day?.hrv, n0, 'ms'), ...(day?.hrv != null ? vsAvg((d) => d.hrv, true) : {}), to: '/health/heart' });
-  add((d) => d.avgHr, { id: 'avghr', icon: 'heart-outline', color: MC.heart, label: 'Heart rate', ...val(day?.avgHr, n0, 'bpm'), sub: day?.minHr != null && day?.maxHr != null ? `${n0(day.minHr)}–${n0(day.maxHr)} bpm` : undefined, to: '/health/heart' });
-  add((d) => d.steps, { id: 'steps', icon: 'footsteps', color: MC.steps, label: 'Steps', ...val(day?.steps, n0), sub: day?.steps != null ? pctOf(day.steps, g.steps) : undefined, to: '/health/activity' });
-  add((d) => d.activeKcal, { id: 'active', icon: 'flame', color: MC.move, label: 'Active calories', ...val(day?.activeKcal, n0, 'kcal'), sub: day?.activeKcal != null ? pctOf(day.activeKcal, g.moveKcal) : undefined, to: '/health/activity' });
-  add((d) => d.totalKcal, { id: 'total', icon: 'flame-outline', color: MC.calories, label: 'Total calories', ...val(day?.totalKcal, n0, 'kcal'), sub: day?.totalKcal != null ? 'Active + resting' : undefined, to: '/health/activity' });
-  add((d) => d.distanceM, { id: 'distance', icon: 'navigate', color: MC.distance, label: 'Distance', ...val(day?.distanceM, distTxt, units.distance), to: '/health/activity' });
-  add((d) => d.floors, { id: 'floors', icon: 'trending-up', color: MC.floors, label: 'Floors', ...val(day?.floors, n0), sub: day?.floors != null ? pctOf(day.floors, g.floors) : undefined, to: '/health/activity' });
-  add((d) => d.exerciseMin, { id: 'exercise', icon: 'stopwatch', color: MC.exercise, label: 'Exercise', ...val(day?.exerciseMin, n0, 'min'), sub: day?.exerciseMin != null ? pctOf(day.exerciseMin, g.exerciseMin) : undefined, to: '/health/activity' });
-  add((d) => d.spo2, { id: 'spo2', icon: 'water', color: MC.spo2, label: 'Blood oxygen', ...val(day?.spo2, n1, '%'), to: '/health/body' });
-  add((d) => d.respRate, { id: 'resp', icon: 'leaf', color: MC.resp, label: 'Breathing', ...val(day?.respRate, n1, 'br/min'), to: '/health/body' });
-  const vo2 = latest((d) => d.vo2max);
-  add((d) => d.vo2max, { id: 'vo2', icon: 'speedometer', color: MC.vo2, label: 'VO₂ max', ...val(vo2?.v, n1, 'ml/kg/min'), sub: vo2 ? shortDate(vo2.date) : undefined, to: '/health/heart' });
-  const wt = latest((d) => d.weightKg);
-  add((d) => d.weightKg, { id: 'weight', icon: 'scale-outline', color: MC.weight, label: 'Weight', ...val(wt?.v, (kg) => n1(toDisplayWeight(kg, units)), units.weight), sub: wt ? shortDate(wt.date) : undefined, to: '/health/body' });
-  const fat = latest((d) => d.bodyFatPct);
-  add((d) => d.bodyFatPct, { id: 'fat', icon: 'body-outline', color: MC.fat, label: 'Body fat', ...val(fat?.v, n1, '%'), sub: fat ? shortDate(fat.date) : undefined, to: '/health/body' });
-
-  // ---- Medidores (estilo painel de relógio): cada indicador ganha um arco e um rodapé ----
-  const okC = colors.success, warnC = colors.warn;
-  const days7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(`${sel}T12:00:00`); d.setDate(d.getDate() - (6 - i)); return d; });
-  const barLabels = days7.map((d) => weekdayShort(d).charAt(0));
-  const bars7 = (f: Num) => days7.map((d) => { const x = byDate.get(dayKey(d)); return x ? f(x) : undefined; });
-  const bandOf = (f: Num, tol: number, abs?: boolean) => {
-    const u = vsUsual(f);
-    if (!u) return {};
-    const dev = abs ? tol : u.base * tol, half = Math.max(dev, 1e-6);
-    const min = u.base - dev - half, span = (dev + half) * 2;
-    const ok = Math.abs(u.diff) <= dev;
-    return { frac: (u.cur - min) / span, zones: [{ to: 0.25, color: warnC }, { to: 0.75, color: okC }, { to: 1, color: warnC }], status: { text: tr(ok ? 'In your usual range' : u.diff > 0 ? 'Above your usual' : 'Below your usual'), color: ok ? okC : warnC } };
-  };
-  /** Estresse (indicador nosso, 0–100): VFC mais baixa e FC de repouso mais alta que a média dos 14 dias anteriores = mais estresse. */
-  const stressOf = (d: DayHealth) => {
-    const prior = h.days.filter((x) => x.date < d.date).slice(-14);
-    const hs = prior.map((x) => x.hrv).filter(num), rs = prior.map((x) => x.restingHr).filter(num);
-    const hb = mean(hs), rb = mean(rs);
-    if (d.hrv == null || hb == null || hs.length < MIN_BASE) return undefined;
-    const rDev = d.restingHr != null && rb ? (d.restingHr - rb) / rb : 0;
-    return Math.round(Math.max(0, Math.min(100, 35 + 120 * ((hb - d.hrv) / hb) + 150 * rDev)));
-  };
-  const stress = day ? stressOf(day) : undefined;
-  const stressLabel = (v: number) => (v < 25 ? 'Relaxed' : v < 50 ? 'Mild' : v < 75 ? 'Moderate' : 'High');
-  const stressColor = (v: number) => (v < 25 ? '#22C55E' : v < 50 ? '#A3D35C' : v < 75 ? '#F59E0B' : '#EF4444');
-  if (ever((d) => d.hrv)) {
-    tiles.push({ id: 'stress', icon: 'happy-outline', color: '#22C55E', label: 'Stress', ...val(stress, n0), to: '/health/heart',
-      gauge: { frac: stress != null ? stress / 100 : undefined, zones: [{ to: 0.25, color: '#22C55E' }, { to: 0.5, color: '#A3D35C' }, { to: 0.75, color: '#F59E0B' }, { to: 1, color: '#EF4444' }],
-        status: stress != null ? { text: tr(stressLabel(stress)), color: stressColor(stress) } : undefined, bars: days7.map((d) => stressOf(byDate.get(dayKey(d)) ?? { date: dayKey(d) })), barLabels } });
-  }
-  const cumSteps = isToday && h.today?.date === sel ? (() => { let c = 0; return h.today.stepsByHour.slice(0, hourNow() + 1).map((v) => (c += v)); })() : undefined;
-  const hrLine = isToday && h.today?.date === sel && h.today.hr.length > 3 ? h.today.hr.map((p) => p.bpm) : undefined;
-  const maxDist14 = Math.max(0, ...h.days.filter((d) => d.date <= sel).slice(-14).map((d) => d.distanceM ?? 0));
-  const progress = (cur: number | undefined, goal: number) => (cur != null ? cur / Math.max(1, goal) : undefined);
-  const HRZONES = [{ to: 0.2, color: '#38BDF8' }, { to: 0.4, color: '#22C55E' }, { to: 0.6, color: '#FACC15' }, { to: 0.8, color: '#F97316' }, { to: 1, color: '#EF4444' }];
-  const gaugeFor: Record<string, GaugeSpec> = {
-    hrv: { ...bandOf((d) => d.hrv, HRV_TOL), bars: bars7((d) => d.hrv), barLabels },
-    steps: { frac: progress(day?.steps, g.steps), line: cumSteps, bars: cumSteps ? undefined : bars7((d) => d.steps), barLabels: cumSteps ? undefined : barLabels },
-    distance: { frac: day?.distanceM != null ? day.distanceM / Math.max(1, maxDist14, day.distanceM) : undefined, bars: bars7((d) => d.distanceM), barLabels },
-    avghr: { frac: day?.avgHr != null ? (day.avgHr - 40) / 140 : undefined, zones: HRZONES, line: hrLine, bars: hrLine ? undefined : bars7((d) => d.avgHr), barLabels: hrLine ? undefined : barLabels },
-    vo2: { frac: vo2 ? (vo2.v - 20) / 40 : undefined, zones: [{ to: 0.25, color: '#EF4444' }, { to: 0.5, color: '#F59E0B' }, { to: 0.75, color: '#A3D35C' }, { to: 1, color: '#22C55E' }] },
-    sleep: { frac: progress(day?.sleepMin, g.sleepMin), bars: bars7((d) => d.sleepMin), barLabels },
-    rhr: { ...bandOf((d) => d.restingHr, 0.1), bars: bars7((d) => d.restingHr), barLabels },
-    active: { frac: progress(day?.activeKcal, g.moveKcal), bars: bars7((d) => d.activeKcal), barLabels },
-    total: { bars: bars7((d) => d.totalKcal), barLabels },
-    floors: { frac: progress(day?.floors, g.floors), bars: bars7((d) => d.floors), barLabels },
-    exercise: { frac: progress(day?.exerciseMin, g.exerciseMin), bars: bars7((d) => d.exerciseMin), barLabels },
-    spo2: { ...bandOf((d) => d.spo2, 2, true), bars: bars7((d) => d.spo2), barLabels },
-    resp: { ...bandOf((d) => d.respRate, 0.1), bars: bars7((d) => d.respRate), barLabels },
-    weight: { bars: bars7((d) => d.weightKg), barLabels },
-    fat: { bars: bars7((d) => d.bodyFatPct), barLabels },
-  };
-  tiles.forEach((t) => { if (!t.gauge) t.gauge = gaugeFor[t.id]; });
-  // Ordem padrão (2026-12-05): primeiro os medidores principais, na ordem do painel de referência
-  const FIRST = ['stress', 'hrv', 'steps', 'distance', 'avghr', 'vo2'];
-  tiles.sort((a, b) => (FIRST.indexOf(a.id) < 0 ? 99 : FIRST.indexOf(a.id)) - (FIRST.indexOf(b.id) < 0 ? 99 : FIRST.indexOf(b.id)));
+  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBp() : bp };
+  const list = (draft ?? saved) as WItem[];
 
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)
   const rings: { id: string; icon: IconName; color: string; v?: number; goal: number; unit?: string }[] = [
@@ -386,22 +300,21 @@ export default function HealthHome() {
     { range: '0–49', label: 'Take it easy', color: colors.danger },
   ];
 
-  // ---- Cartões (cada um é um nó; a ordem e os ocultos vêm de `h.layout`) ----
-  const lay = h.layout;
-  const arrange = () => setArranging(true);
-  const tileById = new Map(tiles.map((t) => [t.id, t]));
-  const visibleTiles = applyOrder(tiles.map((t) => t.id), lay.tileOrder).filter((id) => !lay.tileHidden.includes(id));
-  const hiddenTiles = tiles.filter((t) => lay.tileHidden.includes(t.id));
-  // eslint-disable-next-line react-hooks/refs -- os arrastos leem a ordem mais recente por ref
-  tilesRef.current = visibleTiles;
-  const present: Record<string, boolean> = {
-    activity: true, readiness: true, insight: shown.length > 0 || !!tip, vitals: vitals.length > 0,
-    tiles: tiles.length > 0 && (visibleTiles.length > 0 || arranging), week: weekRows.length > 0, goals: true,
+  // ---- Painel: uma lista só (cartões fixos + widgets), na ordem salva; cada item treme, arrasta e tem o pincel ----
+  const arrange = startEdit;
+  const edit = (f: (d: WItem[]) => WItem[]) => setDraft((d) => (d ? f(d as WItem[]) : d));
+  const setSetting = (id: string, key: string, value: string) => edit((d) => d.map((w) => (w.id === id ? { ...w, s: { ...w.s, [key]: value } } : w)));
+  const actItem = list.find((w) => w.id === acting) ?? null;
+  const configItem = list.find((w) => w.id === config) ?? null;
+  const choose = (metric: string, v: number) => {
+    edit((d) => (pick?.changing ? d.map((w) => (w.id === pick.changing ? { ...w, v } : w)) : [...d, { id: newWidgetId(), m: metric, v }]));
+    setPick(null);
   };
-  const visibleCards = applyOrder(DEFAULT_CARDS.filter((id) => present[id]), lay.order).filter((id) => !lay.hidden.includes(id));
-  // eslint-disable-next-line react-hooks/refs
-  cardsRef.current = visibleCards;
-  const hiddenCards = DEFAULT_CARDS.filter((id) => present[id] && id !== 'tiles' && lay.hidden.includes(id));
+  /** Cartões fixos que podem voltar pelo Add widget (os que não estão no painel). */
+  const missingCards = CARDS.filter((cd) => !list.some((w) => cardOf(w.m)?.id === cd.id));
+  const present: Record<string, boolean> = {
+    activity: true, readiness: true, insight: shown.length > 0 || !!tip, vitals: vitals.length > 0, week: weekRows.length > 0, goals: true,
+  };
 
   const cardNodes: Record<string, ReactNode> = {
     activity: (
@@ -468,25 +381,6 @@ export default function HealthHome() {
         <VitalRanges items={vitals} />
       </Pressable>
     ),
-    // Todos os indicadores do dia: cada um treme, esconde e arrasta por conta própria
-    tiles: visibleTiles.length === 0 ? (
-      <Text style={{ color: colors.muted, fontSize: 13, textAlign: 'center', paddingVertical: 10 }}>All indicators are hidden. Bring them back below.</Text>
-    ) : (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {visibleTiles.map((id, i) => {
-          const t = tileById.get(id);
-          if (!t) return null;
-          return (
-            <EditItem
-              key={id} id={id} sort={tileSort} editing={arranging} seed={i + 2} testID={`tile-${id}`} style={{ width: '48.5%' }}
-              onHide={() => setLayout({ tileHidden: [...lay.tileHidden, id] })} onLongPress={arrange}
-            >
-              <GaugeCard testID={`kpi-${t.id}`} icon={t.icon} color={t.color} label={t.label} value={t.value} unit={t.unit} sub={t.sub} gauge={t.gauge ?? {}} onPress={() => router.push(t.to)} onLongPress={arrange} />
-            </EditItem>
-          );
-        })}
-      </View>
-    ),
     // Semana contra a anterior
     week: (
       <View style={{ gap: 14 }}>
@@ -538,7 +432,7 @@ export default function HealthHome() {
       <ScrollView
         testID="health-index"
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}
-        scrollEnabled={!cardSort.dragKey && !tileSort.dragKey}
+        scrollEnabled={!sort.dragKey}
         refreshControl={h.connected && !arranging ? <RefreshControl refreshing={syncing} onRefresh={onSync} /> : undefined}
       >
         {h.isSample && <HealthNotice isSample onPress={toIntegrations} />}
@@ -562,32 +456,43 @@ export default function HealthHome() {
         </View>
 
         {arranging && (
-          <Text testID="health-arrange-hint" style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>Touch and hold a card to move it. Use the arrows to move it further, or tap the minus to hide it.</Text>
+          <Text testID="health-arrange-hint" style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>Touch and hold a card to move it. Tap the brush to change it.</Text>
         )}
 
-        {visibleCards.map((id, i) => (
-          <EditItem
-            key={id} id={id} sort={cardSort} editing={arranging} seed={i} testID={`card-${id}`}
-            drag={id !== 'tiles'} contains={id === 'tiles'}
-            onHide={id === 'tiles' ? undefined : () => setLayout({ hidden: [...lay.hidden, id] })}
-            onShift={id === 'tiles' ? undefined : (dir) => saveCardOrder(shiftKey(visibleCards, id, dir))}
-            canUp={i > 0} canDown={i < visibleCards.length - 1}
-            onLongPress={id === 'tiles' ? undefined : () => setArranging(true)}
-          >
-            {cardNodes[id]}
-          </EditItem>
-        ))}
-
-        {arranging && (
-          <HiddenTray
-            items={[
-              ...hiddenCards.map((id) => ({ id, ...CARD_META[id] })),
-              ...hiddenTiles.map((t) => ({ id: `tile:${t.id}`, label: t.label, icon: t.icon, color: t.color })),
-            ]}
-            onShow={(id) => setLayout(id.startsWith('tile:') ? { tileHidden: lay.tileHidden.filter((x) => x !== id.slice(5)) } : { hidden: lay.hidden.filter((x) => x !== id) })}
-            onReset={resetLayout}
-          />
+        {list.length === 0 && (
+          <View style={[box, { alignItems: 'center', paddingVertical: 24 }]}>
+            <Ionicons name="grid-outline" size={28} color={colors.muted} />
+            <Text style={{ fontSize: 15, color: colors.muted, textAlign: 'center' }}>Your dashboard is empty.</Text>
+            {!arranging && <Btn title="Add widget" icon="add" variant="secondary" onPress={() => { setDraft(saved); setPick({}); }} testID="dash-add-empty" />}
+          </View>
         )}
+
+        <View testID="health-dashboard" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }}>
+          {list.map((w, i) => {
+            const card = cardOf(w.m);
+            const to = METRIC(w.m)?.to;
+            let node: ReactNode = null;
+            if (card) node = present[card.id] ? cardNodes[card.id] : null;
+            else node = <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} />;
+            // Cartão sem nada no dia escolhido: some fora da edição; na edição aparece apagado, para poder mover ou apagar
+            if (!node && !arranging) return null;
+            if (!node && card) node = (
+              <View style={[box, { flexDirection: 'row', alignItems: 'center', opacity: 0.6 }]}>
+                <Ionicons name={card.icon} size={16} color={card.color} />
+                <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>{card.label}</Text>
+                <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, color: colors.muted, textAlign: 'right' }}>Nothing for this day</Text>
+              </View>
+            );
+            return (
+              <EditItem
+                key={w.id} id={w.id} sort={sort} editing={arranging} seed={i} testID={card ? `card-${card.id}` : `tile-${w.m}`}
+                style={{ width: isFullWidget(w) ? '100%' : '48.5%' }} onEdit={() => setActing(w.id)} onLongPress={arrange}
+              >
+                {node}
+              </EditItem>
+            );
+          })}
+        </View>
 
         {/* Rodapé */}
         <View style={{ gap: 10, marginTop: 4 }}>
@@ -601,6 +506,53 @@ export default function HealthHome() {
           <Text style={{ color: colors.faint, fontSize: 11, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
         </View>
       </ScrollView>
+
+      {/* Barra do modo de edição: Discard changes · Add widget · Done */}
+      {arranging && (
+        <View style={{ flexDirection: 'row', paddingTop: 8, paddingBottom: 4, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg }}>
+          {([
+            { icon: 'arrow-undo-outline', label: 'Discard changes', onPress: discardEdit, id: 'health-arrange-discard' },
+            { icon: 'add', label: 'Add widget', onPress: () => setPick({}), id: 'dash-add' },
+            { icon: 'checkmark', label: 'Done', onPress: finishEdit, id: 'health-arrange-done' },
+          ] as const).map((b) => (
+            <Pressable key={b.id} onPress={b.onPress} testID={b.id} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
+              <Ionicons name={b.icon} size={24} color={b.id === 'health-arrange-done' ? colors.primary : colors.text} />
+              <Text numberOfLines={2} style={{ fontSize: 13, fontWeight: '600', textAlign: 'center', color: b.id === 'health-arrange-done' ? colors.primary : colors.text }}>{b.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {!!pick && <WidgetPicker c={ctx} pick={pick} cards={missingCards} onClose={() => setPick(null)} onChoose={choose} />}
+
+      <DashboardMenu visible={menu} onClose={() => setMenu(false)} onEdit={startEdit} onSettings={() => { setMenu(false); setDashSettings(true); }} />
+      <DashboardSettings
+        visible={dashSettings} onClose={() => setDashSettings(false)} sample={h.isSample} connected={h.connected}
+        onSample={(v) => setSample(v)} onReset={() => { setDashSettings(false); setAsk('reset'); }}
+      />
+      <WidgetActions
+        item={actItem} onClose={() => setActing(null)}
+        onVariant={() => { if (actItem) setPick({ metric: actItem.m, changing: actItem.id }); setActing(null); }}
+        onConfig={() => { setConfig(acting); setActing(null); }}
+        onDuplicate={() => { edit((d) => d.flatMap((w) => (w.id === acting ? [w, { ...w, id: newWidgetId() }] : [w]))); setActing(null); }}
+        onDelete={() => { edit((d) => d.filter((w) => w.id !== acting)); setActing(null); }}
+      />
+      {!!configItem && (
+        <WidgetConfig
+          c={ctx} item={configItem} sources={h.sources ?? []} connected={h.connected} sample={h.isSample} onClose={() => setConfig(null)}
+          onVariant={() => setPick({ metric: configItem.m, changing: configItem.id })}
+          onConnect={() => { setConfig(null); setDraft(null); toIntegrations(); }}
+          onSet={(key, value) => setSetting(configItem.id, key, value)}
+        />
+      )}
+      <Dialog
+        visible={ask === 'discard'} title="Discard changes?" message="Your dashboard goes back to how it was before editing." onClose={() => setAsk(null)}
+        actions={[{ label: 'Keep editing', onPress: () => setAsk(null) }, { label: 'Discard', danger: true, onPress: () => { setAsk(null); setDraft(null); } }]}
+      />
+      <Dialog
+        visible={ask === 'reset'} title="Reset dashboard?" message="Cards and widgets go back to the default layout." onClose={() => setAsk(null)}
+        actions={[{ label: 'Cancel', onPress: () => setAsk(null) }, { label: 'Reset', danger: true, onPress: () => { setAsk(null); setDraft(null); resetLayout(); setDash(undefined); } }]}
+      />
 
       {/* Como a prontidão é calculada */}
       <Sheet visible={info} onClose={() => setInfo(false)} title="Readiness">

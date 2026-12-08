@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { fmtNum, MC, type IconName } from './kit';
-import { colors, radius, PlainText, Text } from './host';
+import { colors, radius, PlainText, Text, tr } from './host';
 
 export type Zone = { to: number; color: string };
 export type Series =
@@ -29,6 +29,14 @@ export type WSpec = {
   legend?: { c: string; l: string; v: string }[];
   seg?: { v: number; color: string }[];
   noData?: boolean;
+  /** Data da medida quando não é a do dia escolhido. */
+  asOf?: string;
+  /** Quanto de cada estado (variação "tempo em cada estado": o arco é dividido nessa proporção). */
+  dist?: { v: number; color: string }[];
+  /** Rótulo pequeno da legenda (ex.: "Últimos 7 dias"). */ legendNote?: string;
+  /** Cor do arco de progresso (variação 6); padrão = `color`. */ arcColor?: string;
+  /** Valor numa linha só nas variações sem medidor (ex.: "118/76" quando o medidor mostra 118 e 76 empilhados). */ valueLine?: string;
+  /** Horário da medida (aparece ao lado do valor na variação larga). */ at?: string;
 };
 
 const A0 = 160, SWEEP = 220;
@@ -39,7 +47,7 @@ const arc = (cx: number, cy: number, r: number, f0: number, f1: number) => {
 };
 
 /** Medidor em arco: com `zones` = faixas coloridas e marcador; sem = trilho cinza e arco de progresso. */
-export function Arc({ frac, zones, color, marker, size = 1 }: { frac?: number; zones?: Zone[]; color: string; marker?: boolean; size?: number }) {
+export function Arc({ frac, zones, color, marker, size = 1, noMarker }: { frac?: number; zones?: Zone[]; color: string; marker?: boolean; size?: number; noMarker?: boolean }) {
   const W = 120, H = 100, cx = 60, cy = 56, r = 46, sw = 9;
   const f = frac == null ? undefined : Math.max(0, Math.min(1, frac));
   let prev = 0;
@@ -50,7 +58,7 @@ export function Arc({ frac, zones, color, marker, size = 1 }: { frac?: number; z
         ? zones.map((z, i) => { const f0 = prev; prev = z.to; return <Path key={i} d={arc(cx, cy, r, f0 + 0.008, Math.max(f0 + 0.012, z.to - 0.008))} stroke={z.color} strokeWidth={sw} strokeLinecap="round" fill="none" />; })
         : <Path d={arc(cx, cy, r, 0, 1)} stroke={colors.border} strokeWidth={sw} strokeLinecap="round" fill="none" />}
       {!zones?.length && f != null && f > 0.004 && <Path d={arc(cx, cy, r, 0, Math.max(0.012, f))} stroke={color} strokeWidth={sw} strokeLinecap="round" fill="none" />}
-      {(marker || zones?.length) && dot && <Circle cx={dot.x} cy={dot.y} r={7} fill={colors.surface} stroke={colors.text} strokeWidth={3} />}
+      {!noMarker && (marker || zones?.length) && dot && <Circle cx={dot.x} cy={dot.y} r={7} fill={colors.surface} stroke={colors.text} strokeWidth={3} />}
     </Svg>
   );
 }
@@ -175,7 +183,8 @@ const Unit = ({ children, size = 14 }: { children?: string; size?: number }) => 
 const Head = ({ s, short, onPress }: { s: WSpec; short?: boolean; onPress?: boolean }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
     <Ionicons name={s.icon} size={16} color={s.color} />
-    <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{short ? s.short ?? s.label : s.label}</Text>
+    <Text numberOfLines={2} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{short ? s.short ?? s.label : s.label}</Text>
+    {!!s.asOf && <PlainText numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{s.asOf}</PlainText>}
     {onPress && <Ionicons name="chevron-forward" size={14} color={colors.faint} />}
   </View>
 );
@@ -183,16 +192,42 @@ const Status = ({ s }: { s: WSpec }) =>
   s.status ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <Dot c={s.status.color} />
-      <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{s.status.text}</Text>
+      <Text numberOfLines={2} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{s.status.text}</Text>
     </View>
-  ) : s.sub ? <Text numberOfLines={1} style={{ fontSize: 13, color: colors.muted }}>{s.sub}</Text> : null;
+  ) : s.sub ? <Text numberOfLines={2} style={{ fontSize: 13, color: colors.muted }}>{s.sub}</Text> : null;
 
-/** O widget, em qualquer das 5 variações. `half` = metade da largura (variações 1 a 3). */
-export function Widget({ spec: s, variant, onPress, onLongPress, style, testID }: { spec: WSpec; variant: number; onPress?: () => void; onLongPress?: () => void; style?: StyleProp<ViewStyle>; testID?: string }) {
+/** Cores que o widget usa, para a legenda: as da própria métrica ou, sem elas, a cor principal, a meta e a faixa usual. */
+export function legendOf(s: WSpec): { c: string; l: string; v?: string }[] {
+  if (s.legend?.length) return s.legend;
+  const out: { c: string; l: string; v?: string }[] = [{ c: s.color, l: s.label }];
+  const ser = s.series as { goal?: number; band?: unknown } | undefined;
+  if (ser?.goal != null || s.goalText) out.push({ c: colors.faint, l: tr('Goal') });
+  if (ser?.band) out.push({ c: `${s.color}55`, l: tr('Usual range') });
+  if (s.series?.kind === 'range') out.splice(0, 1, { c: s.series.colorHi, l: tr('Systolic') }, { c: s.series.colorLo, l: tr('Diastolic') });
+  return out;
+}
+/** Legenda embaixo do widget (ajuste "Mostrar legenda", que todo widget tem). */
+export function LegendList({ items }: { items: { c: string; l: string; v?: string }[] }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+      {items.map((x, i) => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: x.c }} />
+          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{x.l}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** O widget, em qualquer das variações. `legend` = mostra a legenda das cores embaixo. */
+export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, legend }: { spec: WSpec; variant: number; onPress?: () => void; onLongPress?: () => void; style?: StyleProp<ViewStyle>; testID?: string; legend?: boolean }) {
   const card: ViewStyle = { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 8, minWidth: 0 };
   const ser = s.series;
+  // Variações que já desenham a legenda (5 e 9) não repetem
+  const extraLegend = legend && !(s.legend?.length && (variant === 5 || variant === 9)) ? <LegendList items={legendOf(s)} /> : null;
   const wrap = (kids: React.ReactNode, extra?: ViewStyle) => (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[card, extra, style]}>{kids}</Pressable>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[card, extra, style]}>{kids}{extraLegend}</Pressable>
   );
   const center = (extra?: ViewStyle) => (
     <View style={{ alignItems: 'center', ...extra }}>
@@ -205,6 +240,54 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID }
       </View>
     </View>
   );
+  // 6: arco de progresso (trilho cinza + valor na cor do estado), sem faixas
+  const progress = () => (
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ width: 120, height: 100 }}>
+        <Arc frac={s.frac} color={s.arcColor ?? s.color} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24, alignItems: 'center' }}><Big size={30}>{s.value}</Big></View>
+      </View>
+    </View>
+  );
+  // 7: arco dividido pelo tempo em cada estado
+  const distArc = (size = 1) => {
+    const t = (s.dist ?? []).reduce((a, x) => a + x.v, 0);
+    let acc = 0;
+    const zones = t > 0 ? (s.dist ?? []).filter((x) => x.v > 0).map((x) => { acc += x.v / t; return { to: acc, color: x.color }; }) : undefined;
+    return (
+      <View style={{ width: 120 * size, height: 100 * size }}>
+        <Arc frac={zones ? undefined : 0} zones={zones} color={s.color} size={size} noMarker />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24 * size, alignItems: 'center' }}><Big size={30 * size}>{s.value}</Big></View>
+      </View>
+    );
+  };
+  if (variant === 6) return wrap(<><Head s={s} short onPress={!!onPress} />{progress()}</>, { minHeight: 168 });
+  if (variant === 7) return wrap(<><Head s={s} short onPress={!!onPress} /><View style={{ alignItems: 'center' }}>{distArc()}</View></>, { minHeight: 168 });
+  if (variant === 8) return wrap(<>
+    <Head s={s} short onPress={!!onPress} />
+    <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>
+    <Status s={s} />
+    <View style={{ marginTop: 'auto' }}>{ser && <WChart s={ser} color={s.color} height={30} labels={false} />}</View>
+  </>, { minHeight: 168 });
+  if (variant === 9) return wrap(<>
+    <Head s={s} onPress={!!onPress} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={{ width: 120, height: 100 }}>
+        <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24, alignItems: 'center' }}><Big size={30}>{s.value}</Big></View>
+      </View>
+      <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
+        {(s.legend ?? []).map((x, i) => (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Dot c={x.c} /><Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: colors.muted }}>{x.l}</Text>
+            <PlainText numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{x.v}</PlainText>
+          </View>
+        ))}
+        {!!s.legendNote && <PlainText numberOfLines={1} style={{ fontSize: 11, color: colors.faint }}>{s.legendNote}</PlainText>}
+      </View>
+    </View>
+    {ser && <WChart s={ser} color={s.color} height={56} />}
+  </>);
   if (variant === 1) return wrap(<>{<Head s={s} short onPress={!!onPress} />}{center()}</>, { minHeight: 168 });
   if (variant === 2) return wrap(<>
     <Head s={s} short onPress={!!onPress} />
@@ -212,9 +295,11 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID }
     <Status s={s} />
     {ser && <WChart s={ser} color={s.color} height={44} />}
   </>);
+  const line = s.valueLine ?? s.value;
   if (variant === 3) return wrap(<>
     <Head s={s} short onPress={!!onPress} />
-    <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>
+    {/* Valor longo (118/76) sem unidade e menor, para não cortar em meia largura */}
+    {s.valueLine ? <Big size={28}>{line}</Big> : <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>}
     {s.goalText ? <Text style={{ fontSize: 13, color: colors.muted }}>{s.goalText}</Text> : <Status s={s} />}
     <View style={{ marginTop: 'auto' }}>
       {s.bar || s.seg || (s.frac != null && !s.zones) ? <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} /> : ser ? <WChart s={ser} color={s.color} height={30} labels={false} /> : null}
@@ -225,7 +310,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID }
       <Head s={s} onPress={!!onPress} />
       <View style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-end' }}>
         <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
-          <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>
+          <Text numberOfLines={1}><Big size={32}>{line}</Big><Unit>{s.at ?? s.unit}</Unit></Text>
           {s.goalText ? <Text style={{ fontSize: 13, color: colors.muted }}>{s.goalText}</Text> : <Status s={s} />}
           {s.bar || s.seg || (s.frac != null && !s.zones) ? <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} /> : null}
         </View>
@@ -237,7 +322,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID }
     <>
       <Head s={s} onPress={!!onPress} />
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
-        <Text numberOfLines={1}><Big size={34}>{s.value}</Big><Unit>{s.unit}</Unit>{s.goalText ? <Text style={{ fontSize: 14, color: colors.muted }}>{`  ${s.goalText}`}</Text> : null}</Text>
+        <Text numberOfLines={1}><Big size={34}>{line}</Big><Unit>{s.unit}</Unit>{s.goalText ? <Text style={{ fontSize: 14, color: colors.muted }}>{`  ${s.goalText}`}</Text> : null}</Text>
         {s.stats?.slice(0, 3).map((x, i) => (
           <View key={i} style={{ minWidth: 0, flexShrink: 1 }}>
             <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{x.v}</Text>
