@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Svg, { Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { rangeKeys } from './core/metrics';
-import { fmtMinutes, rangeSummary, slotTime, stateOf, STRESS_STATES, stressSummary, UNKNOWN_COLOR } from './core/stress';
+import { fmtMinutes, rangeSummary, shiftDay, slotTime, stateOf, STRESS_STATES, stressSummary, UNKNOWN_COLOR } from './core/stress';
 import type { StressChart } from './core/types';
 import { setSelDay, setStressChart, todayKey, useHealth } from './health';
 import { colors, Header, IconButton, locale, PlainText, radius, Screen, Sheet, Text, Toggle, tr } from './host';
@@ -21,12 +21,7 @@ const at = (k: string) => new Date(`${k}T12:00:00`);
 const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const longDate = (k: string) => at(k).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 
-function shift(k: string, unit: 'd' | 'w' | 'm', dir: 1 | -1) {
-  const d = at(k);
-  if (unit === 'm') d.setMonth(d.getMonth() + dir); else d.setDate(d.getDate() + dir * (unit === 'w' ? 7 : 1));
-  const next = keyOf(d);
-  return next > todayKey() ? todayKey() : next;
-}
+const shift = (k: string, unit: 'd' | 'w' | 'm', dir: 1 | -1) => shiftDay(k, unit, dir, todayKey());
 
 const Dot = ({ c }: { c: string }) => <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c }} />;
 

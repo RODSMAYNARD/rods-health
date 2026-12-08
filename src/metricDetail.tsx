@@ -9,7 +9,7 @@ import { BpNotice } from './bpCard';
 import { METRIC, sampleBp, type Ctx } from './catalog';
 import { bpByDay, DAY_FIELD, intOf, rangeKeys, rangeStats } from './core/metrics';
 import { setSample, todayKey, useHealth, type DayHealth } from './health';
-import { Btn, colors, Header, locale, radius, readBloodPressure, routes, Screen, Text, toDisplayDist, toDisplayWeight, tr, useHealthProfile, type BpReading } from './host';
+import { Btn, colors, hasStress, Header, locale, radius, readBloodPressure, routes, Screen, Text, toDisplayDist, toDisplayWeight, tr, useHealthProfile, type BpReading } from './host';
 import { fmtNum, HCard, HealthNotice, HTitle, LegendRow, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId } from './kit';
 import { MockBand } from './mock';
 import { StressDetail } from './stressDetail';
@@ -164,7 +164,7 @@ export function MetricDetail({ id }: { id: string }) {
   );
 
   // O estresse tem tela própria (leituras do dia); a estimativa por dias vira uma aba dela
-  if (id === 'stress') return <StressDetail estimate={body} />;
+  if (id === 'stress' && hasStress()) return <StressDetail estimate={body} />;
   return (
     <Screen>
       <Header title={tr(def.label)} />

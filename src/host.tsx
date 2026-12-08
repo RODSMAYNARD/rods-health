@@ -86,6 +86,8 @@ export const useHealthProfile = () => host().useProfile();
 export const readBloodPressure = (): Promise<BpReading[]> => (H?.readBloodPressure ? H.readBloodPressure().catch(() => []) : Promise.resolve([]));
 
 export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));
+/** O app anfitrião sabe ler estresse de um aparelho (o ProteinWay não: fica a tela antiga). */
+export const hasStress = () => !!H?.syncStress;
 export const syncStress = (): Promise<StressDay[] | null> => (H?.syncStress ? H.syncStress().catch(() => null) : Promise.resolve(null));
 
 const ui = (k: keyof HealthUi): ComponentType<any> => {

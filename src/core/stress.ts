@@ -20,6 +20,18 @@ export const slotTime = (slot: number) => `${String(Math.floor(slot / 2)).padSta
 
 export const fmtMinutes = (m: number) => (m <= 0 ? '-' : m < 60 ? `${m}min` : m % 60 ? `${Math.floor(m / 60)}h ${m % 60}min` : `${m / 60}h`);
 
+/** Um dia, uma semana ou um mês para trás ou para frente, sem passar de `today`. Fim de mês não estoura (31/03 → 28/02). */
+export function shiftDay(key: string, unit: 'd' | 'w' | 'm', dir: 1 | -1, today: string): string {
+  const d = new Date(`${key}T12:00:00`);
+  if (unit === 'm') {
+    const target = new Date(d.getFullYear(), d.getMonth() + dir, 1, 12);
+    target.setDate(Math.min(d.getDate(), new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()));
+    d.setTime(target.getTime());
+  } else d.setDate(d.getDate() + dir * (unit === 'w' ? 7 : 1));
+  const next = dayKey(d);
+  return next > today ? today : next;
+}
+
 const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : undefined);
 
 export function stressSummary(values: readonly number[]) {

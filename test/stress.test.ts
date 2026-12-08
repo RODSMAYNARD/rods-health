@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stateOf, stressSummary, stressValue, slotTime, fmtMinutes, rangeSummary } from '../src/core/stress';
+import { stateOf, stressSummary, stressValue, slotTime, fmtMinutes, rangeSummary, shiftDay } from '../src/core/stress';
 
 const day = (entries: Record<number, number>) => { const v = new Array(48).fill(0); for (const [k, x] of Object.entries(entries)) v[Number(k)] = x; return v; };
 
@@ -41,4 +41,10 @@ test('semana: média por dia COM leitura, e dia sem leitura fica vazio', () => {
     ['2026-12-05', 70, [0, 0, 30, 0]], ['2026-12-06', undefined, [0, 0, 0, 0]], ['2026-12-07', 33, [0, 60, 0, 0]],
   ]);
   assert.deepEqual(r.minutes, [0, 30, 15, 0]);
+});
+
+test('navegação: um mês antes de 31/03 é 28/02, e não passa de hoje', () => {
+  assert.equal(shiftDay('2027-03-31', 'm', -1, '2027-04-30'), '2027-02-28');
+  assert.equal(shiftDay('2026-12-02', 'w', -1, '2026-12-08'), '2026-11-25');
+  assert.equal(shiftDay('2026-12-07', 'w', 1, '2026-12-08'), '2026-12-08');
 });

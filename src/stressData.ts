@@ -28,6 +28,7 @@ export function useStress(isSample: boolean) {
   useEffect(() => {
     let on = true;
     (async () => {
+      if (isSample) return; // exemplo não lê a pulseira
       const stored = await readStress();
       if (on) setReal(stored);
       if (!running && Date.now() - triedAt < 10 * 60000) return;
@@ -35,7 +36,8 @@ export function useStress(isSample: boolean) {
       if (on && next) setReal(next);
     })();
     return () => { on = false; };
-  }, []);
+  }, [isSample]);
 
-  return { days: isSample && !real.length ? fake : real, syncing, failed, refresh };
+  // exemplo e dados reais nunca se misturam
+  return { days: isSample ? fake : real, syncing, failed, refresh };
 }
