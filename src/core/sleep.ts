@@ -72,9 +72,14 @@ function fillWithGeneric(samples: SleepSample[]): SleepSample[] {
   return out;
 }
 
-/** Até 2 h de intervalo a qualquer hora; mais que isso só se o intervalo todo cai de madrugada (22h–8h). */
-function sameNight(end: number, next: number) {
+/**
+ * Até 2 h de intervalo a qualquer hora; mais que isso só se o intervalo todo cai de madrugada (22h–8h)
+ * e o que veio antes já era noite (começou das 21h às 8h, ou durou 3 h ou mais), não um cochilo.
+ */
+function sameNight(start: number, end: number, next: number) {
   if (next - end <= SLEEP_GAP_MS) return true;
+  const began = new Date(start).getHours();
+  if (began >= 8 && began < 21 && end - start < 3 * 3600000) return false;
   const limit = new Date(end);
   if (limit.getHours() >= 22) limit.setDate(limit.getDate() + 1);
   else if (limit.getHours() >= 8) return false;
@@ -90,7 +95,7 @@ function periods(list: SleepSample[]): Period[] {
   let cur: Period | null = null;
   for (const x of samples) {
     if (cur && x.b <= cur.end) continue;
-    if (!cur || !sameNight(cur.end, x.a)) { cur = { segs: [], end: x.a, asleep: 0, kinds: 0 }; out.push(cur); }
+    if (!cur || !sameNight(cur.segs[0].a, cur.end, x.a)) { cur = { segs: [], end: x.a, asleep: 0, kinds: 0 }; out.push(cur); }
     const a = Math.max(x.a, cur.end);
     cur.segs.push({ s: x.s, a, b: x.b });
     cur.end = x.b;

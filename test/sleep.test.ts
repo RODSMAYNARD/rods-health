@@ -105,3 +105,8 @@ test('app que grava a noite inteira E os estágios: os estágios não somem', ()
   ]));
   assert.deepEqual([d.sleepMin, d.deepMin, d.remMin, d.lightMin], [480, 60, 60, 360]);
 });
+
+test('cochilo que termina depois das 22h não entra na noite que começa horas depois', () => {
+  const d = sleepDays([s(local(2026, 6, 9, 20, 0), local(2026, 6, 9, 22, 15)), s(local(2026, 6, 10, 0, 30), local(2026, 6, 10, 7, 0))], W).find((x) => x.date === '2026-06-10')!;
+  assert.deepEqual([d.sleepMin, d.bedtime], [390, local(2026, 6, 10, 0, 30)]);
+});
