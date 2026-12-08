@@ -1,10 +1,9 @@
-/** Pressão arterial na visão geral de Corpo: última medição, toque abre o histórico. */
-import { router } from 'expo-router';
+/** Pressão arterial na tela Corpo: última medição, sistólica e diastólica no período e as últimas medições. */
 import { useEffect, useState } from 'react';
-import { Pressable } from 'react-native';
 import { sampleBp } from './catalog';
+import { bpByDay, rangeKeys } from './core/metrics';
 import { appName, colors, locale, PlainText, readBloodPressure, Text, tr, type BpReading } from './host';
-import { fmtNum, HCard, HTitle } from './kit';
+import { fmtNum, HCard, HTitle, LegendRow, TrendChart, type RangeId } from './kit';
 
 /** Aviso exigido pelas lojas onde a pressão aparece (mesma frase da tela da pulseira). */
 export function BpNotice() {
@@ -12,23 +11,37 @@ export function BpNotice() {
   return <PlainText testID="bp-notice" style={{ fontSize: 13, color: colors.muted }}>{tr(text).replace('Reps', appName())}</PlainText>;
 }
 
-export function BpCard({ isSample }: { isSample: boolean }) {
+const SYS = '#E5484D', DIA = '#3B82F6';
+const shortDate = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+const when = (at: number) => new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+export function BpCard({ isSample, sel, range }: { isSample: boolean; sel?: string; range?: RangeId }) {
   const [list, setList] = useState<BpReading[]>([]);
   useEffect(() => {
     let on = true;
     readBloodPressure().then((r) => { if (on) setList(isSample && !r.length ? sampleBp() : r); });
     return () => { on = false; };
   }, [isSample]);
-  const last = list.reduce<BpReading | undefined>((a, r) => (!a || r.at > a.at ? r : a), undefined);
+  const sorted = [...list].sort((a, b) => b.at - a.at);
+  const last = sorted[0];
+  const days = sel && range ? bpByDay(list, rangeKeys(sel, Number(range))) : [];
+  const hasTrend = days.filter((d) => d.systolic != null).length >= 2;
   return (
     <>
       <HTitle title="Blood pressure" />
-      <Pressable onPress={() => router.push('/health/body?m=bp')} testID="body-bp">
-        <HCard style={{ gap: 4 }}>
-          <Text style={{ fontSize: 28, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{last ? `${fmtNum(last.systolic)}/${fmtNum(last.diastolic)} mmHg` : '–'}</Text>
-          <Text style={{ fontSize: 13, color: colors.muted }}>{last ? new Date(last.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Measure your blood pressure in Fitness band to see it here.'}</Text>
-        </HCard>
-      </Pressable>
+      <HCard>
+        <Text testID="body-bp" style={{ fontSize: 28, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{last ? `${fmtNum(last.systolic)}/${fmtNum(last.diastolic)} mmHg` : '–'}</Text>
+        <Text style={{ fontSize: 13, color: colors.muted }}>{last ? when(last.at) : 'Measure your blood pressure in Fitness band to see it here.'}</Text>
+        {hasTrend && (
+          <>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: SYS }}>Systolic</Text>
+            <TrendChart key={`s${range}`} data={days.map((d) => ({ label: shortDate(d.date), value: d.systolic }))} kind="line" color={SYS} format={(v) => fmtNum(v)} unit=" mmHg" />
+            <Text style={{ fontSize: 13, fontWeight: '700', color: DIA }}>Diastolic</Text>
+            <TrendChart key={`d${range}`} data={days.map((d) => ({ label: shortDate(d.date), value: d.diastolic }))} kind="line" color={DIA} format={(v) => fmtNum(v)} unit=" mmHg" />
+          </>
+        )}
+        {sorted.length > 1 && sorted.slice(0, 5).map((r) => <LegendRow key={r.at} color={SYS} label={when(r.at)} value={`${fmtNum(r.systolic)}/${fmtNum(r.diastolic)} mmHg`} />)}
+      </HCard>
       <BpNotice />
     </>
   );

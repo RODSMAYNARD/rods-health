@@ -42,8 +42,4 @@ export type Saved = {
   dataVersion?: number; // 2 = histórico já relido com o cálculo de sono corrigido
   denied?: Group[]; // grupos sem permissão na última leitura (escondidos; ao voltar, relê o histórico)
   fullTries?: number; // leituras do histórico que terminaram com algum erro
-  stressChart?: StressChart; // ajustes da tela de estresse (engrenagem)
 };
-
-/** O que não estiver gravado vale o padrão: tudo ligado, abre no dia. */
-export type StressChart = { averages?: boolean; swipe?: boolean; opens?: 'day' | 'week' | 'month'; hidden?: ('week' | 'month' | 'estimate')[] };

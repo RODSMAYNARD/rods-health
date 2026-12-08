@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
@@ -11,7 +11,6 @@ import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
 import type { Units } from '../host';
-import { MetricDetail } from '../metricDetail';
 import { MockBand } from '../mock';
 
 /**
@@ -86,7 +85,7 @@ function AvgRight({ text }: { text: string | null }) {
   return <TitleRight>{tr('Daily avg')} {text}</TitleRight>;
 }
 
-function ActivityOverview() {
+export default function Activity() {
   const h = useHealth();
   const { profile } = useHealthProfile();
   const units = profile.units;
@@ -291,10 +290,4 @@ function ActivityOverview() {
       </ScrollView>
     </Screen>
   );
-}
-
-/** Com `?m=` (widget tocado) abre o detalhe daquele assunto; sem ele, a visão geral. */
-export default function Activity() {
-  const { m } = useLocalSearchParams<{ m?: string }>();
-  return m ? <MetricDetail id={m} /> : <ActivityOverview />;
 }

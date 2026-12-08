@@ -21,7 +21,7 @@ import { summarizeSpo2, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { addDays, avg, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
-import type { DashItem, DayHealth, Goals, Group, HealthSource, HomeLayout, HrPoint, Intraday, Saved, StressChart, SleepSeg, SleepStageName, Status, WorkoutHr } from './core/types';
+import type { DashItem, DayHealth, Goals, Group, HealthSource, HomeLayout, HrPoint, Intraday, Saved, SleepSeg, SleepStageName, Status, WorkoutHr } from './core/types';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 let HK: typeof import('@kingstinct/react-native-healthkit') | null = null;
@@ -378,7 +378,6 @@ export function setGoals(g: Partial<Goals>) { store.update((s) => ({ goals: { ..
 /** Guarda a ordem e o que está oculto na tela Hoje (só neste aparelho). */
 export function setLayout(p: Partial<HomeLayout>) { store.update((s) => ({ layout: { ...s.layout, ...p } })); }
 export function setDash(dash: DashItem[] | undefined) { store.update({ dash }); }
-export function setStressChart(p: Partial<StressChart>) { store.update((s) => ({ stressChart: { ...s.stressChart, ...p } })); }
 export function resetLayout() { store.update({ layout: EMPTY_LAYOUT }); }
 
 /** Abre o app do sistema para gerenciar as permissões (lá o usuário revoga de verdade). */

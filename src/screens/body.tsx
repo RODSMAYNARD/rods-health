@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
@@ -10,7 +10,6 @@ import { dayKey, setSample, setSelDay, todayKey, useHealth, vsBaseline, type Day
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
-import { MetricDetail } from '../metricDetail';
 import { MockBand } from '../mock';
 import { BpCard } from '../bpCard';
 
@@ -142,7 +141,7 @@ function VitalRow({ c, cur, base, typical, pos }: VitalRowData) {
   );
 }
 
-function BodyVitalsOverview() {
+export default function BodyVitals() {
   const h = useHealth();
   const { profile } = useHealthProfile();
   const units = profile.units;
@@ -276,7 +275,7 @@ function BodyVitalsOverview() {
           </MetricCard>
         )}
 
-        <BpCard isSample={h.isSample} />
+        <BpCard isSample={h.isSample} sel={ref} range={range} />
 
         <HTitle title="Vitals" />
         {hasSpo2 && (
@@ -357,10 +356,4 @@ function BodyVitalsOverview() {
       </ScrollView>
     </Screen>
   );
-}
-
-/** Com `?m=` (widget tocado) abre o detalhe daquele assunto; sem ele, a visão geral. */
-export default function BodyVitals() {
-  const { m } = useLocalSearchParams<{ m?: string }>();
-  return m ? <MetricDetail id={m} /> : <BodyVitalsOverview />;
 }

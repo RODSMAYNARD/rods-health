@@ -267,6 +267,84 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
 export const STAGE_LABEL: Record<SleepSeg['s'], string> = { awake: 'Awake', rem: 'REM', light: 'Light sleep', deep: 'Deep' }; // 'Light' sozinho já é "Claro" (tema) no dicionário
 export const STAGE_COLOR: Record<SleepSeg['s'], string> = { awake: MC.awake, rem: MC.rem, light: MC.light, deep: MC.deep };
 
+const STAGE_ROW: Record<SleepSeg['s'], number> = { awake: 0, rem: 1, light: 2, deep: 3 };
+
+/** Hipnograma: estágios da noite ao longo do tempo (uma faixa por estágio). Toque mostra o estágio e o horário. */
+export function Hypnogram({ segs, height = 120, hr, spo2, spo2Pts }: { segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[] }) {
+  const [w, setW] = useState(0);
+  const [showHr, setShowHr] = useState(false);
+  const [showO2, setShowO2] = useState(false);
+  const [sel, setSel] = useState<SleepSeg | null>(null);
+  if (!segs.length) return null;
+  const a = Math.min(...segs.map((s) => s.a)), b = Math.max(...segs.map((s) => s.b));
+  const span = Math.max(1, b - a);
+  const rowH = height / 4;
+  const hrPts = (hr ?? []).filter((p) => p.t >= a && p.t <= b);
+  const o2Pts = (spo2Pts ?? []).filter((p) => p.t >= a && p.t <= b);
+  const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
+  const pick = (x: number) => {
+    if (!w) return;
+    const t = a + (Math.max(0, Math.min(w, x)) / w) * span;
+    const hit = segs.find((s) => t >= s.a && t <= s.b) ?? null;
+    setSel(hit && sel && hit.a === sel.a && hit.s === sel.s ? null : hit);
+  };
+  return (
+    <View>
+      <View style={{ minHeight: 20, marginBottom: 4, marginLeft: 64 }}>
+        {sel ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: STAGE_COLOR[sel.s] }} />
+            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{STAGE_LABEL[sel.s]}</Text>
+            <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(sel.a)}–{clock(sel.b)} · {Math.round((sel.b - sel.a) / 60000)} min</Text>
+          </View>
+        ) : <Text style={{ fontSize: 12, color: colors.faint }}>Tap the chart to see each stage</Text>}
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ width: 64, height }}>
+          {(['awake', 'rem', 'light', 'deep'] as const).map((s) => (
+            <View key={s} style={{ height: rowH, justifyContent: 'center' }}><Text numberOfLines={1} style={{ fontSize: 11, color: STAGE_COLOR[s] }}>{STAGE_LABEL[s]}</Text></View>
+          ))}
+        </View>
+        <Pressable style={{ flex: 1, height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
+          {w > 0 && (
+            <View style={{ pointerEvents: 'none' }}>
+              <Svg width={w} height={height}>
+                {[0, 1, 2, 3].map((i) => <Rect key={i} x={0} y={i * rowH + 2} width={w} height={rowH - 4} rx={4} fill={colors.border} opacity={0.35} />)}
+                {segs.map((s, i) => (
+                  <Rect key={i} x={((s.a - a) / span) * w} y={STAGE_ROW[s.s] * rowH + 3} width={Math.max(1.5, ((s.b - s.a) / span) * w)} height={rowH - 6} rx={3} fill={STAGE_COLOR[s.s]} opacity={!sel || (sel.a === s.a && sel.s === s.s) ? 1 : 0.35} />
+                ))}
+                {showO2 && o2Pts.length > 1 && <Polyline fill="none" stroke="#E57373" strokeWidth={1.8} strokeLinejoin="round" points={o2Pts.map((p) => `${((p.t - a) / span) * w},${height - ((Math.max(85, Math.min(100, p.v)) - 85) / 15) * height}`).join(' ')} />}
+                {showO2 && o2Pts.length < 2 && spo2 != null && <Line x1={0} x2={w} y1={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} y2={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} stroke="#E57373" strokeWidth={2} strokeDasharray="6 4" />}
+                {showHr && hrPts.length > 1 && <Polyline fill="none" stroke="#EF4444" strokeWidth={1.8} strokeLinejoin="round" points={hrPts.map((p) => `${((p.t - a) / span) * w},${height - ((Math.max(30, Math.min(110, p.bpm)) - 30) / 80) * height}`).join(' ')} />}
+                {sel && <Line x1={(((sel.a + sel.b) / 2 - a) / span) * w} x2={(((sel.a + sel.b) / 2 - a) / span) * w} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
+              </Svg>
+            </View>
+          )}
+        </Pressable>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginLeft: 64 }}>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a)}</Text>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a + span / 2)}</Text>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(b)}</Text>
+      </View>
+      {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1) && (
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+          {hrPts.length > 1 && (
+            <Pressable onPress={() => setShowHr((v) => !v)} testID="hypno-hr" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showHr ? '#EF4444' : colors.border, backgroundColor: showHr ? '#EF444422' : 'transparent' }}>
+              <Ionicons name="heart-outline" size={16} color="#EF4444" /><Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>Heart rate</Text>
+            </Pressable>
+          )}
+          {(spo2 != null || o2Pts.length > 1) && (
+            <Pressable onPress={() => setShowO2((v) => !v)} testID="hypno-spo2" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showO2 ? '#E57373' : colors.border, backgroundColor: showO2 ? '#E5737322' : 'transparent' }}>
+              <Ionicons name="water-outline" size={16} color="#E57373" /><Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>SpO2</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
 /** Barra horizontal empilhada (ex.: estágios do sono em %). */
 export function StackBar({ parts, height = 12 }: { parts: { value: number; color: string }[]; height?: number }) {
   const total = parts.reduce((s, p) => s + p.value, 0) || 1;
