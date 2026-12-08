@@ -19,15 +19,17 @@ export function useStress(isSample: boolean) {
   const fake = useMemo(() => sampleStress(), []);
 
   const refresh = useCallback(async () => {
+    if (isSample) return; // exemplo nunca conecta na pulseira
     setSyncing(true); setFailed(false);
     const next = await sync();
     if (next) setReal(next); else setFailed(true);
     setSyncing(false);
-  }, []);
+  }, [isSample]);
 
   useEffect(() => {
     let on = true;
     (async () => {
+      setFailed(false); // falha de um modo não aparece no outro
       if (isSample) return; // exemplo não lê a pulseira
       const stored = await readStress();
       if (on) setReal(stored);
