@@ -9,7 +9,7 @@ import type { FetchResult } from './merge';
 import type { Goals, HomeLayout, Saved, Status } from './types';
 import { addDays, startOfDay } from './time';
 
-export const DEFAULT_GOALS: Goals = { steps: 8000, moveKcal: 500, exerciseMin: 30, sleepMin: 480, floors: 10 };
+export const DEFAULT_GOALS: Goals = { steps: 8000, moveKcal: 500, exerciseMin: 30, sleepMin: 480, floors: 10, distanceM: 5000 };
 export const EMPTY_LAYOUT: HomeLayout = { order: [], hidden: [], tileOrder: [], tileHidden: [] };
 export const EMPTY_SAVED: Saved = { connected: false, writeWorkouts: true, sample: false, days: [], today: null, syncedAt: null, goals: DEFAULT_GOALS, layout: EMPTY_LAYOUT };
 

@@ -137,3 +137,9 @@ test('dados antigos continuam legíveis e o formato novo também serve ao códig
   assert.deepEqual(s.days, old.days);
   assert.deepEqual(normalizeSaved('lixo'), EMPTY_SAVED);
 });
+
+test('meta de distância: quem já tinha metas guardadas ganha 5 km; a escolhida é mantida', () => {
+  const old = { steps: 12000, moveKcal: 500, exerciseMin: 30, sleepMin: 480, floors: 10 };
+  assert.equal(normalizeSaved({ goals: old }).goals.distanceM, 5000);
+  assert.equal(normalizeSaved({ goals: { ...old, distanceM: 8000 } }).goals.distanceM, 8000);
+});

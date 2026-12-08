@@ -23,7 +23,7 @@ export type DayHealth = {
 export type Intraday = { date: string; hr: HrPoint[]; stepsByHour: number[] };
 /** App/aparelho que gravou dados no Health Connect (a pulseira chega por aqui, via o app dela). */
 export type HealthSource = { id: string; name: string; device?: string; kinds: string[]; lastMs: number };
-export type Goals = { steps: number; moveKcal: number; exerciseMin: number; sleepMin: number; floors: number };
+export type Goals = { steps: number; moveKcal: number; exerciseMin: number; sleepMin: number; floors: number; distanceM: number };
 export type WorkoutHr = { avg: number; max: number; min: number; points: HrPoint[] };
 /** Layout personalizável da tela Hoje: cartões (ordem e ocultos) e indicadores da grade (ordem e ocultos). Só o que o usuário mexeu; o resto segue o padrão. */
 export type HomeLayout = { order: string[]; hidden: string[]; tileOrder: string[]; tileHidden: string[] };

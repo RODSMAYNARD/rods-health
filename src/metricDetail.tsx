@@ -94,7 +94,7 @@ export function MetricDetail({ id }: { id: string }) {
   const stats = rangeStats(points.map((p) => p.value));
   const dec = ONE_DECIMAL.includes(id) ? 1 : 0;
   const unit = id === 'weight' ? units.weight : id === 'distance' ? units.distance : id === 'active' ? 'min' : spec.unit ?? '';
-  const goal = id === 'steps' ? h.goals.steps : id === 'floors' ? h.goals.floors : id === 'active' ? h.goals.exerciseMin : id === 'activeCal' ? h.goals.moveKcal : undefined;
+  const goal = id === 'steps' ? h.goals.steps : id === 'floors' ? h.goals.floors : id === 'active' ? h.goals.exerciseMin : id === 'activeCal' ? h.goals.moveKcal : id === 'distance' ? toDisplayDist(h.goals.distanceM, units) : undefined;
   const band = id === 'weight' || id === 'distance' ? undefined : (spec.series as { band?: [number, number] } | undefined)?.band;
 
   return (

@@ -161,7 +161,7 @@ export const METRICS: MetricDef[] = [
       stats: [{ v: `${n(v)}`, l: tr('Steps') }, { v: `${n(Math.round((h.day?.distanceM ?? 0) / 100) / 10, 1)} km`, l: tr('Distance') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }, { v: n(Math.max(0, c.goals.steps - (v ?? 0))), l: tr('To goal') }] };
   } },
   { id: 'distance', label: 'Distance', icon: 'navigate', color: '#F0A23A', to: '/health/activity?m=distance', build: (c) => {
-    const h = helpers(c), m = h.day?.distanceM, goalM = 5000;
+    const h = helpers(c), m = h.day?.distanceM, goalM = c.goals.distanceM;
     const km = m != null ? c.toDist(m) : undefined;
     return { label: tr('Distance'), icon: 'navigate', color: '#F0A23A', value: n(km, 2), unit: c.units.distance, frac: m != null ? m / goalM : undefined,
       goalText: `${tr('of')} ${n(c.toDist(goalM), 0)} ${c.units.distance}`, noData: m == null, series: { kind: 'bars', data: h.w7((d) => d.distanceM), labels: h.wl, goal: goalM },
@@ -241,7 +241,7 @@ export const METRICS: MetricDef[] = [
     const h = helpers(c), last = [...h.upto].reverse().find((d) => d.weightKg != null), kg = last?.weightKg;
     const v = kg != null ? c.toWeight(kg) : undefined;
     const dl = h.delta30((d) => (d.weightKg != null ? c.toWeight(d.weightKg) : undefined));
-    return { asOf: h.asOf(last), label: tr('Weight'), icon: 'scale-outline', color: G.green, value: n(v, 1), unit: c.units.weight, noData: v == null, sub: dl ? `${dl} ${c.units.weight} ${tr('in 30 days')}` : undefined, frac: v != null ? 0.3 : undefined,
+    return { asOf: h.asOf(last), label: tr('Weight'), icon: 'scale-outline', color: G.green, value: n(v, 1), unit: c.units.weight, noData: v == null, sub: dl ? `${dl} ${c.units.weight} ${tr('in 30 days')}` : undefined,
       series: { kind: 'line', data: h.l30((d) => (d.weightKg != null ? c.toWeight(d.weightKg) : undefined)), labels: h.span() }, stats: [] };
   } },
   { id: 'bodyfat', label: 'Body fat', short: 'Body fat', icon: 'scale-outline', color: G.green, to: '/health/body?m=bodyfat', build: (c) => {
@@ -287,7 +287,7 @@ export const METRICS: MetricDef[] = [
   { id: 'bmr', label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', to: '/health/body?m=bmr', build: () => NO({ label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', frac: 0 }) },
   { id: 'muscle', label: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', to: '/health/body?m=muscle', build: () => NO({ label: tr('Muscle'), icon: 'barbell-outline', color: '#0EA5E9', unit: 'kg', frac: 0 }) },
   { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health', build: () => NO({ label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%', frac: 0 }) },
-  { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health', build: () => NO({ label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L', frac: 0, goalText: `${tr('of')} 2 L` }) },
+  { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health', build: () => NO({ label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L', frac: 0 }) },
   { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/activity?m=pai', build: () => NO({ label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', frac: 0 }) },
   { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/body?m=bp', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },
