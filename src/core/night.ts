@@ -1,6 +1,15 @@
 /** Sinais ao longo de uma noite (curvas sobre o hipnograma). Puro: sem leitura nativa. */
+import { downsample, eachPoint } from './hr';
+import type { WorkoutHr } from './types';
+
 export type Point = { t: number; v: number };
 export type Series = { avg: number; min: number; max: number; points: Point[] };
+
+/** FC da noite: média, mínima e máxima vêm do resumo das leituras originais; só a linha é resumida em blocos de 5 min. */
+export function nightHr(s: WorkoutHr, startMs: number): Series {
+  const points = downsample(eachPoint(s.points), 5).map((p) => ({ t: Math.max(startMs, p.t), v: p.bpm }));
+  return { avg: s.avg, min: s.min, max: s.max, points };
+}
 
 /** Maior intervalo ainda ligado por linha. A pulseira mede SpO2 de hora em hora. */
 export const GAP_MS = { hr: 30 * 60000, spo2: 90 * 60000 };

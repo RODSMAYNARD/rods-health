@@ -59,7 +59,7 @@ function GoalsWidget({ c, v, it, onPress, onLongPress }: { c: Ctx; v: number; it
   const d = c.days.find((x) => x.date === c.sel);
   const items = [
     { label: tr('Steps'), color: '#22C55E', val: d?.steps, goal: c.goals.steps, txt: `${fmtNum(d?.steps)} / ${fmtNum(c.goals.steps)}` },
-    { label: tr('Distance'), color: '#F0A23A', val: d?.distanceM, goal: c.goals.distanceM, txt: `${fmtNum(c.toDist(d?.distanceM ?? 0), 1)} / ${fmtNum(c.toDist(c.goals.distanceM), 0)} ${c.units.distance}` },
+    { label: tr('Distance'), color: '#F0A23A', val: d?.distanceM, goal: c.goals.distanceM, txt: `${fmtNum(c.toDist(d?.distanceM ?? 0), 1)} / ${fmtNum(c.toDist(c.goals.distanceM), c.toDist(c.goals.distanceM) % 1 ? 1 : 0)} ${c.units.distance}` },
     { label: tr('Active time'), color: '#9B51E0', val: d?.exerciseMin, goal: c.goals.exerciseMin, txt: `${fmtNum(d?.exerciseMin)} / ${fmtNum(c.goals.exerciseMin)} min` },
     { label: tr('Sleep'), color: '#1E9BF0', val: d?.sleepMin, goal: c.goals.sleepMin, txt: `${Math.floor((d?.sleepMin ?? 0) / 60)}h ${Math.round((d?.sleepMin ?? 0) % 60)}m / ${Math.round(c.goals.sleepMin / 60)}h` },
   ];

@@ -3,8 +3,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
-import { GAP_MS, lines, nearest, sampleNight, summarizeSpo2, type Point, type Series } from './core/night';
-import { downsample, eachPoint, summarizeWorkoutHr } from './core/hr';
+import { GAP_MS, lines, nearest, nightHr, sampleNight, summarizeSpo2, type Point, type Series } from './core/night';
+import { summarizeWorkoutHr } from './core/hr';
 import type { SleepSeg } from './core/types';
 import { intervalSpo2, workoutHeartRate } from './health';
 import { colors, radius, Text, tr } from './host';
@@ -19,14 +19,6 @@ const ROW: Record<SleepSeg['s'], number> = { awake: 0, rem: 1, light: 2, deep: 3
 const LABEL_W = 56;
 const AXIS_W = 30;
 
-/** Batimentos em médias de 5 min para a linha; média, mínima e máxima das leituras originais. */
-function hrSeries(points: { t: number; bpm: number }[], a: number, b: number): Series | null {
-  const s = summarizeWorkoutHr(points, a, b);
-  if (!s) return null;
-  const line = downsample(eachPoint(s.points), 5).map((p) => ({ t: Math.max(a, p.t), v: p.bpm }));
-  return { avg: s.avg, min: s.min, max: s.max, points: line };
-}
-
 /** Lê os sinais do intervalo deitar → acordar. undefined = carregando. */
 export function useNightSignals(a: number | undefined, b: number | undefined, isSample: boolean): NightSignals | undefined {
   const [state, setState] = useState<{ key: string; data: NightSignals }>();
@@ -37,10 +29,11 @@ export function useNightSignals(a: number | undefined, b: number | undefined, is
     const done = (data: NightSignals) => { if (alive) setState({ key, data }); };
     if (isSample) {
       const s = sampleNight(a, b);
-      done({ hr: hrSeries(s.hr.map((p) => ({ t: p.t, bpm: p.v })), a, b), spo2: summarizeSpo2(s.spo2, a, b) });
+      const hr = summarizeWorkoutHr(s.hr.map((p) => ({ t: p.t, bpm: p.v })), a, b);
+      done({ hr: hr && nightHr(hr, a), spo2: summarizeSpo2(s.spo2, a, b) });
     } else {
       Promise.all([workoutHeartRate(a, b), intervalSpo2(a, b)])
-        .then(([hr, spo2]) => done({ hr: hr && hrSeries(hr.points, a, b), spo2 }))
+        .then(([hr, spo2]) => done({ hr: hr && nightHr(hr, a), spo2 }))
         .catch(() => done({ hr: null, spo2: null }));
     }
     return () => { alive = false; };
@@ -113,7 +106,7 @@ export function NightChart({ segs, signals, height = 168 }: { segs: SleepSeg[]; 
                 {series && lines(series.points, GAP_MS[on!]).map((run, i) => run.length > 1
                   ? <Polyline key={i} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" points={run.map((p) => `${x(p.t)},${y(p.v)}`).join(' ')} />
                   : <Circle key={i} cx={x(run[0].t)} cy={y(run[0].v)} r={2} fill={color} />)}
-                {on === 'spo2' && series?.points.map((p) => <Circle key={p.t} cx={x(p.t)} cy={y(p.v)} r={3} fill={color} />)}
+                {on === 'spo2' && series?.points.map((p, i) => <Circle key={i} cx={x(p.t)} cy={y(p.v)} r={3} fill={color} />)}
                 {at != null && <Line x1={x(at)} x2={x(at)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
                 {hit && <Circle cx={x(hit.t)} cy={y(hit.v)} r={4} fill={color} />}
               </Svg>

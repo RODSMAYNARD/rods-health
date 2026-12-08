@@ -13,7 +13,12 @@ import { fmtNum, HCard, HealthNotice, HTitle, LegendRow, RANGE_OPTIONS, RangeTab
 import { MockBand } from './mock';
 
 /** Indicadores calculados por nós: o valor de cada dia vem do próprio cálculo do cartão. */
-const DERIVED = ['stress', 'readiness', 'load', 'sleepScore'];
+const DERIVED = ['stress', 'readiness', 'load'];
+/** Assuntos que também têm uma visão geral (zonas, passos por hora…): o detalhe leva até ela. */
+const OVERVIEW: Record<string, { to: '/health/heart' | '/health/activity'; label: string }> = {
+  heart: { to: '/health/heart', label: 'See all heart data' },
+  steps: { to: '/health/activity', label: 'See all activity' },
+};
 /** Sinais do corpo aparecem em linha; totais do dia, em barras. */
 const LINE = ['hrv', 'rhr', 'heart', 'spo2', 'resp', 'weight', 'bodyfat', 'vo2', 'load'];
 const ONE_DECIMAL = ['resp', 'weight', 'bodyfat', 'vo2', 'distance'];
@@ -139,6 +144,8 @@ export function MetricDetail({ id }: { id: string }) {
             <BpHistory readings={ctx.bp} sel={sel} range={range} />
           </>
         )}
+
+        {!!OVERVIEW[id] && <Btn title={OVERVIEW[id].label} variant="outline" onPress={() => router.push(OVERVIEW[id].to)} testID="metric-overview" />}
 
         {!!spec.legend?.length && !spec.noData && (
           <>

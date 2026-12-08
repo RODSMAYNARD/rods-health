@@ -152,7 +152,7 @@ export const METRICS: MetricDef[] = [
     return { label: tr('HRV'), icon: 'pulse', color: G.green, value: n(h.day?.hrv), unit: 'ms', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.hrv == null,
       series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }], vital: h.vital((d) => d.hrv, 0.2) };
   } },
-  { id: 'steps', label: 'Steps', icon: 'footsteps', color: G.green, to: '/health/activity', build: (c) => {
+  { id: 'steps', label: 'Steps', icon: 'footsteps', color: G.green, to: '/health/activity?m=steps', build: (c) => {
     const h = helpers(c), v = h.day?.steps;
     let cum: number[] | undefined;
     if (c.isToday && c.today?.date === c.sel) { let t = 0; cum = c.today.stepsByHour.map((x) => (t += x)); }
@@ -164,10 +164,10 @@ export const METRICS: MetricDef[] = [
     const h = helpers(c), m = h.day?.distanceM, goalM = c.goals.distanceM;
     const km = m != null ? c.toDist(m) : undefined;
     return { label: tr('Distance'), icon: 'navigate', color: '#F0A23A', value: n(km, 2), unit: c.units.distance, frac: m != null ? m / goalM : undefined,
-      goalText: `${tr('of')} ${n(c.toDist(goalM), 0)} ${c.units.distance}`, noData: m == null, series: { kind: 'bars', data: h.w7((d) => d.distanceM), labels: h.wl, goal: goalM },
+      goalText: `${tr('of')} ${n(c.toDist(goalM), c.toDist(goalM) % 1 ? 1 : 0)} ${c.units.distance}`, noData: m == null, series: { kind: 'bars', data: h.w7((d) => d.distanceM), labels: h.wl, goal: goalM },
       stats: [{ v: n(h.day?.steps), l: tr('Steps') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }] };
   } },
-  { id: 'heart', label: 'Heart rate', short: 'Heart rate', icon: 'heart', color: MC.heart, to: '/health/heart', build: (c) => {
+  { id: 'heart', label: 'Heart rate', short: 'Heart rate', icon: 'heart', color: MC.heart, to: '/health/heart?m=heart', build: (c) => {
     const h = helpers(c), v = h.day?.avgHr;
     const line = c.isToday && c.today?.date === c.sel && c.today.hr.length > 3 ? c.today.hr.map((p) => p.bpm) : undefined;
     const zones: Zone[] = [{ to: 0.2, color: '#9CA3AF' }, { to: 0.4, color: G.blue }, { to: 0.6, color: G.green }, { to: 0.8, color: G.amber }, { to: 1, color: G.red }];
@@ -286,8 +286,8 @@ export const METRICS: MetricDef[] = [
   { id: 'bmi', label: 'BMI', icon: 'body-outline', color: G.green, to: '/health/body?m=bmi', build: () => NO({ label: 'BMI', icon: 'body-outline', color: G.green, bar: { zones: [{ to: 0.2, color: G.amber }, { to: 0.45, color: G.green }, { to: 0.7, color: G.amber }, { to: 1, color: G.red }] } }) },
   { id: 'bmr', label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', to: '/health/body?m=bmr', build: () => NO({ label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', frac: 0 }) },
   { id: 'muscle', label: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', to: '/health/body?m=muscle', build: () => NO({ label: tr('Muscle'), icon: 'barbell-outline', color: '#0EA5E9', unit: 'kg', frac: 0 }) },
-  { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health', build: () => NO({ label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%', frac: 0 }) },
-  { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health', build: () => NO({ label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L', frac: 0 }) },
+  { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health/body?m=bodyenergy', build: () => NO({ label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%', frac: 0 }) },
+  { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health/body?m=hydration', build: () => NO({ label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L', frac: 0 }) },
   { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/activity?m=pai', build: () => NO({ label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', frac: 0 }) },
   { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/body?m=bp', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },

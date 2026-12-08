@@ -165,6 +165,8 @@ function BodyVitalsOverview() {
           </View>
           <Btn title="Connect watch" icon="watch-outline" onPress={goIntegrations} testID="body-connect" />
           <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="body-sample" />
+          {/* A pressão vem da pulseira, mesmo sem relógio conectado */}
+          <BpCard isSample={false} />
         </ScrollView>
       </Screen>
     );

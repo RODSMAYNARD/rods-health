@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GAP_MS, lines, nearest, sampleNight, summarizeSpo2 } from '../src/core/night';
+import { summarizeWorkoutHr } from '../src/core/hr';
+import { GAP_MS, lines, nearest, nightHr, sampleNight, summarizeSpo2 } from '../src/core/night';
 import { local } from './helpers';
 
 const BED = local(2026, 12, 6, 2, 25);
@@ -47,4 +48,14 @@ test('SpO2 medido de hora em hora vira uma linha; um buraco de várias horas con
   const hourly = [0, 60, 120, 180].map((m) => ({ t: BED + m * MIN, v: 97 }));
   assert.equal(lines(hourly, GAP_MS.spo2).length, 1);
   assert.equal(lines([...hourly, { t: BED + 420 * MIN, v: 96 }], GAP_MS.spo2).length, 2);
+});
+
+test('FC da noite: mínima e máxima são das leituras originais, mesmo com leitura a cada segundo', () => {
+  const raw = Array.from({ length: 8000 }, (_, i) => ({ t: BED + i * 1000, bpm: 60 }));
+  raw[4000].bpm = 41;
+  raw[6000].bpm = 120;
+  const s = nightHr(summarizeWorkoutHr(raw, BED, WAKE)!, BED);
+  assert.equal(s.min, 41);
+  assert.equal(s.max, 120);
+  assert.ok(s.points.length < 40); // a linha continua resumida em blocos de 5 min
 });
