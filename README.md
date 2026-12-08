@@ -54,3 +54,7 @@ Telas: `index` (Hoje), `sleep`, `heart`, `activity`, `body` em `/health/*`, e `i
 
 Os textos-base estão em inglês (os mesmos do Reps). O app traduz pelo `tr` que entrega no `configureHealth`; as chaves novas ficam no
 dicionário do próprio app.
+
+## Testes
+
+Os cálculos ficam em `src/core/` (sem nada nativo). `npm test` roda no Node 24, sem dependências, no fuso America/New_York (para a virada de horário de verão).
