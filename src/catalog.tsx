@@ -78,13 +78,13 @@ function helpers(c: Ctx) {
     return cur != null && base != null && prior.length >= 3 ? { cur, base } : null;
   };
   /** Faixa típica (média dos 14 dias anteriores ± tol) e diferença para a média, como o antigo cartão Sinais vitais. */
-  const vital = (f: (d: DayHealth) => number | undefined, tol: number, abs?: boolean, dec = 0, rangeDec = dec): WSpec['vital'] => {
+  const vital = (f: (d: DayHealth) => number | undefined, tol: number, abs?: boolean, dec = 0, rangeDec = dec, cap = Infinity): WSpec['vital'] => {
     const u = usual(f);
     if (!u) return undefined;
     const dev = abs ? tol : u.base * tol;
     const d = u.cur - u.base, sign = d > 0 ? '+' : d < 0 ? '−' : '';
     return {
-      range: `${n(u.base - dev, rangeDec)}–${n(u.base + dev, rangeDec)}`,
+      range: `${n(u.base - dev, rangeDec)}–${n(Math.min(cap, u.base + dev), rangeDec)}`,
       diff: Math.abs(d) < dev * 0.15 ? tr('steady') : `${sign}${n(Math.abs(d), dec)}`,
       ok: Math.abs(d) <= dev,
     };
@@ -155,7 +155,9 @@ export const METRICS: MetricDef[] = [
     settings: () => [{ id: 'value', label: 'Value', kind: 'choice', icon: 'time-outline', def: 'Latest value', hint: 'Which stress reading the widget shows',
       options: ['Daily average', 'Latest value', 'Average of the last 15 minutes', 'Average of the last 30 minutes', 'Average of the last 60 minutes'] }],
     build: (c) => {
-    const measured = [...(c.stress ?? [])].sort((a, b) => b.date.localeCompare(a.date)).find((d) => d.date <= c.sel && stressSummary(d.values).count > 0);
+    // Leitura do relógio vale do dia escolhido até 1 dia antes (com a data ao lado); mais velha não passa por leitura do dia
+    const prev = (() => { const x = new Date(`${c.sel}T12:00:00`); x.setDate(x.getDate() - 1); return dkey(x); })();
+    const measured = [...(c.stress ?? [])].sort((a, b) => b.date.localeCompare(a.date)).find((d) => d.date <= c.sel && d.date >= prev && stressSummary(d.values).count > 0);
     if (measured) return bandStress(c, measured);
     const h = helpers(c), v = h.day ? stressOf(c.days, h.day) : undefined;
     const bars = h.week.map((d) => { const x = h.byDate.get(dkey(d)); return x ? stressOf(c.days, x) : undefined; });
@@ -182,7 +184,7 @@ export const METRICS: MetricDef[] = [
     if (c.isToday && c.today?.date === c.sel) { let t = 0; cum = c.today.stepsByHour.map((x) => (t += x)); }
     const series: Series = cum ? { kind: 'area', data: cum, goal: c.goals.steps, labels: ['00', '06', '12', '18', '24'] } : { kind: 'bars', data: h.w7((d) => d.steps), labels: h.wl, goal: c.goals.steps };
     return { label: tr('Steps'), icon: 'footsteps', color: G.green, value: n(v), ...goalSpec(v, c.goals.steps, (x) => n(x)), noData: v == null, series,
-      stats: [{ v: `${n(v)}`, l: tr('Steps') }, { v: `${n(Math.round((h.day?.distanceM ?? 0) / 100) / 10, 1)} km`, l: tr('Distance') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }, { v: n(Math.max(0, c.goals.steps - (v ?? 0))), l: tr('To goal') }] };
+      stats: [{ v: `${n(v)}`, l: tr('Steps') }, { v: `${n(c.toDist(h.day?.distanceM ?? 0), 1)} ${c.units.distance}`, l: tr('Distance') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }, { v: n(Math.max(0, c.goals.steps - (v ?? 0))), l: tr('To goal') }] };
   } },
   { id: 'distance', label: 'Distance', icon: 'navigate', color: '#F0A23A', to: '/health/activity?m=distance', build: (c) => {
     const h = helpers(c), m = h.day?.distanceM, goalM = c.goals.distanceM;
@@ -234,13 +236,13 @@ export const METRICS: MetricDef[] = [
   { id: 'spo2', label: 'Blood oxygen', short: 'SpO2', icon: 'water', color: G.green, to: '/health/body?m=spo2', build: (c) => {
     const h = helpers(c), v = h.day?.spo2;
     return { label: 'SpO2', icon: 'water', color: G.green, value: n(v, 0), unit: '%', frac: v != null ? (v - 85) / 15 : undefined, noData: v == null, status: v != null ? { text: tr(v >= 95 ? 'Normal' : 'Low'), color: v >= 95 ? G.green : G.amber } : undefined,
-      series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, colors: h.w7((d) => d.spo2).map((x) => (x == null ? undefined : x >= 95 ? G.green : G.amber)) }, stats: [{ v: `${n(v)}%`, l: '' }], vital: h.vital((d) => d.spo2, 2, true, 1, 0) };
+      series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, colors: h.w7((d) => d.spo2).map((x) => (x == null ? undefined : x >= 95 ? G.green : G.amber)) }, stats: [{ v: `${n(v)}%`, l: '' }], vital: h.vital((d) => d.spo2, 2, true, 1, 1, 100) };
   } },
   { id: 'active', label: 'Active time', icon: 'stopwatch', color: MC.exercise, to: '/health/activity?m=active', build: (c) => {
     const h = helpers(c), v = h.day?.exerciseMin;
     return { label: tr('Active time'), icon: 'stopwatch', color: MC.exercise, value: v != null ? `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}` : '–', ...goalSpec(v, c.goals.exerciseMin, (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`),
       noData: v == null, series: { kind: 'bars', data: h.w7((d) => d.exerciseMin), labels: h.wl, goal: c.goals.exerciseMin },
-      stats: [{ v: n(h.day?.steps), l: tr('Steps') }, { v: `${n((h.day?.distanceM ?? 0) / 1000, 1)} km`, l: tr('Distance') }, { v: `${n(Math.max(0, c.goals.exerciseMin - (v ?? 0)))} min`, l: tr('To goal') }] };
+      stats: [{ v: n(h.day?.steps), l: tr('Steps') }, { v: `${n(c.toDist(h.day?.distanceM ?? 0), 1)} ${c.units.distance}`, l: tr('Distance') }, { v: `${n(Math.max(0, c.goals.exerciseMin - (v ?? 0)))} min`, l: tr('To goal') }] };
   } },
   { id: 'calories', label: 'Calories', icon: 'flame-outline', color: '#3B82F6', to: '/health/activity?m=calories', build: (c) => {
     const h = helpers(c), t = h.day?.totalKcal, a = h.day?.activeKcal;
@@ -258,7 +260,7 @@ export const METRICS: MetricDef[] = [
   } },
   { id: 'resp', label: 'Respiratory rate', short: 'Respiratory', icon: 'cloud-outline', color: '#3B82F6', to: '/health/body?m=resp', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.respRate, 0.1);
-    return { label: tr('Respiratory rate'), short: tr('Respiratory'), icon: 'cloud-outline', color: '#3B82F6', value: n(h.day?.respRate), unit: tr('br/min'), frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.respRate == null,
+    return { label: tr('Respiratory rate'), short: tr('Respiratory'), icon: 'cloud-outline', color: '#3B82F6', value: n(h.day?.respRate, 1), unit: tr('br/min'), frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.respRate == null,
       series: { kind: 'line', data: h.l30((d) => d.respRate), labels: h.span(), band: s.band }, stats: [{ v: n(h.day?.respRate), l: '' }], vital: h.vital((d) => d.respRate, 0.1, false, 1) };
   } },
   { id: 'weight', label: 'Weight', icon: 'scale-outline', color: G.green, to: '/health/body?m=weight', build: (c) => {

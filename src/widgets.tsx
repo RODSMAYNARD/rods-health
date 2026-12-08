@@ -201,7 +201,7 @@ const Status = ({ s }: { s: WSpec }) =>
 /** Linha pequena dos sinais vitais: "típico 53–65 · +3 vs média". */
 const VitalLine = ({ s }: { s: WSpec }) =>
   s.vital ? (
-    <Text numberOfLines={1} style={{ fontSize: 11, color: colors.faint }}>
+    <Text numberOfLines={2} style={{ fontSize: 11, color: colors.faint }}>
       {`${tr('typical')} ${s.vital.range} · ${s.vital.diff === tr('steady') ? s.vital.diff : `${s.vital.diff} ${tr('vs avg')}`}`}
     </Text>
   ) : null;
@@ -338,7 +338,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
         <Text numberOfLines={1}><Big size={34}>{line}</Big><Unit>{s.unit}</Unit>{s.goalText ? <Text style={{ fontSize: 14, color: colors.muted }}>{`  ${s.goalText}`}</Text> : null}</Text>
         {/* Stat sem rótulo é cópia do valor grande: não repete ao lado dele (cortava a FC em 3 colunas de ~42 px) */}
         {s.stats?.slice(0, 3).filter((x) => x.l !== '').map((x, i) => (
-          <View key={i} style={{ minWidth: 0, flexShrink: 0 }}>
+          <View key={i} style={{ minWidth: 0, flexShrink: i === 0 ? 0 : 1 }}>
             <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{x.v}</Text>
             <Text numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{x.l}</Text>
           </View>

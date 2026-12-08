@@ -49,7 +49,9 @@ export function dashboardOf(h: { dash?: DashItem[]; days: DayHealth[]; layout: H
     const base = defaultWidgets(h.days).filter((w) => !hidden.includes(w.m));
     return applyOrder(base.map((w) => w.m), old(h.layout.tileOrder)).map((m) => base.find((w) => w.m === m)!).filter(Boolean);
   })();
-  return applyOrder(DEFAULT_CARDS, h.layout.order)
+  // Quem tinha o cartão Sinais vitais na ordem antiga continua com ele (só o painel novo sai sem)
+  const cards = h.layout.order.includes('vitals') ? [...DEFAULT_CARDS.slice(0, 3), 'vitals', ...DEFAULT_CARDS.slice(3)] : DEFAULT_CARDS;
+  return applyOrder(cards, h.layout.order)
     .filter((id) => id === 'tiles' || !h.layout.hidden.includes(id))
     .flatMap((id) => (id === 'tiles' ? widgets : [{ id: `c-${id}`, m: `${CARD_PREFIX}${id}`, v: 1 }]));
 }

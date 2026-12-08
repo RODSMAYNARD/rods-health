@@ -5,9 +5,9 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { cardOf, CARDS, METRIC, sampleBp, type Ctx, type WItem } from '../catalog';
+import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
 import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
 import { DashWidget, dashboardOf, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
 import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, WeekRings, type IconName } from '../kit';
@@ -139,6 +139,8 @@ export default function HealthHome() {
   const [acting, setActing] = useState<string | null>(null); // item com a folha do pincel aberta
   const [config, setConfig] = useState<string | null>(null); // item na tela Configuration
   const [ask, setAsk] = useState<'discard' | 'reset' | null>(null);
+  /** O que fazer depois de confirmar "Descartar" (ex.: abrir a conexão do relógio). */
+  const afterDiscard = useRef<(() => void) | null>(null);
   // Pressão arterial vem do app (pulseira); relê ao abrir e ao sair da edição
   const [bp, setBp] = useState<BpReading[]>([]);
   const sampleBpMemo = useMemo(() => sampleBp(), []);
@@ -312,11 +314,12 @@ export default function HealthHome() {
   // ---- Painel: uma lista só (cartões fixos + widgets), na ordem salva; cada item treme, arrasta e tem o pincel ----
   const arrange = startEdit;
   const edit = (f: (d: WItem[]) => WItem[]) => setDraft((d) => (d ? f(d as WItem[]) : d));
-  // Ajuste vazio = volta ao padrão (tira a chave; sem `s` quando não sobra nada), para não contar como mudança
+  // Ajuste vazio ou igual ao padrão = tira a chave (sem `s` quando não sobra nada), para não contar como mudança
   const setSetting = (id: string, key: string, value: string) => edit((d) => d.map((w) => {
     if (w.id !== id) return w;
     const { [key]: _old, ...rest } = w.s ?? {};
-    const s = value.trim() === '' ? rest : { ...rest, [key]: value };
+    const def = settingsOf(w.m, w.v).find((x) => x.id === key)?.def;
+    const s = value.trim() === '' || value === def ? rest : { ...rest, [key]: value };
     const { s: _s, ...base } = w;
     return Object.keys(s).length ? { ...base, s } : base;
   }));
@@ -575,13 +578,13 @@ export default function HealthHome() {
         <WidgetConfig
           c={ctx} item={configItem} sources={h.sources ?? []} connected={h.connected} sample={h.isSample} onClose={() => setConfig(null)}
           onVariant={() => setPick({ metric: configItem.m, changing: configItem.id })}
-          onConnect={() => { setConfig(null); if (changed) setAsk('discard'); else { setDraft(null); toIntegrations(); } }}
+          onConnect={() => { setConfig(null); if (changed) { afterDiscard.current = toIntegrations; setAsk('discard'); } else { setDraft(null); toIntegrations(); } }}
           onSet={(key, value) => setSetting(configItem.id, key, value)}
         />
       )}
       <Dialog
         visible={ask === 'discard'} title="Discard changes?" message="Your dashboard goes back to how it was before editing." onClose={() => setAsk(null)}
-        actions={[{ label: 'Keep editing', onPress: () => setAsk(null) }, { label: 'Discard', danger: true, onPress: () => { setAsk(null); setDraft(null); } }]}
+        actions={[{ label: 'Keep editing', onPress: () => { afterDiscard.current = null; setAsk(null); } }, { label: 'Discard', danger: true, onPress: () => { setAsk(null); setDraft(null); const go = afterDiscard.current; afterDiscard.current = null; go?.(); } }]}
       />
       <Dialog
         visible={ask === 'reset'} title="Reset dashboard?" message="Cards and widgets go back to the default layout." onClose={() => setAsk(null)}
@@ -632,9 +635,10 @@ export default function HealthHome() {
               const patch: Partial<Goals> = {};
               if (x.dist) {
                 // De 0,5 em 0,5 km ou mi, encaixando no meio mais próximo (a meta antiga em metros pode não bater)
-                const per = M_PER[units.distance];
-                const half = Math.round((v / per) * 2) / 2 + dir * 0.5;
-                patch[x.key] = Math.round(Math.min(x.max, Math.max(x.min, half * per)));
+                // Próximo meio da grade na direção do toque (5 km = 3,1 mi: o "−" vai para 3,0, não 2,5); piso 0,5 e teto 100 km / 60 mi
+                const per = M_PER[units.distance], at = v / per;
+                const next = dir > 0 ? Math.floor(at * 2 + 1e-9) / 2 + 0.5 : Math.ceil(at * 2 - 1e-9) / 2 - 0.5;
+                patch[x.key] = Math.round(Math.min(units.distance === 'mi' ? 60 : 100, Math.max(0.5, next)) * per);
               } else patch[x.key] = Math.min(x.max, Math.max(x.min, v + dir * x.step));
               setGoals(patch);
             };
@@ -647,12 +651,12 @@ export default function HealthHome() {
                 </View>
                 {/* Passo a passo: cabe em 360 px (rótulo com ~120 px); valor grande e unidade pequena embaixo (na web o texto não encolhe) */}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                  <StepBtn icon="remove" disabled={v <= x.min} onPress={() => change(-1)} testID={`goal-${x.key}-minus`} />
+                  <StepBtn icon="remove" disabled={x.dist ? v / M_PER[units.distance] <= 0.5 + 1e-9 : v <= x.min} onPress={() => change(-1)} testID={`goal-${x.key}-minus`} />
                   <View style={{ width: 80, alignItems: 'center' }}>
                     <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{gv.fmt(v)}</Text>
                     {!!gv.unit && <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11 }}>{gv.unit}</Text>}
                   </View>
-                  <StepBtn icon="add" disabled={v >= x.max} onPress={() => change(1)} testID={`goal-${x.key}-plus`} />
+                  <StepBtn icon="add" disabled={x.dist ? v / M_PER[units.distance] >= (units.distance === 'mi' ? 60 : 100) - 1e-9 : v >= x.max} onPress={() => change(1)} testID={`goal-${x.key}-plus`} />
                 </View>
               </View>
             );
