@@ -1,0 +1,42 @@
+/** Sinais ao longo de uma noite (curvas sobre o hipnograma). Puro: sem leitura nativa. */
+export type Point = { t: number; v: number };
+export type Series = { avg: number; min: number; max: number; points: Point[] };
+
+/** Oxigenação durante a noite. Fora de 70–100% é leitura sem sinal. null = nenhuma leitura no intervalo. */
+export function summarizeSpo2(points: readonly Point[], startMs: number, endMs: number): Series | null {
+  const ps = points.filter((p) => p.t >= startMs && p.t <= endMs && p.v >= 70 && p.v <= 100).sort((a, b) => a.t - b.t);
+  if (!ps.length) return null;
+  let sum = 0, min = Infinity, max = -Infinity;
+  for (const p of ps) {
+    sum += p.v;
+    if (p.v < min) min = p.v;
+    if (p.v > max) max = p.v;
+  }
+  return { avg: Math.round((sum / ps.length) * 10) / 10, min, max, points: ps };
+}
+
+/** Separa em trechos contínuos: intervalo maior que `maxGapMs` vira buraco no gráfico. */
+export function lines(points: readonly Point[], maxGapMs: number): Point[][] {
+  const out: Point[][] = [];
+  for (const p of points) {
+    const cur = out[out.length - 1];
+    if (cur && p.t - cur[cur.length - 1].t <= maxGapMs) cur.push(p);
+    else out.push([p]);
+  }
+  return out;
+}
+
+/** Leitura mais perto de `t`, se estiver a até `maxGapMs`. */
+export function nearest(points: readonly Point[], t: number, maxGapMs: number): Point | undefined {
+  let best: Point | undefined;
+  for (const p of points) if (!best || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+  return best && Math.abs(best.t - t) <= maxGapMs ? best : undefined;
+}
+
+/** Noite fictícia (só no modo de dados de exemplo, sempre com a faixa MOCK). Mesma entrada, mesma curva. */
+export function sampleNight(startMs: number, endMs: number): { hr: Point[]; spo2: Point[] } {
+  const hr: Point[] = [], spo2: Point[] = [];
+  for (let t = startMs, i = 0; t <= endMs; t += 5 * 60000, i++) hr.push({ t, v: Math.round(60 + 6 * Math.sin(i / 7) + 4 * Math.sin(i / 2.3)) });
+  for (let t = startMs, i = 0; t <= endMs; t += 30 * 60000, i++) spo2.push({ t, v: Math.round(97.5 + 1.4 * Math.sin(i / 2)) });
+  return { hr, spo2 };
+}

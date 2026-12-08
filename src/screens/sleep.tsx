@@ -2,13 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, KpiGrid, KpiTile, LegendRow, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
+import { Delta, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, LegendRow, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
 import { Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, setSample, setSelDay, sleepScore, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { colors } from '../host';
+import { MockBand } from '../mock';
+import { NightChart, NightNumbers, useNightSignals } from '../nightChart';
 
 /** Sono: nota da noite, linha da noite na cama, estágios (hipnograma + faixas típicas), tendências de 7/30 dias, médias, dívida de sono e dicas. */
 
@@ -167,6 +169,7 @@ export default function SleepScreen() {
     <Screen>
       <Header title="Sleep" />
       <ScrollView testID="health-sleep" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {h.isSample && <MockBand />}
         {h.isSample && <HealthNotice isSample onPress={goConnect} />}
 
         {!night ? (
@@ -190,7 +193,7 @@ export default function SleepScreen() {
             <NightHero night={night} goal={goal} days={h.days} />
 
             <HTitle title="Sleep stages" />
-            <StagesCard night={night} hr={h.today?.date === night.date ? h.today.hr : undefined} />
+            <StagesCard night={night} isSample={h.isSample} />
           </>
         )}
 
@@ -326,7 +329,8 @@ function NightLine({ night }: { night: DayHealth }) {
  * Estágios: hipnograma (só nas últimas 7 noites), barra empilhada e uma linha por estágio com a parte da noite (barra)
  * e a faixa típica (moldura na mesma escala), mais o selo dentro/abaixo/acima da faixa.
  */
-function StagesCard({ night, hr }: { night: DayHealth; hr?: { t: number; bpm: number }[] }) {
+function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }) {
+  const signals = useNightSignals(night.bedtime, night.wakeTime, isSample);
   const staged = hasBreakdown(night);
   const mins: Record<StageKey, number> = { deep: night.deepMin ?? 0, light: night.lightMin ?? 0, rem: night.remMin ?? 0, awake: night.awakeMin ?? 0 };
   const total = mins.deep + mins.light + mins.rem + mins.awake || 1;
@@ -334,13 +338,14 @@ function StagesCard({ night, hr }: { night: DayHealth; hr?: { t: number; bpm: nu
     <HCard>
       {/* Sem estágios de verdade, o "stages" guardado é um bloco único de "leve": não desenhar hipnograma falso. */}
       {staged && night.stages?.length ? (
-        <Hypnogram segs={night.stages} hr={hr} spo2={night.spo2} />
+        <NightChart key={night.date} segs={night.stages} signals={signals} />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name="information-circle-outline" size={18} color={colors.muted} />
           <Text style={{ flex: 1, color: colors.muted, fontSize: 13 }}>{staged ? 'Stage details are kept for the last 7 nights' : 'Your device did not record stages'}</Text>
         </View>
       )}
+      <NightNumbers signals={signals} />
       {staged && (
         <>
           <StackBar parts={STAGES.map((s) => ({ value: mins[s.key], color: STAGE_COLOR[s.key] }))} />

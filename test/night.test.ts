@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { lines, nearest, sampleNight, summarizeSpo2 } from '../src/core/night';
+import { local } from './helpers';
+
+const BED = local(2026, 12, 6, 2, 25);
+const WAKE = local(2026, 12, 6, 11, 7);
+const MIN = 60000;
+
+test('SpO2 da noite: só leituras dentro do intervalo e plausíveis; média, mínima e máxima', () => {
+  const r = summarizeSpo2([
+    { t: WAKE + MIN, v: 90 }, // depois de acordar
+    { t: BED + 120 * MIN, v: 96 },
+    { t: BED + 60 * MIN, v: 99 },
+    { t: BED + 90 * MIN, v: 0 }, // sensor sem sinal
+    { t: BED - MIN, v: 91 }, // antes de deitar
+  ], BED, WAKE)!;
+  assert.deepEqual(r.points, [{ t: BED + 60 * MIN, v: 99 }, { t: BED + 120 * MIN, v: 96 }]);
+  assert.equal(r.avg, 97.5);
+  assert.equal(r.min, 96);
+  assert.equal(r.max, 99);
+});
+
+test('SpO2 sem nenhuma leitura na noite: null, nunca um número inventado', () => {
+  assert.equal(summarizeSpo2([{ t: WAKE + MIN, v: 98 }], BED, WAKE), null);
+});
+
+test('a linha quebra onde não há dado, em vez de atravessar o buraco', () => {
+  const pts = [{ t: 0, v: 1 }, { t: 5 * MIN, v: 2 }, { t: 90 * MIN, v: 3 }, { t: 95 * MIN, v: 4 }];
+  assert.deepEqual(lines(pts, 30 * MIN), [pts.slice(0, 2), pts.slice(2)]);
+});
+
+test('valor ao tocar: a leitura mais perto, e nada se ela estiver longe', () => {
+  const pts = [{ t: 0, v: 50 }, { t: 10 * MIN, v: 60 }];
+  assert.equal(nearest(pts, 7 * MIN, 15 * MIN)?.v, 60);
+  assert.equal(nearest(pts, 60 * MIN, 15 * MIN), undefined);
+});
+
+test('noite de exemplo: fica dentro do intervalo e com valores plausíveis', () => {
+  const r = sampleNight(BED, WAKE);
+  assert.ok(r.hr.length > 50 && r.spo2.length > 5);
+  assert.ok(r.hr.every((p) => p.t >= BED && p.t <= WAKE && p.v >= 45 && p.v <= 85));
+  assert.ok(r.spo2.every((p) => p.t >= BED && p.t <= WAKE && p.v >= 94 && p.v <= 100));
+});
