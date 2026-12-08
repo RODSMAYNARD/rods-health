@@ -37,7 +37,14 @@ export const UNIFIED = '__unified';
  */
 export function dashboardOf(h: { dash?: DashItem[]; days: DayHealth[]; layout: HomeLayout }): DashItem[] {
   if (h.dash && (h.layout.order.includes(UNIFIED) || h.dash.some((w) => w.m.startsWith(CARD_PREFIX)))) return h.dash;
-  const widgets = h.dash ?? defaultWidgets(h.days);
+  // Sem painel salvo: os indicadores da Hoje antiga seguem a ordem e os ocultos que a pessoa tinha (ids antigos -> métricas)
+  const OLD: Record<string, string> = { avghr: 'heart', kcal: 'activeCal', move: 'activeCal', total: 'calories', fat: 'bodyfat', exercise: 'active' };
+  const old = (ids?: string[]) => (ids ?? []).map((x) => OLD[x] ?? x);
+  const hidden = old(h.layout.tileHidden);
+  const widgets = h.dash ?? (() => {
+    const base = defaultWidgets(h.days).filter((w) => !hidden.includes(w.m));
+    return applyOrder(base.map((w) => w.m), old(h.layout.tileOrder)).map((m) => base.find((w) => w.m === m)!).filter(Boolean);
+  })();
   return applyOrder(DEFAULT_CARDS, h.layout.order)
     .filter((id) => id === 'tiles' || !h.layout.hidden.includes(id))
     .flatMap((id) => (id === 'tiles' ? widgets : [{ id: `c-${id}`, m: `${CARD_PREFIX}${id}`, v: 1 }]));
@@ -106,7 +113,7 @@ function DualClock({ c, it }: { c: Ctx; it: WItem }) {
       }
     }
   };
-  if (c.isToday && c.today) {
+  if (c.isToday && c.today && c.today.date === c.sel) {
     for (const p of c.today.hr) { const h = H(p.t); if (h >= 0 && h < 24) spans.push({ h0: h, h1: Math.min(24, h + hrMin / 60), color: k.worn }); }
     c.today.stepsByHour.forEach((n, h) => { if (n > 250) spans.push({ h0: h, h1: h + 1, color: k.activity }); });
   }

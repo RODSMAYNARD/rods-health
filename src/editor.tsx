@@ -66,7 +66,7 @@ export function WidgetActions({ item, onClose, onVariant, onConfig, onDuplicate,
         <View>
           <MenuRow icon="color-palette-outline" label="Variant" sub={n > 1 ? `${variantName(item.m, item.v)} · ${item.v}/${n}` : tr('Only one variant')} onPress={onVariant} disabled={n < 2} chevron testID="dash-act-variant" />
           <MenuRow icon="settings-outline" label="Configuration" sub={tr('Devices, variant and settings')} onPress={onConfig} chevron testID="dash-act-config" />
-          <MenuRow icon="copy-outline" label="Duplicate" onPress={onDuplicate} testID="dash-act-duplicate" />
+          {!!item && !cardOf(item.m) && <MenuRow icon="copy-outline" label="Duplicate" onPress={onDuplicate} testID="dash-act-duplicate" />}
           <MenuRow icon="trash-outline" label="Delete" onPress={onDelete} danger testID="dash-act-delete" />
         </View>
       )}
@@ -97,7 +97,8 @@ function SettingRow({ st, it, onSet, onChoose }: { st: WidgetSetting; it: WItem;
   const label = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text }}>{st.label}</Text>
-      {st.kind === 'choice' ? <Text style={{ fontSize: 13, color: colors.muted }}>{val ?? ''}</Text> : !!st.hint && <Text style={{ fontSize: 13, color: colors.muted }}>{st.hint}</Text>}
+      {st.kind === 'choice' && <Text style={{ fontSize: 13, color: colors.muted }}>{val ?? ''}</Text>}
+      {!!st.hint && <Text style={{ fontSize: 12, color: st.kind === 'choice' ? colors.faint : colors.muted }}>{st.hint}</Text>}
     </View>
   );
   const ic = <Ionicons name={icon} size={22} color={colors.muted} style={{ width: 26 }} />;

@@ -4,7 +4,7 @@
  * pincel (Variant, Configuration, Duplicate, Delete) e muda de lugar segurando e arrastando. Sem setas nem "−": é tudo pelo gesto e pelo pincel.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, PanResponder, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { tr } from './host';
 import { colors, radius } from './host';
@@ -50,12 +50,12 @@ export function useSortable(onMove: (key: string, toKey: string) => void): Sorta
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   useEffect(() => { move.current = onMove; });
-  return {
+  return useMemo<Sortable>(() => ({
     dragKey, overKey, rects, measures, pos, move,
     begin: (key) => { Object.values(measures.current).forEach((f) => f()); pos.setValue({ x: 0, y: 0 }); setDragKey(key); setOverKey(null); },
     end: () => { setDragKey(null); setOverKey(null); pos.setValue({ x: 0, y: 0 }); },
     setOver: setOverKey,
-  };
+  }), [dragKey, overKey, pos]);
 }
 
 /** Item sob o centro do item arrastado (deslocado dx, dy). */
@@ -141,11 +141,12 @@ export function EditItem({ id, sort, editing, seed = 0, onEdit, onLongPress, sty
   });
 
   // Posição na tela (mesma referência para todos os itens); item que saiu da lista deixa de ser alvo
+  // Depende só das refs (fixas): se dependesse de `sort`, cada render (começar o arrasto, passar por cima) apagava as medidas
+  const { rects, measures } = sort;
   useEffect(() => {
-    const { rects, measures } = sort;
     measures.current[id] = () => box.current?.measureInWindow((x, y, w, h) => { rects.current[id] = { x, y, w, h }; });
     return () => { delete measures.current[id]; delete rects.current[id]; };
-  }, [id, sort]);
+  }, [id, rects, measures]);
 
   const lifted = sort.dragKey === id;
   const over = sort.overKey === id && sort.dragKey !== id;

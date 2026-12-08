@@ -134,6 +134,7 @@ export default function HealthHome() {
   const [ask, setAsk] = useState<'discard' | 'reset' | null>(null);
   // Pressão arterial vem do app (pulseira); relê ao abrir e ao sair da edição
   const [bp, setBp] = useState<BpReading[]>([]);
+  const sampleBpMemo = useMemo(() => sampleBp(), []);
   useEffect(() => { let on = true; readBloodPressure().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
   const saved = dashboardOf(h);
   const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
@@ -234,7 +235,7 @@ export default function HealthHome() {
     if (!num(cur) || base == null || xs.length < MIN_BASE) return null;
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
-  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBp() : bp };
+  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp };
   const list = (draft ?? saved) as WItem[];
 
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)
@@ -303,7 +304,14 @@ export default function HealthHome() {
   // ---- Painel: uma lista só (cartões fixos + widgets), na ordem salva; cada item treme, arrasta e tem o pincel ----
   const arrange = startEdit;
   const edit = (f: (d: WItem[]) => WItem[]) => setDraft((d) => (d ? f(d as WItem[]) : d));
-  const setSetting = (id: string, key: string, value: string) => edit((d) => d.map((w) => (w.id === id ? { ...w, s: { ...w.s, [key]: value } } : w)));
+  // Ajuste vazio = volta ao padrão (tira a chave; sem `s` quando não sobra nada), para não contar como mudança
+  const setSetting = (id: string, key: string, value: string) => edit((d) => d.map((w) => {
+    if (w.id !== id) return w;
+    const { [key]: _old, ...rest } = w.s ?? {};
+    const s = value.trim() === '' ? rest : { ...rest, [key]: value };
+    const { s: _s, ...base } = w;
+    return Object.keys(s).length ? { ...base, s } : base;
+  }));
   const actItem = list.find((w) => w.id === acting) ?? null;
   const configItem = list.find((w) => w.id === config) ?? null;
   const choose = (metric: string, v: number) => {
@@ -541,7 +549,7 @@ export default function HealthHome() {
         <WidgetConfig
           c={ctx} item={configItem} sources={h.sources ?? []} connected={h.connected} sample={h.isSample} onClose={() => setConfig(null)}
           onVariant={() => setPick({ metric: configItem.m, changing: configItem.id })}
-          onConnect={() => { setConfig(null); setDraft(null); toIntegrations(); }}
+          onConnect={() => { setConfig(null); if (changed) setAsk('discard'); else { setDraft(null); toIntegrations(); } }}
           onSet={(key, value) => setSetting(configItem.id, key, value)}
         />
       )}

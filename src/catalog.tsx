@@ -118,7 +118,7 @@ export const METRICS: MetricDef[] = [
   { id: 'stress', label: 'Stress', icon: 'happy-outline', color: G.green, to: '/health/heart', variants: 9, wide: [4, 5, 9],
     // 1–5 = as variações de sempre; 6–9 = pedidas pelo Rod (2026-12-07) a partir das referências do relógio
     variantNames: ['Gauge', 'Gauge and chart', 'Value and range', 'Wide', 'Large', 'Progress arc', 'Time in each state', 'Value and chart', 'Gauge with time in each state'],
-    settings: () => [{ id: 'value', label: 'Value', kind: 'choice', icon: 'time-outline', def: 'Latest value',
+    settings: () => [{ id: 'value', label: 'Value', kind: 'choice', icon: 'time-outline', def: 'Latest value', hint: 'Shows the latest value until your watch sends stress readings through the day',
       options: ['Daily average', 'Latest value', 'Average of the last 15 minutes', 'Average of the last 30 minutes', 'Average of the last 60 minutes'] }],
     build: (c) => {
     const h = helpers(c), v = h.day ? stressOf(c.days, h.day) : undefined;
