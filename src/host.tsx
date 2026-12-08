@@ -8,6 +8,7 @@
 import React from 'react';
 import type { ComponentType } from 'react';
 import type { Href } from 'expo-router';
+import type { StressDay } from './core/stress';
 
 export type Units = { weight: 'kg' | 'lbs'; distance: 'km' | 'mi'; body: 'cm' | 'in' };
 
@@ -47,6 +48,9 @@ export type HealthHost = {
   ui: HealthUi;
   /** Medições de pressão arterial guardadas pelo app (pulseira); sem isso o widget mostra "sem dado". */
   readBloodPressure?: () => Promise<BpReading[]>;
+  /** Estresse por dia guardado pelo app (48 leituras de 30 min, da pulseira) e a releitura na pulseira (null = não deu). */
+  readStress?: () => Promise<StressDay[]>;
+  syncStress?: () => Promise<StressDay[] | null>;
 };
 export type BpReading = { systolic: number; diastolic: number; at: number };
 
@@ -80,6 +84,9 @@ export const toDisplayWeight = (kg: number, u: Units) => host().toDisplayWeight(
 export const weekdayShort = (d: Date) => host().weekdayShort(d);
 export const useHealthProfile = () => host().useProfile();
 export const readBloodPressure = (): Promise<BpReading[]> => (H?.readBloodPressure ? H.readBloodPressure().catch(() => []) : Promise.resolve([]));
+
+export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));
+export const syncStress = (): Promise<StressDay[] | null> => (H?.syncStress ? H.syncStress().catch(() => null) : Promise.resolve(null));
 
 const ui = (k: keyof HealthUi): ComponentType<any> => {
   const C = (props: any) => { const X = host().ui[k]; return <X {...props} />; };

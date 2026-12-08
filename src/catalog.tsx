@@ -4,11 +4,13 @@
  */
 import { fmtSleep, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC } from './kit';
+import { stateOf, STRESS_STATES, stressSummary, stressValue, type StressDay } from './core/stress';
 import { locale, tr, weekdayShort, type BpReading } from './host';
 import type { Series, WSpec, Zone } from './widgets';
 import type { Href } from 'expo-router';
 
-export type Ctx = { days: DayHealth[]; today: Intraday | null; goals: Goals; sel: string; isToday: boolean; units: { weight: 'kg' | 'lbs'; distance: 'km' | 'mi' }; toDist: (m: number) => number; toWeight: (kg: number) => number; bp?: BpReading[] };
+export type Ctx = { days: DayHealth[]; today: Intraday | null; goals: Goals; sel: string; isToday: boolean; units: { weight: 'kg' | 'lbs'; distance: 'km' | 'mi' }; toDist: (m: number) => number; toWeight: (kg: number) => number; bp?: BpReading[];
+  /** Estresse medido pelo relógio (por dia) e os ajustes do widget que está sendo desenhado. */ stress?: StressDay[]; opt?: Record<string, string> };
 /** Ajuste próprio de um widget (a lista de cada um será definida depois; a tela Configuration já mostra o que vier aqui). */
 export type WidgetSetting = {
   id: string; label: string; kind: 'text' | 'choice' | 'toggle'; icon?: WSpec['icon']; hint?: string;
@@ -120,6 +122,26 @@ const stressOf = (days: DayHealth[], d: DayHealth) => {
 const stressName = (v: number) => (v < 25 ? 'Relaxed' : v < 50 ? 'Balanced' : v < 75 ? 'Moderate stress' : 'High stress');
 const stressCol = (v: number) => (v < 25 ? G.blue : v < 50 ? G.green : v < 75 ? G.amber : G.deepRed);
 
+/** Cartão com as leituras do relógio: gráfico de 00 a 24 h e o tempo em cada estado. */
+const bandStress = (c: Ctx, d: StressDay): WSpec => {
+  const s = stressSummary(d.values), v = stressValue(d.values, c.opt?.value), st = v != null ? stateOf(v) : undefined;
+  const color = st != null ? STRESS_STATES[st].color : G.green;
+  const dur = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  return {
+    label: tr('Stress'), icon: 'happy-outline', color, value: n(v), frac: v != null ? v / 100 : undefined,
+    zones: STRESS_STATES.map((x, i) => ({ to: i < 3 ? STRESS_STATES[i + 1].min / 100 : 1, color: x.color })),
+    status: st != null ? { text: tr(STRESS_STATES[st].label), color } : undefined,
+    bar: undefined, arcColor: color, asOf: d.date !== c.sel ? shortD(d.date) : undefined,
+    series: {
+      kind: 'bars', data: d.values.map((x) => x || undefined), max: 100, spread: true, labels: ['00', '06', '12', '18', '24'],
+      colors: d.values.map((x) => { const i = stateOf(x); return i != null ? STRESS_STATES[i].color : undefined; }),
+    },
+    legend: STRESS_STATES.map((x, i) => ({ c: x.color, l: tr(x.label), v: dur(s.minutes[i]) })),
+    dist: s.minutes.map((m, i) => ({ v: m, color: STRESS_STATES[i].color })),
+    stats: [],
+  };
+};
+
 const goalSpec = (cur: number | undefined, goal: number, fmt: (v: number) => string, unit?: string) => ({
   frac: cur != null ? cur / Math.max(1, goal) : undefined,
   goalText: `${tr('of')} ${fmt(goal)}${unit ? ` ${unit}` : ''}`,
@@ -130,9 +152,11 @@ export const METRICS: MetricDef[] = [
   { id: 'stress', label: 'Stress', icon: 'happy-outline', color: G.green, to: '/health/heart?m=stress', variants: 9, wide: [4, 5, 9],
     // 1–5 = as variações de sempre; 6–9 = pedidas pelo Rod (2026-12-07) a partir das referências do relógio
     variantNames: ['Gauge', 'Gauge and chart', 'Value and range', 'Wide', 'Large', 'Progress arc', 'Time in each state', 'Value and chart', 'Gauge with time in each state'],
-    settings: () => [{ id: 'value', label: 'Value', kind: 'choice', icon: 'time-outline', def: 'Latest value', hint: 'Shows the latest value until your watch sends stress readings through the day',
+    settings: () => [{ id: 'value', label: 'Value', kind: 'choice', icon: 'time-outline', def: 'Latest value', hint: 'Which stress reading the widget shows',
       options: ['Daily average', 'Latest value', 'Average of the last 15 minutes', 'Average of the last 30 minutes', 'Average of the last 60 minutes'] }],
     build: (c) => {
+    const measured = [...(c.stress ?? [])].sort((a, b) => b.date.localeCompare(a.date)).find((d) => d.date <= c.sel && stressSummary(d.values).count > 0);
+    if (measured) return bandStress(c, measured);
     const h = helpers(c), v = h.day ? stressOf(c.days, h.day) : undefined;
     const bars = h.week.map((d) => { const x = h.byDate.get(dkey(d)); return x ? stressOf(c.days, x) : undefined; });
     // Quantos dos últimos 7 dias caíram em cada estado (ainda não há estresse ao longo do dia: o "tempo em cada estado" é em dias)

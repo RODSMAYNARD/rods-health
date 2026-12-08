@@ -11,6 +11,7 @@ import { setSample, todayKey, useHealth, type DayHealth } from './health';
 import { Btn, colors, Header, locale, radius, readBloodPressure, routes, Screen, Text, toDisplayDist, toDisplayWeight, tr, useHealthProfile, type BpReading } from './host';
 import { fmtNum, HCard, HealthNotice, HTitle, LegendRow, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId } from './kit';
 import { MockBand } from './mock';
+import { StressDetail } from './stressDetail';
 
 /** Indicadores calculados por nós: o valor de cada dia vem do próprio cálculo do cartão. */
 const DERIVED = ['stress', 'readiness', 'load'];
@@ -23,7 +24,7 @@ const OVERVIEW: Record<string, { to: '/health/heart' | '/health/activity'; label
 const LINE = ['hrv', 'rhr', 'heart', 'spo2', 'resp', 'weight', 'bodyfat', 'vo2', 'load'];
 const ONE_DECIMAL = ['resp', 'weight', 'bodyfat', 'vo2', 'distance'];
 const ABOUT: Record<string, string> = {
-  stress: 'Our own estimate from your HRV and resting heart rate compared with your last 14 days. Your watch stress readings are not used yet.',
+  stress: 'Our own estimate from your HRV and resting heart rate compared with your last 14 days. It is not the band reading shown in the other tabs.',
   readiness: 'Our own score from sleep, HRV and resting heart rate compared with your last 14 days.',
   load: 'Active calories of the last 7 days, compared with your last 4 weeks.',
 };
@@ -102,10 +103,8 @@ export function MetricDetail({ id }: { id: string }) {
   const goal = id === 'steps' ? h.goals.steps : id === 'floors' ? h.goals.floors : id === 'active' ? h.goals.exerciseMin : id === 'activeCal' ? h.goals.moveKcal : id === 'distance' ? toDisplayDist(h.goals.distanceM, units) : undefined;
   const band = id === 'weight' || id === 'distance' ? undefined : (spec.series as { band?: [number, number] } | undefined)?.band;
 
-  return (
-    <Screen>
-      <Header title={tr(def.label)} />
-      <ScrollView testID={`health-metric-${id}`} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+  const body = (
+    <>
         {h.isSample && <MockBand />}
         {(h.isSample || !h.hasData) && <HealthNotice isSample={h.isSample} onPress={() => router.push(routes.integrations)} />}
         {!h.hasData && <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} />}
@@ -160,6 +159,16 @@ export function MetricDetail({ id }: { id: string }) {
         {spec.noData && !hasTrend && id !== 'bp' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Your devices do not send this reading yet.</Text>}
         {!!ABOUT[id] && <Text style={{ fontSize: 13, color: colors.muted }}>{ABOUT[id]}</Text>}
         <Text style={{ fontSize: 12, color: colors.faint, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
+    </>
+  );
+
+  // O estresse tem tela própria (leituras do dia); a estimativa por dias vira uma aba dela
+  if (id === 'stress') return <StressDetail estimate={body} />;
+  return (
+    <Screen>
+      <Header title={tr(def.label)} />
+      <ScrollView testID={`health-metric-${id}`} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {body}
       </ScrollView>
     </Screen>
   );

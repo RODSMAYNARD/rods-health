@@ -18,6 +18,7 @@ import { toDisplayDist, toDisplayWeight } from '../host';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DashItem, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
 import { readBloodPressure, routes, useHealthProfile, type BpReading } from '../host';
+import { useStress } from '../stressData';
 import { EditItem, moveKey, useSortable } from '../customize';
 import { colors, radius } from '../host';
 
@@ -141,6 +142,7 @@ export default function HealthHome() {
   // Pressão arterial vem do app (pulseira); relê ao abrir e ao sair da edição
   const [bp, setBp] = useState<BpReading[]>([]);
   const sampleBpMemo = useMemo(() => sampleBp(), []);
+  const stress = useStress(h.isSample);
   useEffect(() => { let on = true; readBloodPressure().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
   const saved = dashboardOf(h);
   const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
@@ -241,7 +243,7 @@ export default function HealthHome() {
     if (!num(cur) || base == null || xs.length < MIN_BASE) return null;
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
-  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp };
+  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days };
   const list = (draft ?? saved) as WItem[];
 
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)

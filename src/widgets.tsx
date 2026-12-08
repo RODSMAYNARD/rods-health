@@ -12,7 +12,7 @@ import { colors, radius, PlainText, Text, tr } from './host';
 
 export type Zone = { to: number; color: string };
 export type Series =
-  | { kind: 'bars'; data: (number | undefined)[]; labels?: string[]; colors?: (string | undefined)[]; goal?: number; band?: [number, number] }
+  | { kind: 'bars'; data: (number | undefined)[]; labels?: string[]; colors?: (string | undefined)[]; goal?: number; band?: [number, number]; max?: number; /** rótulos soltos (00 06 12 18 24), não um por barra */ spread?: boolean }
   | { kind: 'stack'; data: { a: number; b: number }[]; labels?: string[]; colorA: string; colorB: string; goal?: number }
   | { kind: 'line' | 'area'; data: number[]; labels?: string[]; goal?: number; band?: [number, number]; bands?: { from: number; to: number; color: string }[] }
   | { kind: 'stages'; segs: { s: 'awake' | 'light' | 'deep' | 'rem'; a: number; b: number }[]; labels?: string[] }
@@ -99,13 +99,14 @@ const STAGE_Y = { awake: 0, rem: 1, light: 2, deep: 3 } as const;
 export function WChart({ s, color, height, labels = true }: { s: Series; color: string; height: number; labels?: boolean }) {
   const [w, setW] = useState(0);
   const lab = s.labels;
+  const perBar = (s.kind === 'bars' && !s.spread) || s.kind === 'stack';
   const body = (() => {
     if (w <= 0) return null;
     const H = height;
     if (s.kind === 'bars' || s.kind === 'stack') {
-      const n = s.data.length, gap = n > 12 ? 2 : 6, bw = (w - gap * (n - 1)) / n;
+      const n = s.data.length, gap = n > 24 ? 1 : n > 12 ? 2 : 6, bw = (w - gap * (n - 1)) / n;
       const vals = s.kind === 'bars' ? s.data.map((v) => v ?? 0) : s.data.map((v) => v.a + v.b);
-      const max = Math.max(1e-9, s.goal ?? 0, ...vals) * 1.05;
+      const max = (s.kind === 'bars' && s.max) || Math.max(1e-9, s.goal ?? 0, ...vals) * 1.05;
       const y = (v: number) => H - Math.max(0, v / max) * (H - 2);
       return (
         <Svg width={w} height={H}>
@@ -171,7 +172,7 @@ export function WChart({ s, color, height, labels = true }: { s: Series; color: 
       <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{body}</View>
       {labels && !!lab?.length && (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          {lab.map((l, i) => <PlainText key={i} numberOfLines={1} style={{ fontSize: 11, color: colors.muted, textAlign: s.kind === 'bars' || s.kind === 'stack' ? 'center' : 'left', flex: s.kind === 'bars' || s.kind === 'stack' ? 1 : undefined }}>{l}</PlainText>)}
+          {lab.map((l, i) => <PlainText key={i} numberOfLines={1} style={{ fontSize: 11, color: colors.muted, textAlign: perBar ? 'center' : 'left', flex: perBar ? 1 : undefined }}>{l}</PlainText>)}
         </View>
       )}
     </View>

@@ -199,7 +199,7 @@ export function DashWidget({ c, item, onPress, onLongPress, testID }: { c: Ctx; 
   if (!m) return null;
   if (m.special === 'goals') return <GoalsWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} />;
   if (m.special === 'day24') return <DayWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} />;
-  const sp = m.build(c);
+  const sp = m.build(item.s ? { ...c, opt: item.s } : c);
   const title = item.s?.title?.trim();
   return <Widget spec={title ? { ...sp, label: title, short: title } : sp} variant={item.v} legend={isOn(item, 'legend')} onPress={onPress} onLongPress={onLongPress} testID={testID} />;
 }
