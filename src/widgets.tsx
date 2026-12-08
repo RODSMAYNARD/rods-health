@@ -336,21 +336,23 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
       <Head s={s} onPress={!!onPress} />
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
         <Text numberOfLines={1}><Big size={34}>{line}</Big><Unit>{s.unit}</Unit>{s.goalText ? <Text style={{ fontSize: 14, color: colors.muted }}>{`  ${s.goalText}`}</Text> : null}</Text>
-        {s.stats?.slice(0, 3).map((x, i) => (
-          <View key={i} style={{ minWidth: 0, flexShrink: 1 }}>
+        {/* Stat sem rótulo é cópia do valor grande: não repete ao lado dele (cortava a FC em 3 colunas de ~42 px) */}
+        {s.stats?.slice(0, 3).filter((x) => x.l !== '').map((x, i) => (
+          <View key={i} style={{ minWidth: 0, flexShrink: 0 }}>
             <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{x.v}</Text>
             <Text numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{x.l}</Text>
           </View>
         ))}
         <View style={{ flex: 1 }} />
-        {s.status && <Status s={s} />}
+        {s.status && <View style={{ flexShrink: 1, minWidth: 0 }}><Status s={s} /></View>}
       </View>
       {(s.bar || s.seg || (s.frac != null && !s.zones)) && <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} />}
       {!!s.legend?.length && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4, marginTop: 4 }}>
           {s.legend.map((x, i) => (
             <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, width: '46%' }}>
-              <Dot c={x.c} /><Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: colors.muted }}>{x.l}</Text>
+              {/* Até 2 linhas: "Estresse moderado" não cabe em meia coluna ao lado de "0h 00m" */}
+              <Dot c={x.c} /><Text numberOfLines={2} style={{ flex: 1, fontSize: 13, color: colors.muted }}>{x.l}</Text>
               <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>{x.v}</Text>
             </View>
           ))}
