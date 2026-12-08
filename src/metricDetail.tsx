@@ -5,6 +5,7 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { BpNotice } from './bpCard';
 import { METRIC, sampleBp, type Ctx } from './catalog';
 import { bpByDay, DAY_FIELD, intOf, rangeKeys, rangeStats } from './core/metrics';
 import { setSample, todayKey, useHealth, type DayHealth } from './health';
@@ -158,7 +159,7 @@ export function MetricDetail({ id }: { id: string }) {
         {spec.noData && id === 'bp' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Measure your blood pressure in Fitness band to see it here.</Text>}
         {spec.noData && !hasTrend && id !== 'bp' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Your devices do not send this reading yet.</Text>}
         {!!ABOUT[id] && <Text style={{ fontSize: 13, color: colors.muted }}>{ABOUT[id]}</Text>}
-        <Text style={{ fontSize: 12, color: colors.faint, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
+        {id === 'bp' ? <BpNotice /> : <Text style={{ fontSize: 12, color: colors.faint, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>}
     </>
   );
 
