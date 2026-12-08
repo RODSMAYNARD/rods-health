@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { METRIC, sampleBp, type Ctx } from './catalog';
-import { DAY_FIELD, intOf, rangeKeys, rangeStats } from './core/metrics';
+import { bpByDay, DAY_FIELD, intOf, rangeKeys, rangeStats } from './core/metrics';
 import { setSample, todayKey, useHealth, type DayHealth } from './health';
 import { Btn, colors, Header, locale, radius, readBloodPressure, routes, Screen, Text, toDisplayDist, toDisplayWeight, tr, useHealthProfile, type BpReading } from './host';
 import { fmtNum, HCard, HealthNotice, HTitle, LegendRow, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId } from './kit';
@@ -32,6 +32,27 @@ function Box({ label, value }: { label: string; value: string }) {
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 18, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
       <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{label}</Text>
     </View>
+  );
+}
+
+/** Pressão no período: máxima e mínima (média de cada dia) e as últimas medições. */
+function BpHistory({ readings, sel, range }: { readings: BpReading[]; sel: string; range: RangeId }) {
+  const days = bpByDay(readings, rangeKeys(sel, Number(range)));
+  const last = [...readings].sort((a, b) => b.at - a.at).slice(0, 5);
+  const when = (at: number) => new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return (
+    <>
+      {([['Systolic', '#E5484D', (d: (typeof days)[number]) => d.systolic], ['Diastolic', '#3B82F6', (d: (typeof days)[number]) => d.diastolic]] as const).map(([title, color, f]) => (
+        <HCard key={title} style={{ gap: 8 }}>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{title}</Text>
+          <TrendChart key={range} data={days.map((d) => ({ label: shortDate(d.date), value: f(d) }))} kind="line" color={color} format={(v) => fmtNum(v)} unit=" mmHg" />
+        </HCard>
+      ))}
+      <HTitle title="Latest readings" />
+      <HCard style={{ gap: 10 }}>
+        {last.map((r) => <LegendRow key={r.at} color="#E5484D" label={when(r.at)} value={`${fmtNum(r.systolic)}/${fmtNum(r.diastolic)} mmHg`} />)}
+      </HCard>
+    </>
   );
 }
 
@@ -112,6 +133,13 @@ export function MetricDetail({ id }: { id: string }) {
           </>
         )}
 
+        {id === 'bp' && !!ctx.bp?.length && (
+          <>
+            <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
+            <BpHistory readings={ctx.bp} sel={sel} range={range} />
+          </>
+        )}
+
         {!!spec.legend?.length && !spec.noData && (
           <>
             <HTitle title={spec.legendNote ?? tr('Details')} />
@@ -121,7 +149,8 @@ export function MetricDetail({ id }: { id: string }) {
           </>
         )}
 
-        {spec.noData && !hasTrend && <Text style={{ color: colors.muted, textAlign: 'center' }}>Your devices do not send this reading yet.</Text>}
+        {spec.noData && id === 'bp' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Measure your blood pressure in Fitness band to see it here.</Text>}
+        {spec.noData && !hasTrend && id !== 'bp' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Your devices do not send this reading yet.</Text>}
         {!!ABOUT[id] && <Text style={{ fontSize: 13, color: colors.muted }}>{ABOUT[id]}</Text>}
         <Text style={{ fontSize: 12, color: colors.faint, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
       </ScrollView>

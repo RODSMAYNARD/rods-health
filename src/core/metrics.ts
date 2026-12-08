@@ -27,3 +27,12 @@ export function rangeStats(values: readonly (number | null | undefined)[]): { av
   if (!xs.length) return null;
   return { avg: xs.reduce((s, x) => s + x, 0) / xs.length, min: Math.min(...xs), max: Math.max(...xs) };
 }
+
+/** Média da pressão de cada dia do período (`keys`); dia sem medição não ganha número. */
+export function bpByDay(readings: readonly { at: number; systolic: number; diastolic: number }[], keys: readonly string[]): { date: string; systolic?: number; diastolic?: number }[] {
+  return keys.map((date) => {
+    const xs = readings.filter((r) => dayKey(new Date(r.at)) === date);
+    if (!xs.length) return { date };
+    return { date, systolic: Math.round(xs.reduce((s, r) => s + r.systolic, 0) / xs.length), diastolic: Math.round(xs.reduce((s, r) => s + r.diastolic, 0) / xs.length) };
+  });
+}

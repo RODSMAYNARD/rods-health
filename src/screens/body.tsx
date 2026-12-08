@@ -12,6 +12,7 @@ import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
 import { MetricDetail } from '../metricDetail';
 import { MockBand } from '../mock';
+import { BpCard } from '../bpCard';
 
 /**
  * Corpo e sinais vitais (como Withings / Apple Saúde): peso, gordura corporal, SpO2, frequência respiratória
@@ -272,6 +273,8 @@ function BodyVitalsOverview() {
             <TrendChart kind="line" color={MC.fat} data={series('bodyFatPct')} format={f1} unit="%" />
           </MetricCard>
         )}
+
+        <BpCard isSample={h.isSample} />
 
         <HTitle title="Vitals" />
         {hasSpo2 && (
