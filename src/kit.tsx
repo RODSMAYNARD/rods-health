@@ -281,6 +281,7 @@ export function Hypnogram({ segs, height = 180, hr, spo2, spo2Pts }: { segs: Sle
   const a = Math.min(...segs.map((s) => s.a)), b = Math.max(...segs.map((s) => s.b));
   const span = Math.max(1, b - a);
   const rowH = height / 4;
+  const barH = (rowH - 6) * 0.8; // blocos 20% mais baixos que a faixa (Rod, 2026-12-09)
   const hrPts = (hr ?? []).filter((p) => p.t >= a && p.t <= b);
   const o2Pts = (spo2Pts ?? []).filter((p) => p.t >= a && p.t <= b);
   const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
@@ -308,7 +309,7 @@ export function Hypnogram({ segs, height = 180, hr, spo2, spo2Pts }: { segs: Sle
               <Svg width={w} height={height}>
                 {[0, 1, 2, 3].map((i) => <Rect key={i} x={0} y={i * rowH + 2} width={w} height={rowH - 4} rx={4} fill={colors.border} opacity={0.35} />)}
                 {segs.map((s, i) => (
-                  <Rect key={i} x={((s.a - a) / span) * w} y={STAGE_ROW[s.s] * rowH + 3} width={Math.max(1.5, ((s.b - s.a) / span) * w)} height={rowH - 6} rx={3} fill={STAGE_COLOR[s.s]} opacity={!sel || (sel.a === s.a && sel.s === s.s) ? 1 : 0.35} />
+                  <Rect key={i} x={((s.a - a) / span) * w} y={STAGE_ROW[s.s] * rowH + (rowH - barH) / 2} width={Math.max(1.5, ((s.b - s.a) / span) * w)} height={barH} rx={3} fill={STAGE_COLOR[s.s]} opacity={!sel || (sel.a === s.a && sel.s === s.s) ? 1 : 0.35} />
                 ))}
                 {showO2 && o2Pts.length > 1 && <Polyline fill="none" stroke="#E57373" strokeWidth={1.8} strokeLinejoin="round" points={o2Pts.map((p) => `${((p.t - a) / span) * w},${height - ((Math.max(85, Math.min(100, p.v)) - 85) / 15) * height}`).join(' ')} />}
                 {showO2 && o2Pts.length < 2 && spo2 != null && <Line x1={0} x2={w} y1={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} y2={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} stroke="#E57373" strokeWidth={2} strokeDasharray="6 4" />}
