@@ -354,7 +354,7 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
                   const p = segs[i];
                   if (p.s === s.s) return null;
                   const y1 = rowY(p.s) + barH / 2, y2 = rowY(s.s) + barH / 2;
-                  return <Rect key={`l${i}`} x={X(s.a) - 1.5} y={Math.min(y1, y2)} width={3} height={Math.abs(y2 - y1)} fill={STAGE_COLOR[s.s]} opacity={sel ? 0.15 : 0.45} />;
+                  return <Rect key={`l${i}`} x={X(s.a) - 0.5} y={Math.min(y1, y2)} width={1} height={Math.abs(y2 - y1)} fill={STAGE_COLOR[s.s]} opacity={sel ? 0.15 : 0.45} />;
                 })}
                 {segs.map((s, i) => (
                   <Rect key={i} x={X(s.a)} y={rowY(s.s)} width={Math.max(2, X(s.b) - X(s.a))} height={barH} rx={4} fill={STAGE_COLOR[s.s]} opacity={!sel || (sel.a === s.a && sel.s === s.s) ? 1 : 0.3} />
