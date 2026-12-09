@@ -3,8 +3,8 @@
  * Cores por métrica são fixas (iguais no claro e no escuro, como nos apps de saúde); fundo/texto vêm do tema.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { Fragment, useState } from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Fragment, useRef, useState } from 'react';
+import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { PlainText, Text } from './host';
 import { locale, tr } from './host';
@@ -289,19 +289,66 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
   const [ov, setOv] = useState<'hr' | 'o2' | null>(null);
   const toggle = (k: 'hr' | 'o2') => setOv((x) => (x === k ? null : k));
   const [sel, setSel] = useState<SleepSeg | null>(null);
+  // Zoom: janela visível [início, fim]; pinça com 2 dedos amplia em volta do centro, 1 dedo arrasta quando ampliado
+  const [view, setView] = useState<[number, number] | null>(null);
+  const g = useRef({ a: 0, b: 0, w: 0, v0: [0, 0] as [number, number], d0: 0, c0: 0, x0: 0, mode: '' as '' | 'pinch' | 'pan' });
+  const a = segs.length ? Math.min(...segs.map((s) => s.a)) : 0, b = segs.length ? Math.max(...segs.map((s) => s.b)) : 1;
+  const va = view?.[0] ?? a, vb = view?.[1] ?? b;
+  g.current.a = a; g.current.b = b; g.current.w = w;
+  const clampView = (lo: number, hi: number): [number, number] | null => {
+    const G = g.current, full = G.b - G.a, len = Math.max(15 * 60e3, Math.min(full, hi - lo)); // no máximo 15 min na tela
+    if (len >= full - 1000) return null;
+    let s0 = Math.max(G.a, Math.min(lo, G.b - len));
+    return [s0, s0 + len];
+  };
+  const touches = (e: GestureResponderEvent) => e.nativeEvent.touches as unknown as { locationX: number; pageX: number }[];
+  const pr = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: (e) => touches(e).length >= 2,
+    onMoveShouldSetPanResponder: (e, gs) => touches(e).length >= 2 || (!!g.current.v0 && viewRef.current != null && Math.abs(gs.dx) > 6 && Math.abs(gs.dx) > Math.abs(gs.dy)),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => {
+      const G = g.current, t = touches(e), v = viewRef.current ?? [G.a, G.b];
+      G.v0 = v;
+      if (t.length >= 2) { G.mode = 'pinch'; G.d0 = Math.abs(t[0].pageX - t[1].pageX) || 1; G.c0 = (t[0].pageX + t[1].pageX) / 2; }
+      else { G.mode = 'pan'; G.x0 = t[0]?.pageX ?? 0; }
+    },
+    onPanResponderMove: (e, gs) => {
+      const G = g.current, t = touches(e), [v0a, v0b] = G.v0, len0 = v0b - v0a;
+      if (!G.w) return;
+      if (t.length >= 2) {
+        if (G.mode !== 'pinch') { G.mode = 'pinch'; G.d0 = Math.abs(t[0].pageX - t[1].pageX) || 1; G.c0 = (t[0].pageX + t[1].pageX) / 2; G.v0 = viewRef.current ?? [G.a, G.b]; return; }
+        const d = Math.abs(t[0].pageX - t[1].pageX) || 1, len = len0 * (G.d0 / d);
+        const fx = Math.max(0, Math.min(1, (t[0].locationX + t[1].locationX) / 2 / G.w));
+        const center = v0a + fx * len0;
+        setView(clampView(center - fx * len, center - fx * len + len));
+      } else if (G.mode === 'pan' && viewRef.current) {
+        const dt = (-gs.dx / G.w) * len0;
+        setView(clampView(v0a + dt, v0b + dt));
+      }
+    },
+    onPanResponderRelease: () => { g.current.mode = ''; },
+  })).current;
+  const viewRef = useRef<[number, number] | null>(null);
+  viewRef.current = view;
   if (!segs.length) return null;
-  const a = Math.min(...segs.map((s) => s.a)), b = Math.max(...segs.map((s) => s.b));
-  const span = Math.max(1, b - a);
+  const span = Math.max(1, vb - va);
   const rowH = height / 4;
   const barH = rowH * 0.62;
-  const X = (t: number) => ((t - a) / span) * w;
+  const X = (t: number) => ((t - va) / span) * w;
+  // Na web (mouse): Ctrl + roda ou pinça do trackpad também amplia
+  const onWheel = (e: { ctrlKey?: boolean; deltaY: number; nativeEvent?: { offsetX?: number }; preventDefault?: () => void }) => {
+    if (!e.ctrlKey || !w) return;
+    e.preventDefault?.();
+    const fx = Math.max(0, Math.min(1, (e.nativeEvent?.offsetX ?? w / 2) / w)), len = span * (e.deltaY > 0 ? 1.15 : 0.87), c = va + fx * span;
+    setView(clampView(c - fx * len, c - fx * len + len));
+  };
   const rowY = (st: SleepSeg['s']) => STAGE_ROW[st] * rowH + (rowH - barH) / 2;
   const hrPts = (hr ?? []).filter((p) => p.t >= a && p.t <= b).map((p) => ({ t: p.t, v: p.bpm }));
   const o2Pts = (spo2Pts ?? []).filter((p) => p.t >= a && p.t <= b);
   const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
   const pick = (x: number) => {
     if (!w) return;
-    const t = a + (Math.max(0, Math.min(w, x)) / w) * span;
+    const t = va + (Math.max(0, Math.min(w, x)) / w) * span;
     const hit = segs.find((s) => t >= s.a && t <= s.b) ?? null;
     setSel(hit && sel && hit.a === sel.a && hit.s === sel.s ? null : hit);
   };
@@ -314,9 +361,10 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
   const curve = line && w > 0 && line.pts.length > 1 ? smooth(line.pts.map((p) => [X(p.t), Y(p.v)])) : '';
   // Horas cheias no eixo de baixo (de 2 em 2 se não couber)
   const hours: number[] = [];
-  { const d0 = new Date(a); d0.setMinutes(0, 0, 0); let t = d0.getTime() + 3600e3; while (t < b) { hours.push(t); t += 3600e3; } }
-  const step = w > 0 && hours.length && w / (hours.length + 1) < 38 ? 2 : 1;
-  const ticks = [a, ...hours.filter((_, i) => i % step === step - 1), b].filter((t, i, arr) => i === 0 || i === arr.length - 1 || (X(t) > 52 && X(t) < w - 52));
+  // Passo das marcas conforme o zoom: 15 min, 30 min, 1 h ou 2 h (o menor que deixa ~48 px entre elas)
+  const stepMin = [15, 30, 60, 120].find((m) => w <= 0 || (w / (span / (m * 60e3))) >= 48) ?? 120;
+  { const d0 = new Date(va); d0.setMinutes(Math.ceil(d0.getMinutes() / stepMin) * stepMin, 0, 0); let t = d0.getTime(); if (t <= va) t += stepMin * 60e3; while (t < vb) { hours.push(t); t += stepMin * 60e3; } }
+  const ticks = [va, ...hours, vb].filter((t, i, arr) => i === 0 || i === arr.length - 1 || (X(t) > 40 && X(t) < w - 40));
   const chip = (k: 'hr' | 'o2', icon: IconName, label: string, color: string) => (
     <Pressable onPress={() => toggle(k)} testID={k === 'hr' ? 'hypno-hr' : 'hypno-spo2'} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: ov === k ? color : colors.border, backgroundColor: ov === k ? color : 'transparent' }}>
       <Ionicons name={icon} size={16} color={ov === k ? '#fff' : color} /><Text style={{ fontSize: 13, fontWeight: '600', color: ov === k ? '#fff' : colors.text }}>{label}</Text>
@@ -332,6 +380,12 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
           {(spo2 != null || o2Pts.length > 1) && chip('o2', 'water-outline', 'SpO2', MC.spo2)}
         </View>
       )}
+      {view && (
+        <Pressable onPress={() => setView(null)} testID="hypno-zoom-reset" style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Ionicons name="contract-outline" size={14} color={colors.primary} />
+          <PlainText style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{clock(va)} – {clock(vb)} · {tr('Show whole night')}</PlainText>
+        </Pressable>
+      )}
       {sel && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: STAGE_COLOR[sel.s] }} />
@@ -340,7 +394,7 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
         </View>
       )}
       <View style={{ flexDirection: 'row' }}>
-        <Pressable style={{ flex: 1, height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
+        <Pressable {...pr.panHandlers} {...(Platform.OS === 'web' ? { onWheel } as object : {})} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={height}>
