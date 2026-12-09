@@ -22,9 +22,9 @@ export const isFullWidget = (it: { m: string; v: number }) => {
   return !!m && (m.wide ?? (m.special ? [1, 2] : [4, 5])).includes(it.v);
 };
 
-/** Grade padrão: os widgets das métricas que o aparelho já mediu alguma vez. */
-export const defaultWidgets = (days: DayHealth[]): DashItem[] =>
-  DEFAULT_DASH.filter((x) => days.some((d) => d[x.has] != null)).map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
+/** Grade padrão: todas as métricas, na ordem do Rod (com ou sem dado; a pessoa arruma depois). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const defaultWidgets = (_days: DayHealth[]): DashItem[] => DEFAULT_DASH.map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
 
 /**
  * Ordem antiga da tela Hoje ('tiles' = onde ficava a grade de widgets).
@@ -49,9 +49,8 @@ export function dashboardOf(h: { dash?: DashItem[]; days: DayHealth[]; layout: H
     const base = defaultWidgets(h.days).filter((w) => !hidden.includes(w.m));
     return applyOrder(base.map((w) => w.m), old(h.layout.tileOrder)).map((m) => base.find((w) => w.m === m)!).filter(Boolean);
   })();
-  // Quem tinha o cartão Sinais vitais na ordem antiga continua com ele (só o painel novo sai sem)
-  const cards = h.layout.order.includes('vitals') ? [...DEFAULT_CARDS.slice(0, 3), 'vitals', ...DEFAULT_CARDS.slice(3)] : DEFAULT_CARDS;
-  return applyOrder(cards, h.layout.order)
+  // Sinais vitais fora da tela Hoje (Rod, 2026-12-09), também para quem tinha na ordem antiga; continua em Adicionar widget
+  return applyOrder(DEFAULT_CARDS, h.layout.order.filter((id) => id !== 'vitals'))
     .filter((id) => id === 'tiles' || !h.layout.hidden.includes(id))
     .flatMap((id) => (id === 'tiles' ? widgets : [{ id: `c-${id}`, m: `${CARD_PREFIX}${id}`, v: 1 }]));
 }

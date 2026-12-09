@@ -384,8 +384,23 @@ export const itemIcon = (m: string) => cardOf(m)?.icon ?? METRIC(m)?.icon ?? 'sq
 export const hasDataFor = (m: MetricDef, c: Ctx) => !m.build(c).noData || m.special === 'goals' || m.special === 'day24';
 
 /** Grade padrão da tela Hoje: os medidores principais primeiro. `has` = campo que precisa ter sido medido alguma vez. */
-export const DEFAULT_DASH: { m: string; v: number; has: keyof DayHealth }[] = ([
-  ['stress', 'hrv'], ['hrv', 'hrv'], ['steps', 'steps'], ['distance', 'distanceM'], ['heart', 'avgHr'], ['vo2', 'vo2max'],
-  ['sleep', 'sleepMin'], ['rhr', 'restingHr'], ['activeCal', 'activeKcal'], ['calories', 'totalKcal'], ['floors', 'floors'],
-  ['active', 'exerciseMin'], ['spo2', 'spo2'], ['resp', 'respRate'], ['weight', 'weightKg'], ['bodyfat', 'bodyFatPct'],
-] as const).map(([m, has]) => ({ m, v: 2, has }));
+/**
+ * Painel padrão (ordem do Rod, 2026-12-09): em pares de meia largura, todos na variação 2 (medidor + gráfico).
+ * Depois dos pares, todas as outras métricas do catálogo, para a pessoa arrumar ou tirar (Metas não: o cartão Metas já está no painel). Mostra todos, com ou sem dado.
+ */
+export const DEFAULT_DASH: { m: string; v: number }[] = [
+  ['sleep', 2], ['heart', 2],
+  ['stress', 2], ['bp', 2],
+  ['rhr', 2], ['hrv', 2],
+  ['spo2', 2], ['resp', 2],
+  ['vo2', 2], ['sleepScore', 2],
+  ['steps', 2], ['distance', 2],
+  ['floors', 2], ['active', 2],
+  ['calories', 2], ['activeCal', 2],
+  ['weight', 2], ['bodyfat', 2],
+  ['readiness', 2], ['load', 2],
+  ['bodywater', 2], ['bmi', 2],
+  ['bmr', 2], ['muscle', 2],
+  ['bodyenergy', 2], ['hydration', 2],
+  ['pai', 2], ['day24', 3],
+].map(([m, v]) => ({ m: m as string, v: v as number }));
