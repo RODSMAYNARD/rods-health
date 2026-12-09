@@ -668,6 +668,82 @@ export function DayChart({ points, color, height = 180, unit = '' }: { points: {
   );
 }
 
+/** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
+ * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0 }: {
+  data: { label: string; value?: number | null }[]; color: string; height?: number; unit?: string; band?: [number, number]; dec?: number;
+}) {
+  const [w, setW] = useState(0);
+  const [pick, setPick] = useState<number | null>(null);
+  const vs = data.map((d) => d.value).filter((v): v is number => v != null && isFinite(v));
+  if (!vs.length) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
+  const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
+  const mn = Math.min(...vs, band?.[0] ?? Infinity), mx = Math.max(...vs, band?.[1] ?? -Infinity);
+  const raw = Math.max(1, (mx - mn) / 4);
+  const step = [1, 2, 5, 10, 20, 50, 100].find((s) => s >= raw) ?? 100;
+  const lo = Math.floor((mn - step * 0.5) / step) * step, hi = Math.ceil((mx + step * 0.5) / step) * step;
+  const yTicks: number[] = []; for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3));
+  const n = data.length;
+  const X = (i: number) => (n <= 1 ? w / 2 : (i / (n - 1)) * w);
+  const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
+  // Trechos contínuos (um dia sem dado quebra a linha)
+  const runs: [number, number][][] = []; let cur: [number, number][] = [];
+  data.forEach((d, i) => { if (d.value != null && isFinite(d.value)) cur.push([X(i), Y(d.value)]); else if (cur.length) { runs.push(cur); cur = []; } });
+  if (cur.length) runs.push(cur);
+  // Um ponto por dia: linha reta entre os dias (a curva suave inventava picos entre eles)
+  const seg = (r: [number, number][]) => r.map(([x, y], k) => `${k ? 'L' : 'M'}${x},${y}`).join(' ');
+  const onTap = (x: number) => {
+    if (!w) return;
+    let i = Math.round((Math.max(0, Math.min(w, x)) / w) * (n - 1));
+    for (let k = 0; k < n && data[i]?.value == null; k++) { if (data[i - k]?.value != null) { i = i - k; break; } if (data[i + k]?.value != null) { i = i + k; break; } }
+    setPick(pick === i ? null : i);
+  };
+  const p = pick != null ? data[pick] : null;
+  const AX = 30;
+  const labelIdx = n > 1 ? [0, Math.round((n - 1) / 2), n - 1] : [0];
+  return (
+    <View style={{ gap: 8 }}>
+      <PlainText testID="period-pick" style={{ fontSize: 13, fontWeight: '700', color: colors.text, minHeight: 18 }}>
+        {p?.value != null ? <>{fmtNum(p.value, dec)} {unit} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {p.label}</PlainText></> : <PlainText style={{ fontWeight: '400', color: colors.muted }}>{tr('Average')} {fmtNum(avg, dec)} {unit}</PlainText>}
+      </PlainText>
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ width: AX, height }}>
+          {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{fmtNum(v, step < 1 ? 1 : 0)}</PlainText>)}
+        </View>
+        <Pressable style={{ flex: 1, height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="period-chart">
+          {w > 0 && (
+            <View style={{ pointerEvents: 'none' }}>
+              <Svg width={w} height={height}>
+                <Defs><LinearGradient id="pcFill" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0.2} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
+                {yTicks.map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
+                {band && <Rect x={0} y={Y(band[1])} width={w} height={Math.max(1, Y(band[0]) - Y(band[1]))} fill={color} opacity={0.1} />}
+                {runs.map((r, i) => (r.length > 1
+                  ? <Fragment key={i}><Path d={`${seg(r)} L${r[r.length - 1][0]},${height} L${r[0][0]},${height} Z`} fill="url(#pcFill)" /><Path d={seg(r)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{n <= 31 && r.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={color} />)}</Fragment>
+                  : <Circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={color} />))}
+                <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />
+                {p?.value != null && <><Line x1={X(pick!)} x2={X(pick!)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={X(pick!)} cy={Y(p.value)} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} /></>}
+              </Svg>
+            </View>
+          )}
+        </Pressable>
+      </View>
+      <View style={{ height: 14, marginLeft: AX }}>
+        {w > 0 && labelIdx.map((i, k) => (
+          <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 60, X(i) - 30)), width: 60, textAlign: k === 0 ? 'left' : k === labelIdx.length - 1 ? 'right' : 'center', fontSize: 11, color: colors.muted }}>{data[i].label}</PlainText>
+        ))}
+      </View>
+      {band && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ width: 12, height: 8, borderRadius: 2, backgroundColor: color, opacity: 0.25 }} />
+          <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Typical range')} {fmtNum(band[0])}–{fmtNum(band[1])} {unit} · {tr('your 30-day average')}</PlainText>
+          <View style={{ width: 14, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: color, marginLeft: 6 }} />
+          <Text style={{ fontSize: 11, color: colors.muted }}>Average</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 /** Aviso de dados de exemplo / sem conexão (topo das telas de saúde). */
 export function HealthNotice({ isSample, onPress }: { isSample: boolean; onPress: () => void }) {
   return (

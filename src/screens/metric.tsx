@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Delta, DayChart, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { Delta, DayChart, PeriodChart, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, routes, tr } from '../host';
@@ -196,8 +196,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
         <HCard>
-          <TrendChart key={`${id}-${range}`} data={data} kind="line" color={m.color} band={band} format={(x: number) => fmtNum(x, m.dec ?? 0)} unit={m.unit ? ` ${m.unit}` : ''} />
-          {band && <Text style={{ fontSize: 12, color: colors.muted }}>{`${tr('Typical range: your 30-day average')} ±${Math.round((m.band ?? 0) * 100)}%.`}</Text>}
+          <PeriodChart key={`${id}-${range}`} data={data} color={m.color} band={band} unit={m.unit} dec={m.dec} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
             <Stat label="Min" value={xs.length ? fmt(Math.min(...xs)) : undefined} unit={m.unit} />
