@@ -164,6 +164,15 @@ export default function SleepScreen() {
   const week = lastKeys(7, ref).map((k) => byDate.get(k)).filter((d): d is DayHealth => !!d && (d.sleepMin ?? 0) > 0);
   // Dívida = saldo das 7 noites: o que faltou menos o que passou da meta (nunca negativa)
   const debt = week.length ? Math.max(0, week.reduce((s, d) => s + (goal - d.sleepMin!), 0)) : undefined;
+  // Dicas pelo dado da pessoa (Rod, 2026-12-09): até 2, na ordem do que mais pesa; sem nada a apontar, as gerais
+  const fill = (t: string, v: string) => tr(t).replace('{n}', v);
+  const tips: { icon: IconName; title: string; text?: string }[] = [];
+  if (debt != null && debt >= 120) tips.push({ icon: 'hourglass-outline', title: fill('You owe {n} of sleep this week.', sleepTxt(debt)), text: tr('Add 30 to 60 minutes a night until it is gone.') });
+  if (consistency != null && consistency > 20) tips.push({ icon: 'alarm-outline', title: fill('Your bedtime varies by ±{n} min.', fmtNum(consistency)), text: avgBed != null ? fill('Try going to bed by {n} for the next 3 nights.', fmtMinOfDay(Math.round(avgBed / 15) * 15 % 1440)) : undefined });
+  if (avgSleep != null && goal - avgSleep >= 30 && tips.length < 2) tips.push({ icon: 'bed-outline', title: fill('You sleep {n} less than your goal.', sleepTxt(goal - avgSleep)), text: tr('Go to bed a little earlier, 15 minutes at a time.') });
+  if (avgDeep != null && avgSleep && avgDeep / avgSleep < 0.13 && tips.length < 2) tips.push({ icon: 'cafe-outline', title: tr('Deep sleep is below the typical range.'), text: tr('Finish hard training and caffeine a few hours before bed.') });
+  tips.splice(2);
+  if (!tips.length) TIPS.forEach((t) => tips.push({ icon: t.icon, title: tr(t.text) }));
   const sleepBars = keys.map((k) => { const d = byDate.get(k); return { label: String(Number(k.slice(8))), value: d?.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null }; });
   const scorePts = keys.map((k) => ({ label: String(Number(k.slice(8))), value: sleepScore(byDate.get(k), goal) }));
   const avgScore = avg(scorePts.map((p) => p.value).filter((v): v is number => v != null));
@@ -280,10 +289,13 @@ export default function SleepScreen() {
 
         <HTitle title="Sleep tips" />
         <HCard>
-          {TIPS.map((t) => (
-            <View key={t.text} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-              <Ionicons name={t.icon} size={18} color={MC.sleep} style={{ marginTop: 1 }} />
-              <Text style={{ flex: 1, color: colors.text }}>{t.text}</Text>
+          {tips.map((t) => (
+            <View key={t.title} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+              <Ionicons name={t.icon} size={18} color={MC.sleep} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <PlainText style={{ fontWeight: '700', color: colors.text }}>{t.title}</PlainText>
+                {!!t.text && <PlainText style={{ fontSize: 13, color: colors.muted }}>{t.text}</PlainText>}
+              </View>
             </View>
           ))}
           <Text style={{ fontSize: 12, color: colors.muted }}>Not a medical device. Talk to a doctor about concerns.</Text>
