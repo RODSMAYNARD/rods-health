@@ -229,15 +229,6 @@ export default function Activity() {
           </>
         )}
 
-        {/* PAI (ainda sem fonte real: hoje só os dados de exemplo preenchem) */}
-        {rows.some((r) => r.d?.pai != null) && (
-          <>
-            <HTitle title="PAI" right={today?.pai != null ? <TitleRight>{fmtN(today.pai)}</TitleRight> : undefined} />
-            <HCard>
-              <TrendChart data={series((d) => d.pai)} kind="bar" color={MC.pai} goal={100} format={fmtN} />
-            </HCard>
-          </>
-        )}
 
         {hourData && (
           <>

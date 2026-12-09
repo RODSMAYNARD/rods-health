@@ -1,6 +1,6 @@
 /**
  * Catálogo de widgets da Saúde: para cada métrica, monta o `WSpec` do dia escolhido a partir dos dados do aparelho.
- * Sem dado = valor "–" e faixa vazia (nunca 0 inventado). Estresse, prontidão, carga de treino e PAI são indicadores NOSSOS (não médicos).
+ * Sem dado = valor "–" e faixa vazia (nunca 0 inventado). Estresse, prontidão e carga de treino são indicadores NOSSOS (não médicos).
  */
 import { fmtSleep, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC, STATUS_COLOR } from './kit';
@@ -340,7 +340,6 @@ export const METRICS: MetricDef[] = [
   { id: 'muscle', label: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', to: '/health/metric?id=muscle', build: (c) => simple(c, (d) => (d.muscleKg != null ? c.toWeight(d.muscleKg) : undefined), { label: tr('Muscle'), icon: 'barbell-outline', color: '#0EA5E9', unit: c.units.weight }, { dec: 1, lo: c.toWeight(25), hi: c.toWeight(50), kind: 'line' }) },
   { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health/metric?id=bodyenergy', build: (c) => simple(c, (d) => d.bodyEnergy, { label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%' }, { lo: 0, hi: 100, kind: 'bars' }) },
   { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health/metric?id=hydration', build: (c) => simple(c, (d) => d.hydrationL, { label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L' }, { dec: 1, lo: 0, hi: 3, kind: 'bars' }) },
-  { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/metric?id=pai', build: (c) => simple(c, (d) => d.pai, { label: 'PAI', icon: 'walk-outline', color: '#1E6BF0' }, { lo: 0, hi: 100, kind: 'bars', goal: 100 }) },
   { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/metric?id=bp', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },
   { id: 'goals', label: 'Goals', icon: 'checkmark-done', color: G.green, to: '/health', special: 'goals', variants: 3, variantNames: ['Large rings', 'Rings and list', 'Compact'], wide: [1, 2], build: () => NO({ label: tr('Goals'), icon: 'checkmark-done', color: G.green }) },
@@ -428,5 +427,5 @@ export const DEFAULT_DASH: { m: string; v: number }[] = [
   ['bodywater', 2], ['bmi', 2],
   ['bmr', 2], ['muscle', 2],
   ['bodyenergy', 2], ['hydration', 2],
-  ['pai', 2], ['day24', 1],
+  ['day24', 1],
 ].map(([m, v]) => ({ m: m as string, v: v as number }));

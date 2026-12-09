@@ -63,7 +63,9 @@ export const UNIFIED = '__unified';
  * Painel da tela Hoje = UMA lista (cartões e widgets juntos), na ordem em que aparecem. Quem ainda tem o formato antigo
  * (ordem/ocultos dos cartões em `layout` e os widgets em `dash`) é convertido aqui, sem perder o que já tinha arrumado.
  */
-export function dashboardOf(h: { dash?: DashItem[]; days: DayHealth[]; layout: HomeLayout }): DashItem[] {
+export function dashboardOf(h0: { dash?: DashItem[]; days: DayHealth[]; layout: HomeLayout }): DashItem[] {
+  // Métricas que saíram do catálogo (ex.: PAI, 2026-12-09) somem do painel salvo, sem deixar buraco
+  const h = { ...h0, dash: h0.dash?.filter((w) => w.m.startsWith(CARD_PREFIX) || !!METRIC(w.m)) };
   if (h.dash && (h.layout.order.includes(UNIFIED) || h.dash.some((w) => w.m.startsWith(CARD_PREFIX)))) return h.dash;
   // Sem painel salvo: os indicadores da Hoje antiga seguem a ordem e os ocultos que a pessoa tinha (ids antigos -> métricas)
   const OLD: Record<string, string> = { avghr: 'heart', kcal: 'activeCal', move: 'activeCal', total: 'calories', fat: 'bodyfat', exercise: 'active' };

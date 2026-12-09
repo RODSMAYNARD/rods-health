@@ -181,12 +181,7 @@ export const METRICS: Record<string, Metric> = {
     about: ['Water you logged in the day.', 'A common target is about 2 to 3 L a day, more on training days and in heat.'],
     related: ['bodywater', 'calories', 'steps'],
   },
-  pai: {
-    title: 'PAI', icon: 'walk-outline', color: MC.pai, unit: '', bars: { color: (v) => (v >= 100 ? MC.pai : MC.pai + '99'), ticks: [50, 100] },
-    value: (d) => d.pai,
-    about: ['Personal Activity Intelligence: points for raising your heart rate over the last 7 days.', 'Keeping 100 or more is linked to a healthier heart. Hard sessions earn more than easy ones.'],
-    related: ['hr', 'rhr', 'steps'],
-  },
+
   spo2: {
     title: 'Blood oxygen', icon: 'water', color: MC.spo2, unit: '%', fixedBand: [95, 100], domain: [85, 100], ticks: [90, 95],
     value: (d) => d.spo2,
