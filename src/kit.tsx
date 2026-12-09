@@ -270,7 +270,7 @@ export const STAGE_COLOR: Record<SleepSeg['s'], string> = { awake: MC.awake, rem
 const STAGE_ROW: Record<SleepSeg['s'], number> = { awake: 0, rem: 1, light: 2, deep: 3 };
 
 /** Hipnograma: estágios da noite ao longo do tempo (uma faixa por estágio). Toque mostra o estágio e o horário. */
-export function Hypnogram({ segs, height = 120, hr, spo2, spo2Pts }: { segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[] }) {
+export function Hypnogram({ segs, height = 180, hr, spo2, spo2Pts }: { segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[] }) {
   const [w, setW] = useState(0);
   // Uma linha por vez sobre o hipnograma (ligar uma desliga a outra), com a escala dela à direita
   const [ov, setOv] = useState<'hr' | 'o2' | null>(null);
