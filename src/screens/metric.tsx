@@ -8,7 +8,7 @@ import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
-import { priorBase, usualRange } from '../core/detail';
+import { headlineDay, priorBase, usualRange } from '../core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
 import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
@@ -713,9 +713,9 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const rd = (x: number) => { const k = 10 ** (m.dec ?? 0); return Math.round(x * k) / k; };
   const val = (d?: DayHealth) => (d ? m.value(d, c) : undefined);
 
-  // Valor do dia escolhido na Hoje (ou a leitura mais recente até ele)
+  // Valor do dia escolhido (o mesmo do gráfico do dia); só métrica esparsa usa a leitura mais recente até ele
   const ref = h.selDate;
-  const latest = [...h.days].reverse().find((d) => d.date <= ref && isNum(val(d)));
+  const latest = headlineDay(h.days, ref, val, !!m.sparse);
   const v = val(latest);
   const prior30 = latest ? h.days.filter((d) => d.date < latest.date && d.date >= shiftKey(latest.date, -30)).map(val).filter(isNum) : [];
   const avg30 = prior30.length >= 3 ? mean(prior30) : undefined;
