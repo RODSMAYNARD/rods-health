@@ -393,7 +393,9 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
           <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(sel.a)}–{clock(sel.b)} · {Math.round((sel.b - sel.a) / 60000)} min</Text>
         </View>
       )}
-      <View style={{ flexDirection: 'row' }}>
+      {/* Unidade da escala em cima da coluna dos números, fora do gráfico */}
+      {line && <PlainText style={{ alignSelf: 'flex-end', width: AX, paddingLeft: 6, marginBottom: -2, fontSize: 11, fontWeight: '600', color: colors.muted }}>{line.unit}</PlainText>}
+      <View style={{ flexDirection: 'row', marginTop: line ? 4 : 0 }}>
         <Pressable {...pr.panHandlers} {...(Platform.OS === 'web' ? { onWheel } as object : {})} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
@@ -432,7 +434,6 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
             {line.ticks.map((v) => (
               <PlainText key={v} style={{ position: 'absolute', left: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>
             ))}
-            <PlainText style={{ position: 'absolute', left: 6, top: Y(line.ticks[0]) + 7, fontSize: 10, color: colors.faint }}>{line.unit}</PlainText>
           </View>
         )}
       </View>
