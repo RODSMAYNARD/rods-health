@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
+import { Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
 import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
@@ -152,14 +152,12 @@ export default function SleepScreen() {
   const rangeNights = keys.map((k) => byDate.get(k)).filter((d): d is DayHealth => !!d && (d.sleepMin ?? 0) > 0);
   const staged = rangeNights.filter(hasBreakdown);
   const avgSleep = avg(rangeNights.map((d) => d.sleepMin!));
-  const stagedSleep = avg(staged.map((d) => d.sleepMin!));
   const avgDeep = avg(staged.map((d) => d.deepMin ?? 0));
   const avgRem = avg(staged.map((d) => d.remMin ?? 0));
   // Leve: o que a noite registrou; sem o número, o que sobra do sono depois de profundo e REM
   const avgLight = avg(staged.map((d) => d.lightMin ?? Math.max(0, d.sleepMin! - (d.deepMin ?? 0) - (d.remMin ?? 0))));
   // Acordado: só noites que registraram esse número (ausente não vira 0 falso).
   const avgAwake = avg(staged.filter((d) => d.awakeMin != null).map((d) => d.awakeMin!));
-  const ofSleep = (x?: number) => (x != null && stagedSleep ? `${fmtNum((x / stagedSleep) * 100)}% ${tr('of sleep')}` : undefined);
   const avgBed = clockMean(rangeNights.filter((d) => d.bedtime != null).map((d) => d.bedtime!));
   const avgWake = clockMean(rangeNights.filter((d) => d.wakeTime != null).map((d) => d.wakeTime!));
   const consistency = bedtimeConsistency(rangeNights, Math.max(1, rangeNights.length));
@@ -222,17 +220,63 @@ export default function SleepScreen() {
           title="Averages"
           right={<Text style={{ fontSize: 13, color: colors.muted }}>{rangeNights.length} {rangeNights.length === 1 ? 'night' : 'nights'}</Text>}
         />
-        <KpiGrid>
-          <KpiTile icon="moon" color={MC.sleep} label="Time asleep" value={sleepTxt(avgSleep)} sub={`${tr('Sleep goal')} ${fmtSleep(goal)}`} testID="sleep-avg" />
-          <KpiTile icon="cloudy-night" color={MC.deep} label="Deep" value={sleepTxt(avgDeep)} sub={ofSleep(avgDeep)} />
-          <KpiTile icon="partly-sunny-outline" color={MC.light} label="Light sleep" value={sleepTxt(avgLight)} sub={ofSleep(avgLight)} />
-          <KpiTile icon="sparkles" color={MC.rem} label="REM" value={sleepTxt(avgRem)} sub={ofSleep(avgRem)} />
-          <KpiTile icon="eye-outline" color={MC.awake} label="Awake" value={avgAwake != null && avgAwake < 60 ? `${fmtNum(Math.round(avgAwake))} min` : sleepTxt(avgAwake)} sub={avgAwake != null ? tr('per night') : undefined} />
-          <KpiTile icon="bed-outline" color={MC.deep} label="Bedtime" value={fmtMinOfDay(avgBed)} />
-          <KpiTile icon="sunny-outline" color={MC.calories} label="Wake-up" value={fmtMinOfDay(avgWake)} />
-          <KpiTile icon="time-outline" color={MC.sleep} label="Consistency" value={consistency != null ? `±${fmtNum(consistency)}` : '–'} unit={consistency != null ? 'min' : undefined} sub={tr('Bedtime variation')} />
-          <KpiTile icon="hourglass-outline" color={MC.awake} label="Sleep debt" value={sleepTxt(debt)} sub={tr('Last 7 nights')} testID="sleep-debt" />
-        </KpiGrid>
+        {/* Médias em 3 grupos (Rod, 2026-12-09): duração + dívida, horários, estágios */}
+        <HCard>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Duration</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }} testID="sleep-avg">
+              <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>Asleep per night</Text>
+              <BigDuration min={avgSleep} />
+              <PlainText numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>
+                {tr('goal')} {fmtSleep(goal)}{avgSleep != null && goal - avgSleep >= 1 ? ` · ${tr('short by')} ${sleepTxt(goal - avgSleep)}` : ''}
+              </PlainText>
+            </View>
+            {debt != null && (
+              <View testID="sleep-debt" style={{ alignItems: 'flex-end', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: debt > 0 ? colors.warnSoft : colors.successSoft }}>
+                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.text }}>Sleep debt</Text>
+                <PlainText numberOfLines={1} style={{ fontSize: 20, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{debt > 0 ? sleepTxt(debt) : '0h 00m'}</PlainText>
+                <Text numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>Last 7 nights</Text>
+              </View>
+            )}
+          </View>
+        </HCard>
+
+        <HCard>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Schedule</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+            <View style={{ gap: 2 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Ionicons name="moon" size={13} color={MC.sleep} /><Text style={{ fontSize: 12, color: colors.muted }}>Bedtime</Text></View>
+              <PlainText style={{ fontSize: 20, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtMinOfDay(avgBed)}</PlainText>
+            </View>
+            <View style={{ flex: 1, height: 2, borderRadius: 1, backgroundColor: colors.border, marginBottom: 12 }} />
+            <View style={{ gap: 2, alignItems: 'flex-end' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Text style={{ fontSize: 12, color: colors.muted }}>Wake-up</Text><Ionicons name="sunny" size={13} color={MC.calories} /></View>
+              <PlainText style={{ fontSize: 20, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtMinOfDay(avgWake)}</PlainText>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: colors.bg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 }}>
+            <Text numberOfLines={1} style={{ fontSize: 13, color: colors.text }}>Consistency</Text>
+            <PlainText numberOfLines={1} style={{ flexShrink: 1, fontSize: 13, color: colors.muted }}>
+              <PlainText style={{ fontWeight: '700', color: colors.text }}>{consistency != null ? `±${fmtNum(consistency)} min` : '–'}</PlainText> {tr('at bedtime')}
+            </PlainText>
+          </View>
+        </HCard>
+
+        {staged.length > 0 && (
+          <HCard>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Stages per night</Text>
+            <StackBar parts={[{ value: avgDeep ?? 0, color: STAGE_COLOR.deep }, { value: avgLight ?? 0, color: STAGE_COLOR.light }, { value: avgRem ?? 0, color: STAGE_COLOR.rem }, { value: avgAwake ?? 0, color: STAGE_COLOR.awake }]} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 16 }}>
+              {([['deep', 'Deep', avgDeep], ['light', 'Light sleep', avgLight], ['rem', 'REM', avgRem], ['awake', 'Awake', avgAwake]] as const).map(([k, l, v]) => (
+                <View key={k} style={{ width: '46%', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: STAGE_COLOR[k] }} />
+                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: colors.text }}>{l}</Text>
+                  <PlainText numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{v != null && v < 60 ? `${fmtNum(Math.round(v))} min` : sleepTxt(v)}</PlainText>
+                </View>
+              ))}
+            </View>
+          </HCard>
+        )}
 
         <HTitle title="Sleep tips" />
         <HCard>
