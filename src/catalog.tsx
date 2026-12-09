@@ -111,7 +111,7 @@ function helpers(c: Ctx) {
   return { byDate, day, week, wl, w7, upto, l30, span, usual, stat, vital, delta30, asOf };
 }
 
-const stressOf = (days: DayHealth[], d: DayHealth) => {
+export const stressOf = (days: DayHealth[], d: DayHealth) => {
   const prior = days.filter((x) => x.date < d.date).slice(-14);
   const hs = prior.map((x) => x.hrv).filter(num), rs = prior.map((x) => x.restingHr).filter(num);
   const hb = mean(hs), rb = mean(rs);
@@ -119,8 +119,8 @@ const stressOf = (days: DayHealth[], d: DayHealth) => {
   const rDev = d.restingHr != null && rb ? (d.restingHr - rb) / rb : 0;
   return Math.round(Math.max(0, Math.min(100, 35 + 120 * ((hb - d.hrv) / hb) + 150 * rDev)));
 };
-const stressName = (v: number) => (v < 25 ? 'Relaxed' : v < 50 ? 'Balanced' : v < 75 ? 'Moderate stress' : 'High stress');
-const stressCol = (v: number) => (v < 25 ? G.blue : v < 50 ? G.green : v < 75 ? G.amber : G.deepRed);
+export const stressName = (v: number) => (v < 25 ? 'Relaxed' : v < 50 ? 'Balanced' : v < 75 ? 'Moderate stress' : 'High stress');
+export const stressCol = (v: number) => (v < 25 ? G.blue : v < 50 ? G.green : v < 75 ? G.amber : G.deepRed);
 
 /** Cartão com as leituras do relógio: gráfico de 00 a 24 h e o tempo em cada estado. */
 const bandStress = (c: Ctx, d: StressDay): WSpec => {
@@ -161,7 +161,7 @@ function simple(c: Ctx, f: (d: DayHealth) => number | undefined, base: Pick<WSpe
 }
 
 export const METRICS: MetricDef[] = [
-  { id: 'stress', label: 'Stress', icon: 'happy-outline', color: G.green, to: '/health/heart', variants: 9, wide: [4, 5, 9],
+  { id: 'stress', label: 'Stress', icon: 'happy-outline', color: G.green, to: '/health/metric?id=stress', variants: 9, wide: [4, 5, 9],
     // 1–5 = as variações de sempre; 6–9 = pedidas pelo Rod (2026-12-07) a partir das referências do relógio
     variantNames: ['Gauge', 'Gauge and chart', 'Value and range', 'Wide', 'Large', 'Progress arc', 'Time in each state', 'Value and chart', 'Gauge with time in each state'],
     settings: () => [{ id: 'value', label: 'Value', kind: 'choice', icon: 'time-outline', def: 'Latest value', hint: 'Which stress reading the widget shows',
@@ -185,7 +185,7 @@ export const METRICS: MetricDef[] = [
       dist: cnt.map((k, i) => ({ v: k, color: sc[i] })), legendNote: tr('Last 7 days'), arcColor: v != null ? stressCol(v) : undefined,
       stats: [] };
   } },
-  { id: 'hrv', label: 'HRV', icon: 'pulse', color: MC.hrv, to: '/health/heart', build: (c) => {
+  { id: 'hrv', label: 'HRV', icon: 'pulse', color: MC.hrv, to: '/health/metric?id=hrv', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.hrv, 0.2);
     return { label: tr('HRV'), icon: 'pulse', color: G.green, value: n(h.day?.hrv), unit: 'ms', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.hrv == null,
       series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }], vital: h.vital((d) => d.hrv, 0.2) };
@@ -206,7 +206,7 @@ export const METRICS: MetricDef[] = [
       stats: [{ v: n(h.day?.steps), l: tr('Steps') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }] };
   } },
   { id: 'heart', label: 'Heart rate', short: 'Rate', // o coração já diz que é cardíaca (Rod)
-    icon: 'heart', color: MC.heart, to: '/health/heart', build: (c) => {
+    icon: 'heart', color: MC.heart, to: '/health/metric?id=hr', build: (c) => {
     const h = helpers(c), v = h.day?.avgHr;
     const line = c.isToday && c.today?.date === c.sel && c.today.hr.length > 3 ? c.today.hr.map((p) => p.bpm) : undefined;
     const zones: Zone[] = [{ to: 0.2, color: '#9CA3AF' }, { to: 0.4, color: G.blue }, { to: 0.6, color: G.green }, { to: 0.8, color: G.amber }, { to: 1, color: G.red }];
@@ -215,7 +215,7 @@ export const METRICS: MetricDef[] = [
       series: line ? { kind: 'area', data: line, goal: h.day?.restingHr, labels: ['00', '06', '12', '18', '24'] } : { kind: 'bars', data: h.w7((d) => d.avgHr), labels: h.wl },
       stats: [{ v: `${n(v)} bpm`, l: '' }, { v: `${n(h.day?.restingHr)} bpm`, l: tr('Resting') }, { v: `${n(h.day?.minHr)} bpm`, l: tr('Minimum') }, { v: `${n(h.day?.maxHr)} bpm`, l: tr('Maximum') }] };
   } },
-  { id: 'rhr', label: 'Resting HR', icon: 'heart', color: MC.heart, to: '/health/heart', build: (c) => {
+  { id: 'rhr', label: 'Resting HR', icon: 'heart', color: MC.heart, to: '/health/metric?id=rhr', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.restingHr, 0.1);
     return { label: tr('Resting HR'), icon: 'heart', color: MC.heart, value: n(h.day?.restingHr), unit: 'bpm', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.restingHr == null,
       series: { kind: 'bars', data: h.w7((d) => d.restingHr), labels: h.wl, band: s.band }, stats: [{ v: `${n(h.day?.restingHr)} bpm`, l: '' }], vital: h.vital((d) => d.restingHr, 0.1) };
@@ -289,7 +289,7 @@ export const METRICS: MetricDef[] = [
     return { asOf: h.asOf(last), label: tr('Body fat'), short: tr('Body fat'), icon: 'scale-outline', color: G.green, value: n(v, 1), unit: '%', noData: v == null, status: v != null ? { text: tr(v < 25 ? 'Healthy' : 'High'), color: v < 25 ? G.green : G.red } : undefined,
       frac: v != null ? Math.min(1, v / 40) : undefined, bar: { zones, at: v != null ? Math.min(1, v / 40) : undefined }, series: { kind: 'line', data: h.l30((d) => d.bodyFatPct), labels: h.span() }, stats: [] };
   } },
-  { id: 'vo2', label: 'VO₂ max', icon: 'speedometer', color: '#10B981', to: '/health/heart',
+  { id: 'vo2', label: 'VO₂ max', icon: 'speedometer', color: '#10B981', to: '/health/metric?id=vo2',
     // O sistema ainda não separa o VO₂ por esporte: o ajuste fica guardado para quando o dado vier separado
     settings: () => [{ id: 'sport', label: 'Sport', kind: 'choice', icon: 'fitness-outline', def: 'Any sport', options: ['Any sport', 'Running VO₂ max', 'Cycling VO₂ max'] }],
     build: (c) => {

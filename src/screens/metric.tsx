@@ -1,0 +1,206 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { Header, PlainText, Screen, Text } from '../host';
+import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
+import { colors, locale, routes, tr } from '../host';
+import { MockBand } from '../mock';
+import { StressCard } from '../stressCard';
+import { stressCol, stressName, stressOf } from '../catalog';
+
+/**
+ * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
+ * Modelo único: valor do dia + status, abas de período, gráfico com a faixa típica, média/mín./máx. vs período anterior,
+ * "o que é" e atalhos para as métricas vizinhas. Cada métrica é só uma entrada em METRICS.
+ */
+
+type Ctx = { days: DayHealth[] };
+type Status = { text: string; color: string };
+type Metric = {
+  title: string; icon: IconName; color: string; unit: string; dec?: number;
+  /** true = subir é bom; false = descer é bom; undefined = neutro (seta sem cor). */
+  better?: boolean;
+  /** Faixa típica = média de 30 dias ± esta fração. */
+  band?: number;
+  value: (d: DayHealth, c: Ctx) => number | undefined;
+  status?: (v: number, avg?: number) => Status | undefined;
+  about: string[];
+  related: string[];
+  extra?: (c: { h: ReturnType<typeof useHealth>; range: RangeId }) => ReactNode;
+};
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
+const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : undefined);
+const shiftKey = (k: string, n: number) => { const d = new Date(`${k}T12:00:00`); d.setDate(d.getDate() + n); return dayKey(d); };
+const shortDate = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+const dayLabel = (k: string) => (k === todayKey() ? tr('Today') : k === shiftKey(todayKey(), -1) ? tr('Yesterday') : shortDate(k));
+
+/** Status pela faixa típica (média ± fração): dentro, acima ou abaixo do seu normal. */
+const vsNormal = (frac: number, better?: boolean) => (v: number, avg?: number): Status | undefined => {
+  if (avg == null) return undefined;
+  const hi = v > avg * (1 + frac), lo = v < avg * (1 - frac);
+  if (!hi && !lo) return { text: tr('Within your normal range'), color: '#22C55E' };
+  const good = better == null ? undefined : hi === better;
+  return { text: tr(hi ? 'Above your normal' : 'Below your normal'), color: good == null ? colors.text : good ? '#22C55E' : '#F59E0B' };
+};
+const VO2_BANDS = [{ l: 'Low', c: '#FF453A' }, { l: 'Below average', c: '#FF9F0A' }, { l: 'Average', c: '#FFD60A' }, { l: 'Good', c: '#30D158' }, { l: 'Excellent', c: '#0A84FF' }];
+const vo2Band = (v: number) => (v < 35 ? 0 : v < 42 ? 1 : v < 50 ? 2 : v <= 55 ? 3 : 4);
+
+export const METRICS: Record<string, Metric> = {
+  hrv: {
+    title: 'HRV', icon: 'pulse', color: MC.hrv, unit: 'ms', better: true, band: 0.15,
+    value: (d) => d.hrv, status: vsNormal(0.15, true),
+    about: ['Heart rate variability is the small change in time between heartbeats, measured while you sleep.', 'Higher than your usual often means you recovered well. Compare only with yourself: iPhone measures SDNN and Android RMSSD.'],
+    related: ['rhr', 'stress', 'hr'],
+  },
+  rhr: {
+    title: 'Resting HR', icon: 'heart', color: MC.heart, unit: 'bpm', better: false, band: 0.05,
+    value: (d) => d.restingHr, status: vsNormal(0.05, false),
+    about: ['Your heart rate while fully at rest.', 'A lower trend usually comes with better fitness. A jump of several beats can mean stress, illness or a hard training day.'],
+    related: ['hrv', 'hr', 'stress'],
+  },
+  hr: {
+    title: 'Heart rate', icon: 'heart', color: MC.heart, unit: 'bpm',
+    value: (d) => d.avgHr,
+    about: ['Your average heart rate across the day.', 'It rises with activity, heat, caffeine and stress, so look at the trend, not one day.'],
+    related: ['rhr', 'hrv', 'vo2'],
+    extra: ({ h }) => {
+      const pts = h.selDate === todayKey() && h.today?.date === todayKey() ? h.today.hr : [];
+      if (pts.length < 2) return null;
+      const last = pts[pts.length - 1];
+      return (
+        <>
+          <HTitle title="Today" right={<PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}</PlainText>} />
+          <HCard><DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" /></HCard>
+        </>
+      );
+    },
+  },
+  vo2: {
+    title: 'VO₂ max', icon: 'speedometer', color: MC.vo2, unit: 'ml/kg/min', dec: 1, better: true,
+    value: (d) => d.vo2max, status: (v) => ({ text: tr(VO2_BANDS[vo2Band(v)].l), color: VO2_BANDS[vo2Band(v)].c }),
+    about: ['VO₂ max is how much oxygen your body can use during hard exercise. It is the usual measure of cardio fitness.', 'The bands are a rough guide and vary by age and sex.'],
+    related: ['rhr', 'hr', 'hrv'],
+  },
+  stress: {
+    title: 'Stress', icon: 'happy-outline', color: '#22C55E', unit: '', better: false,
+    value: (d, c) => stressOf(c.days, d), status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
+    about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before. Lower HRV and higher resting heart rate push the score up.'],
+    related: ['hrv', 'rhr', 'hr'],
+    extra: ({ range }) => <StressCard range={range} />,
+  },
+};
+
+function BigNum({ value, unit }: { value: string; unit?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+      <PlainText numberOfLines={1} style={{ fontSize: 34, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</PlainText>
+      {!!unit && <Text numberOfLines={1} style={{ fontSize: 14, color: colors.muted }}>{unit}</Text>}
+    </View>
+  );
+}
+
+function Stat({ label, value, unit }: { label: string; value?: string; unit: string }) {
+  return (
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
+        <PlainText numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value ?? '–'}</PlainText>
+        {!!value && !!unit && <Text style={{ fontSize: 11, color: colors.muted }}>{unit}</Text>}
+      </View>
+    </View>
+  );
+}
+
+export default function MetricDetail() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const m = METRICS[id ?? ''] ?? METRICS.hrv;
+  const h = useHealth();
+  const [range, setRange] = useState<RangeId>('30');
+  const c: Ctx = { days: h.days };
+  const fmt = (v?: number) => (isNum(v) ? fmtNum(v, m.dec ?? 0) : undefined);
+  const val = (d?: DayHealth) => (d ? m.value(d, c) : undefined);
+
+  // Valor do dia escolhido na Hoje (ou a leitura mais recente até ele)
+  const ref = h.selDate;
+  const latest = [...h.days].reverse().find((d) => d.date <= ref && isNum(val(d)));
+  const v = val(latest);
+  const prior30 = latest ? h.days.filter((d) => d.date < latest.date && d.date >= shiftKey(latest.date, -30)).map(val).filter(isNum) : [];
+  const avg30 = prior30.length >= 3 ? mean(prior30) : undefined;
+  const st = isNum(v) ? m.status?.(v, avg30) : undefined;
+
+  // Período e período anterior (mesmo tamanho)
+  const n = Number(range);
+  const keys = Array.from({ length: n }, (_, i) => shiftKey(ref, -(n - 1 - i)));
+  const byDate = new Map(h.days.map((d) => [d.date, d] as const));
+  const data: TrendPoint[] = keys.map((k) => ({ label: shortDate(k), value: val(byDate.get(k)) }));
+  const xs = data.map((p) => p.value).filter(isNum);
+  const prev = Array.from({ length: n }, (_, i) => val(byDate.get(shiftKey(ref, -(2 * n - 1 - i))))).filter(isNum);
+  const pAvg = mean(xs), prevAvg = mean(prev);
+  const band = m.band && avg30 != null && prior30.length >= 5 ? ([Math.round(avg30 * (1 - m.band)), Math.round(avg30 * (1 + m.band))] as [number, number]) : undefined;
+
+  return (
+    <Screen>
+      <Header title={m.title} />
+      <ScrollView testID={`health-metric-${id}`} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {h.isSample && <MockBand />}
+        {(h.isSample || !h.hasData) && <HealthNotice isSample={h.isSample} onPress={() => router.push(routes.integrations)} />}
+
+        <HCard>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name={m.icon} size={16} color={m.color} />
+            <PlainText numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color: m.color }}>{tr(m.title)}</PlainText>
+            {latest && <PlainText style={{ fontSize: 12, color: colors.muted }}>{dayLabel(latest.date)}</PlainText>}
+          </View>
+          {st && <PlainText testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.text}</PlainText>}
+          <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? m.unit : undefined} />
+          {isNum(v) && avg30 != null && Math.round(v - avg30) !== 0 && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Delta diff={Math.round(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} />
+              <Text style={{ fontSize: 12, color: colors.muted }}>vs 30-day avg</Text>
+            </View>
+          )}
+          {!isNum(v) && <Text style={{ color: colors.muted }}>No data from your watch yet.</Text>}
+        </HCard>
+
+        <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
+        <HCard>
+          <TrendChart key={`${id}-${range}`} data={data} kind="line" color={m.color} band={band} format={(x: number) => fmtNum(x, m.dec ?? 0)} unit={m.unit ? ` ${m.unit}` : ''} />
+          {band && <Text style={{ fontSize: 12, color: colors.muted }}>{`${tr('Typical range: your 30-day average')} ±${Math.round((m.band ?? 0) * 100)}%.`}</Text>}
+          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+            <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
+            <Stat label="Min" value={xs.length ? fmt(Math.min(...xs)) : undefined} unit={m.unit} />
+            <Stat label="Max" value={xs.length ? fmt(Math.max(...xs)) : undefined} unit={m.unit} />
+          </View>
+          {pAvg != null && prevAvg != null && Math.round(pAvg - prevAvg) !== 0 && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Delta diff={Math.round(pAvg - prevAvg)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} />
+              <Text style={{ fontSize: 12, color: colors.muted }}>vs previous period</Text>
+            </View>
+          )}
+        </HCard>
+
+        {m.extra?.({ h, range })}
+
+        <HTitle title="About" />
+        <HCard>
+          {m.about.map((t) => <Text key={t} style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>{t}</Text>)}
+          <Text style={{ fontSize: 11, color: colors.muted }}>Not a medical device. Talk to a doctor about concerns.</Text>
+        </HCard>
+
+        <HTitle title="Related" />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {m.related.map((r) => (
+            <Pressable key={r} testID={`metric-related-${r}`} onPress={() => router.replace({ pathname: '/health/metric', params: { id: r } } as never)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.card }}>
+              <Ionicons name={METRICS[r].icon} size={14} color={METRICS[r].color} />
+              <PlainText style={{ fontSize: 13, color: colors.text }}>{tr(METRICS[r].title)}</PlainText>
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+    </Screen>
+  );
+}
