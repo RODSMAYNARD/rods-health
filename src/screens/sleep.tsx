@@ -313,30 +313,58 @@ function NightHero({ night, goal, days }: { night: DayHealth; goal: number; days
   const inBed = night.bedtime != null && night.wakeTime != null && night.wakeTime > night.bedtime ? (night.wakeTime - night.bedtime) / 60000 : undefined;
   const eff = staged && inBed ? Math.min(100, Math.round((slept / inBed) * 100)) : undefined;
   const vs = vsBaseline(days, night.date, (d) => d.sleepMin);
+  // Frase da noite: hora de deitar vs média dos 14 dias anteriores; senão, sono vs meta
+  const prevBeds = days.filter((d) => d.date < night.date && d.bedtime != null).slice(-14).map((d) => d.bedtime!);
+  const usualBed = prevBeds.length >= 3 ? clockMean(prevBeds) : undefined;
+  const bedMin = night.bedtime != null ? new Date(night.bedtime).getHours() * 60 + new Date(night.bedtime).getMinutes() : undefined;
+  let lateBy = usualBed != null && bedMin != null ? bedMin - usualBed : undefined;
+  if (lateBy != null) lateBy = ((lateBy + 720) % 1440 + 1440) % 1440 - 720; // diferença no relógio, entre -12h e +12h
+  const fill = (t: string, v: string) => tr(t).replace('{n}', v);
+  const insight = lateBy != null && lateBy >= 30
+    ? `${fill('You went to bed {n} later than usual.', sleepTxt(lateBy))} ${fill('Try {n} tonight.', fmtMinOfDay(usualBed!))}`
+    : lateBy != null && lateBy <= -30
+      ? fill('You went to bed {n} earlier than usual.', sleepTxt(-lateBy))
+      : goal > 0 && slept >= goal
+        ? tr('You hit your sleep goal.')
+        : goal > 0 && goal - slept >= 30
+          ? fill('{n} short of your sleep goal.', sleepTxt(goal - slept))
+          : undefined;
   const tone = score == null ? colors.muted : score >= 70 ? colors.success : score >= 50 ? colors.warn : colors.danger;
   return (
     <HCard>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <Ring value={(score ?? 0) / 100} size={112} stroke={11} color={MC.sleep}>
           <Text style={{ fontSize: 30, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{score ?? '–'}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, color: colors.muted, maxWidth: 84 }}>Sleep score</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, color: colors.muted, maxWidth: 84 }}>Sleep</Text>
         </Ring>
+        {/* Veredito no topo (Rod, 2026-12-09); meta e comparação numa linha só */}
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>Time asleep</Text>
-          <BigDuration min={night.sleepMin} />
+          {score != null && <Text numberOfLines={1} style={{ fontSize: 20, fontWeight: '800', color: tone }} testID="sleep-verdict">{verdict(score)}</Text>}
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+            <BigDuration min={night.sleepMin} />
+            <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>asleep</Text>
+          </View>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border }}>
             <View style={{ width: `${goal > 0 ? Math.min(1, slept / goal) * 100 : 0}%`, height: 6, borderRadius: 3, backgroundColor: MC.sleep }} />
           </View>
-          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>Sleep goal {fmtSleep(goal)}</Text>
-          {vs != null && Math.round(vs.diff) !== 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Delta diff={vs.diff} unit=" min" />
-              <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>vs 14-day avg</Text>
-            </View>
-          )}
-          {score != null && <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '700', color: tone }} testID="sleep-verdict">{verdict(score)}</Text>}
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 4 }}>
+            <PlainText numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{tr('Sleep goal')} {fmtSleep(goal)}</PlainText>
+            {vs != null && Math.round(vs.diff) !== 0 && (
+              <>
+                <PlainText style={{ fontSize: 12, color: colors.muted }}>·</PlainText>
+                <Delta diff={vs.diff} unit=" min" />
+                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>vs 14 days</Text>
+              </>
+            )}
+          </View>
         </View>
       </View>
+      {!!insight && (
+        <View testID="sleep-insight" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: colors.bg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 }}>
+          <Ionicons name="bulb-outline" size={16} color={colors.warn} style={{ marginTop: 1 }} />
+          <PlainText style={{ flex: 1, fontSize: 13, color: colors.text }}>{insight}</PlainText>
+        </View>
+      )}
       <NightLine night={night} />
       <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
