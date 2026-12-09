@@ -25,7 +25,7 @@ export const fmtNum = (v: number | null | undefined, digits = 0) =>
   v == null || !isFinite(v) ? '–' : v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** X do toque dentro do elemento: `locationX` no celular; na web o clique chega como MouseEvent (`offsetX`). */
-const touchX = (e: { nativeEvent: unknown }) => {
+export const touchX = (e: { nativeEvent: unknown }) => {
   const n = e.nativeEvent as { locationX?: number; offsetX?: number };
   return n.locationX ?? n.offsetX ?? 0;
 };
@@ -673,8 +673,9 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain }: {
   data: { label: string; value?: number | null }[]; color: string; height?: number; unit?: string; band?: [number, number]; dec?: number;
+  /** Escala fixa [mín., máx.] em vez da automática. */ domain?: [number, number];
   /** true = liga os pontos mesmo com dias sem leitura no meio (métrica medida de vez em quando, como o VO₂ máx.). */ connect?: boolean;
 }) {
   const [w, setW] = useState(0);
@@ -684,8 +685,8 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
   const mn = Math.min(...vs, band?.[0] ?? Infinity), mx = Math.max(...vs, band?.[1] ?? -Infinity);
   const raw = Math.max(1, (mx - mn) / 4);
-  const step = [1, 2, 5, 10, 20, 50, 100].find((s) => s >= raw) ?? 100;
-  const lo = Math.floor((mn - step * 0.5) / step) * step, hi = Math.ceil((mx + step * 0.5) / step) * step;
+  const step = domain ? (domain[1] - domain[0]) / 4 : [1, 2, 5, 10, 20, 50, 100].find((s) => s >= raw) ?? 100;
+  const lo = domain ? domain[0] : Math.floor((mn - step * 0.5) / step) * step, hi = domain ? domain[1] : Math.ceil((mx + step * 0.5) / step) * step;
   const yTicks: number[] = []; for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3));
   const n = data.length;
   const X = (i: number) => (n <= 1 ? w / 2 : (i / (n - 1)) * w);

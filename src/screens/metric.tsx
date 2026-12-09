@@ -2,14 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Delta, DayChart, PeriodChart, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { Delta, DayChart, PeriodChart, touchX, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, routes, tr } from '../host';
 import { MockBand } from '../mock';
-import { StressCard } from '../stressCard';
 import { stressCol, stressName, stressOf } from '../catalog';
-import { stateOf, STRESS_STATES, stressSummary } from '../core/stress';
+import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
+import Svg, { Line, Rect } from 'react-native-svg';
 import { useStress } from '../stressData';
 import { useNightHrv } from '../nightData';
 
@@ -37,6 +37,8 @@ type Metric = {
   extraTop?: boolean;
   /** true = medida de vez em quando: liga os pontos e abre em 90 dias. */
   sparse?: boolean;
+  /** Escala fixa do gráfico do período (ex.: estresse 0 a 100). */
+  domain?: [number, number];
   /** true = o número grande é a média do dia (escreve "média do dia" ao lado). */
   avgLabel?: boolean;
 };
@@ -100,12 +102,12 @@ export const METRICS: Record<string, Metric> = {
     related: ['rhr', 'hr', 'hrv'],
   },
   stress: {
-    title: 'Stress', icon: 'happy-outline', color: '#22C55E', unit: '', better: false,
+    title: 'Stress', icon: 'happy-outline', color: '#22C55E', unit: '', better: false, domain: [0, 100],
     value: (d, c) => (c.watch ? c.watch.get(d.date) : stressOf(c.days, d)),
     status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
     about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before. Lower HRV and higher resting heart rate push the score up.'],
     related: ['hrv', 'rhr', 'hr'],
-    extra: ({ range }) => <StressCard range={range} />,
+
   },
 };
 
@@ -141,6 +143,70 @@ function Vo2Scale({ v }: { v: number }) {
       </View>
       <View style={{ height: 14 }}>
         {VO2_CUTS.slice(1, 5).map((c, k) => <PlainText key={c} style={{ position: 'absolute', left: `${(k + 1) * 20}%`, width: 30, marginLeft: -15, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{c}</PlainText>)}
+      </View>
+    </View>
+  );
+}
+
+/** Estresse do dia, 00 a 24 h: uma barra por leitura (30 min) na cor do estado, linhas dos limites (30, 60, 80),
+ * toque mostra o valor e a hora; abaixo, o tempo em cada estado. */
+function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
+  const stress = useStress(h.isSample);
+  const [w, setW] = useState(0);
+  const [pick, setPick] = useState<number | null>(null);
+  const day = stress.days.find((d) => d.date === h.selDate);
+  const s = day ? stressSummary(day.values) : undefined;
+  if (!day || !s?.count) return <Text style={{ fontSize: 12, color: colors.muted }}>No stress readings from your watch on this day yet.</Text>;
+  const H = 150, AX = 30, n = 24 * 60 / SLOT_MIN, bw = w / n;
+  const Y = (v: number) => H - (v / 100) * H;
+  const clock = (slot: number) => `${String(Math.floor((slot * SLOT_MIN) / 60)).padStart(2, '0')}:${String((slot * SLOT_MIN) % 60).padStart(2, '0')}`;
+  const total = s.minutes.reduce((a, b) => a + b, 0);
+  const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`);
+  const pv = pick != null ? day.values[pick] : undefined, ps = pv != null ? stateOf(pv) : undefined;
+  return (
+    <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text, minHeight: 18 }}>
+        {ps != null ? <>{fmtNum(pv)} <PlainText style={{ color: STRESS_STATES[ps].color }}>{tr(STRESS_STATES[ps].label)}</PlainText><PlainText style={{ fontWeight: '400', color: colors.muted }}> · {clock(pick!)}–{clock(pick! + 1)}</PlainText></>
+          : <>{tr('Through the day')}{s.last ? <PlainText style={{ fontWeight: '400', color: colors.muted }}> · {tr('Latest')} {fmtNum(s.last.value)} · {clock(s.last.slot)}</PlainText> : null}</>}
+      </PlainText>
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ width: AX, height: H }}>
+          {[0, 30, 60, 80, 100].map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>)}
+        </View>
+        <Pressable testID="stress-day" style={{ flex: 1, height: H }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+          onPress={(e) => { if (!w) return; const i = Math.max(0, Math.min(n - 1, Math.floor(touchX(e) / bw))); setPick(pick === i || !(day.values[i] > 0) ? null : i); }}>
+          {w > 0 && (
+            <View style={{ pointerEvents: 'none' }}>
+              <Svg width={w} height={H}>
+                {[30, 60, 80, 100].map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
+                {[6, 12, 18].map((hh) => <Line key={hh} x1={(hh / 24) * w} x2={(hh / 24) * w} y1={0} y2={H} stroke={colors.border} strokeWidth={1} />)}
+                {day.values.map((v, i) => {
+                  const st = stateOf(v);
+                  if (st == null) return null;
+                  return <Rect key={i} x={i * bw + 0.5} y={Y(v)} width={Math.max(1, bw - 1)} height={H - Y(v)} rx={1.5} fill={STRESS_STATES[st].color} opacity={pick == null || pick === i ? 1 : 0.35} />;
+                })}
+                <Line x1={0} x2={w} y1={H} y2={H} stroke={colors.border} strokeWidth={1} />
+              </Svg>
+            </View>
+          )}
+        </Pressable>
+      </View>
+      <View style={{ height: 14, marginLeft: AX }}>
+        {w > 0 && [0, 6, 12, 18, 24].map((hh, k) => (
+          <PlainText key={hh} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, (hh / 24) * w - 18)), width: 36, textAlign: k === 0 ? 'left' : k === 4 ? 'right' : 'center', fontSize: 11, color: colors.muted }}>{String(hh).padStart(2, '0')}:00</PlainText>
+        ))}
+      </View>
+      <View testID="stress-states" style={{ gap: 6 }}>
+        {STRESS_STATES.map((x, i) => (
+          <View key={x.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: x.color }} />
+            <Text numberOfLines={1} style={{ width: 120, fontSize: 13, color: colors.text }}>{x.label}</Text>
+            <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border }}>
+              <View style={{ width: `${total ? (s.minutes[i] / total) * 100 : 0}%`, height: 6, borderRadius: 3, backgroundColor: x.color }} />
+            </View>
+            <PlainText style={{ width: 62, textAlign: 'right', fontSize: 13, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{dur(s.minutes[i])}</PlainText>
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -185,6 +251,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const base = METRICS[id];
   const m: Metric = id === 'stress' && watch
     ? { ...base, status: (v) => { const i = stateOf(v); return i == null ? undefined : { text: tr(STRESS_STATES[i].label), color: STRESS_STATES[i].color }; },
+        extraTop: true, avgLabel: true, extra: ({ h }) => <StressToday h={h} />,
         about: ['Measured by your watch through the day, from 1 to 100. The number here is the daily average.', 'It reads your heart rhythm while you are still: rest, a calm walk or breathing exercises bring it down.'] }
     : base;
   const h = useHealth();
@@ -227,7 +294,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
             {latest && <PlainText style={{ fontSize: 12, color: colors.muted }}>{id === 'stress' ? `${tr(watch ? 'From your watch' : 'Our estimate')} · ` : ''}{dayLabel(latest.date)}</PlainText>}
           </View>
           {st && <PlainText testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.text}</PlainText>}
-          <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? (m.avgLabel ? `${m.unit} · ${tr('daily avg')}` : m.unit) : undefined} />
+          <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? (m.avgLabel ? (m.unit ? `${m.unit} · ${tr('daily avg')}` : tr('daily avg')) : m.unit) : undefined} />
           {isNum(v) && avg30 != null && rd(v - avg30) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Delta diff={rd(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} digits={m.dec ?? 0} />
@@ -240,7 +307,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
         <HCard>
-          <PeriodChart key={`${id}-${range}`} data={data} color={m.color} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} />
+          <PeriodChart key={`${id}-${range}`} data={data} color={m.color} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
             <Stat label="Min" value={xs.length ? fmt(Math.min(...xs)) : undefined} unit={m.unit} />
