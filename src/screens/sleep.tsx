@@ -154,6 +154,8 @@ export default function SleepScreen() {
   const stagedSleep = avg(staged.map((d) => d.sleepMin!));
   const avgDeep = avg(staged.map((d) => d.deepMin ?? 0));
   const avgRem = avg(staged.map((d) => d.remMin ?? 0));
+  // Leve: o que a noite registrou; sem o número, o que sobra do sono depois de profundo e REM
+  const avgLight = avg(staged.map((d) => d.lightMin ?? Math.max(0, d.sleepMin! - (d.deepMin ?? 0) - (d.remMin ?? 0))));
   // Acordado: só noites que registraram esse número (ausente não vira 0 falso).
   const avgAwake = avg(staged.filter((d) => d.awakeMin != null).map((d) => d.awakeMin!));
   const ofSleep = (x?: number) => (x != null && stagedSleep ? `${fmtNum((x / stagedSleep) * 100)}% ${tr('of sleep')}` : undefined);
@@ -161,7 +163,8 @@ export default function SleepScreen() {
   const avgWake = clockMean(rangeNights.filter((d) => d.wakeTime != null).map((d) => d.wakeTime!));
   const consistency = bedtimeConsistency(rangeNights, Math.max(1, rangeNights.length));
   const week = lastKeys(7, ref).map((k) => byDate.get(k)).filter((d): d is DayHealth => !!d && (d.sleepMin ?? 0) > 0);
-  const debt = week.length ? week.reduce((s, d) => s + Math.max(0, goal - d.sleepMin!), 0) : undefined;
+  // Dívida = saldo das 7 noites: o que faltou menos o que passou da meta (nunca negativa)
+  const debt = week.length ? Math.max(0, week.reduce((s, d) => s + (goal - d.sleepMin!), 0)) : undefined;
   const sleepBars = keys.map((k) => { const d = byDate.get(k); return { label: String(Number(k.slice(8))), value: d?.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null }; });
   const scorePts = keys.map((k) => ({ label: String(Number(k.slice(8))), value: sleepScore(byDate.get(k), goal) }));
 
@@ -210,9 +213,10 @@ export default function SleepScreen() {
         />
         <KpiGrid>
           <KpiTile icon="moon" color={MC.sleep} label="Time asleep" value={sleepTxt(avgSleep)} sub={`${tr('Sleep goal')} ${fmtSleep(goal)}`} testID="sleep-avg" />
-          <KpiTile icon="water" color={MC.deep} label="Deep" value={sleepTxt(avgDeep)} sub={ofSleep(avgDeep)} />
+          <KpiTile icon="cloudy-night" color={MC.deep} label="Deep" value={sleepTxt(avgDeep)} sub={ofSleep(avgDeep)} />
+          <KpiTile icon="partly-sunny-outline" color={MC.light} label="Light sleep" value={sleepTxt(avgLight)} sub={ofSleep(avgLight)} />
           <KpiTile icon="sparkles" color={MC.rem} label="REM" value={sleepTxt(avgRem)} sub={ofSleep(avgRem)} />
-          <KpiTile icon="eye-outline" color={MC.awake} label="Awake" value={sleepTxt(avgAwake)} sub={avgAwake != null ? tr('per night') : undefined} />
+          <KpiTile icon="eye-outline" color={MC.awake} label="Awake" value={avgAwake != null && avgAwake < 60 ? `${fmtNum(Math.round(avgAwake))} min` : sleepTxt(avgAwake)} sub={avgAwake != null ? tr('per night') : undefined} />
           <KpiTile icon="bed-outline" color={MC.deep} label="Bedtime" value={fmtMinOfDay(avgBed)} />
           <KpiTile icon="sunny-outline" color={MC.calories} label="Wake-up" value={fmtMinOfDay(avgWake)} />
           <KpiTile icon="time-outline" color={MC.sleep} label="Consistency" value={consistency != null ? `±${fmtNum(consistency)}` : '–'} unit={consistency != null ? 'min' : undefined} sub={tr('Bedtime variation')} />
