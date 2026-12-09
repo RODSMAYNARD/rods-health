@@ -185,34 +185,15 @@ function DualClock({ c, it }: { c: Ctx; it: WItem }) {
 }
 
 /** 24 horas (4 variações). */
-function DayWidget({ c, v, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {
-  const d = c.days.find((x) => x.date === c.sel);
-  const segs = d?.stages ?? [];
-  const col = { awake: '#FF9F5A', light: '#1E9BF0', deep: '#0B57A6', rem: '#E040C8' } as const;
-  const dayStart = new Date(`${c.sel}T00:00:00`).getTime();
-  const f = (ms: number) => Math.max(0, Math.min(1, (ms - dayStart) / 86400000));
-  const nowF = c.isToday ? f(Date.now()) : 1;
-  const size = v === 1 ? 220 : 110;
+function DayWidget({ c, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {
+  // Só o relógio colorido (Rod, 2026-12-09): painéis salvos com as variações antigas (relógio, faixa, relógio pequeno) caem nele
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name="calendar-outline" size={16} color={colors.muted} />
         <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{it.s?.title?.trim() || tr('24 Hours')}</Text>
       </View>
-      {v === 4 ? <DualClock c={c} it={it} /> : v === 2 ? (
-        <View>
-          <View style={{ height: 28, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' }}>
-            {segs.map((s, i) => <View key={i} style={{ position: 'absolute', left: `${f(s.a) * 100}%`, width: `${Math.max(0.5, (f(s.b) - f(s.a)) * 100)}%`, top: 0, bottom: 0, backgroundColor: col[s.s] }} />)}
-            <View style={{ position: 'absolute', left: `${nowF * 100}%`, width: 2, top: 0, bottom: 0, backgroundColor: colors.text }} />
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>{['00', '06', '12', '18', '24'].map((l) => <Text key={l} style={{ fontSize: 11, color: colors.muted }}>{l}</Text>)}</View>
-        </View>
-      ) : (
-        <View style={{ alignItems: 'center' }}>
-          <ActivityRings size={size} rings={[{ value: nowF, color: colors.border }, { value: d?.sleepMin ? Math.min(1, d.sleepMin / 480) : 0, color: '#1E9BF0' }]} />
-          <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' }}><Text style={{ fontSize: v === 1 ? 20 : 14, fontWeight: '800', color: colors.text }}>{new Date().getHours()}h</Text></View>
-        </View>
-      )}
+      <DualClock c={c} it={it} />
       {isOn(it, 'legend') && <LegendList items={dayLegend()} />}
     </Pressable>
   );

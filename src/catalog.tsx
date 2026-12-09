@@ -338,9 +338,9 @@ export const METRICS: MetricDef[] = [
   { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/body', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },
   { id: 'goals', label: 'Goals', icon: 'checkmark-done', color: G.green, to: '/health', special: 'goals', variants: 3, variantNames: ['Large rings', 'Rings and list', 'Compact'], wide: [1, 2], build: () => NO({ label: tr('Goals'), icon: 'checkmark-done', color: G.green }) },
-  { id: 'day24', label: '24 Hours', icon: 'calendar-outline', color: '#1E9BF0', to: '/health', special: 'day24', variants: 4, wide: [1, 2, 4], variantNames: ['Clock', 'Timeline', 'Small clock', 'Dual 12-hour clock'],
+  { id: 'day24', label: '24 Hours', icon: 'calendar-outline', color: '#1E9BF0', to: '/health', special: 'day24', variants: 1, wide: [1, 2, 3, 4], variantNames: ['Clock'], // só o relógio colorido (Rod, 2026-12-09)
     kinds: ['Sleep', 'Heart rate', 'Steps'],
-    settings: (v) => (v !== 4 ? [] : [
+    settings: () => ([
       { id: 'mode24', label: '24-hour mode', kind: 'toggle', icon: 'time-outline', def: 'off', hint: 'Show the day in a single 24-hour circle instead of a double 12-hour circle' },
       { id: 'midnightBottom', label: 'Midnight at the bottom', kind: 'toggle', icon: 'caret-down', def: 'off', requires: 'mode24', hint: 'In 24-hour mode, draw midnight at the bottom and noon at the top of the chart' },
       { id: 'yesterday', label: "Yesterday's data", kind: 'toggle', icon: 'calendar-outline', def: 'off', hint: "Show yesterday's data between the current time and midnight" },
@@ -422,5 +422,5 @@ export const DEFAULT_DASH: { m: string; v: number }[] = [
   ['bodywater', 2], ['bmi', 2],
   ['bmr', 2], ['muscle', 2],
   ['bodyenergy', 2], ['hydration', 2],
-  ['pai', 2], ['day24', 3],
+  ['pai', 2], ['day24', 1],
 ].map(([m, v]) => ({ m: m as string, v: v as number }));
