@@ -24,7 +24,8 @@ export function trainingLoad(sessions: readonly Session[], now: number, nWeeks =
   const span = enough ? Math.min(4, Math.max(2, Math.floor((now - WEEK - first!) / WEEK))) : 0;
   const chronic = enough ? prior.slice(0, span).reduce((a, b) => a + b, 0) / span : null;
   const ratio = chronic ? acute / chronic : null;
-  const state: LoadState = ratio == null ? 'base' : ratio < LOAD_LOW ? 'low' : ratio > LOAD_HIGH ? 'high' : 'ok';
+  // Com histórico, mas 4 semanas paradas (crônica 0): não é usuário novo. Voltar treinando = salto; sem treino = abaixo do normal
+  const state: LoadState = ratio == null ? (chronic === 0 ? (acute > 0 ? 'high' : 'low') : 'base') : ratio < LOAD_LOW ? 'low' : ratio > LOAD_HIGH ? 'high' : 'ok';
   const weeks = Array.from({ length: nWeeks }, (_, i) => { const end = now - (nWeeks - 1 - i) * WEEK; return { end, sets: setsIn(ss, end - WEEK, end) }; });
   return { acute, chronic, ratio, state, weeks, recent: ss.filter((s) => s.at > now - WEEK && s.at <= now).reverse() };
 }
