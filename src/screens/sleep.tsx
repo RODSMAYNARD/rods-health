@@ -117,6 +117,7 @@ export default function SleepScreen() {
   const ref = h.selDate; // dia escolhido na tela Hoje
   const setSel = (k: string) => setSelDay(k);
   const [range, setRange] = useState<Range>('7');
+  const [trend, setTrend] = useState<'time' | 'score'>('time');
   const goal = h.goals.sleepMin;
   const nights = useMemo(() => h.days.filter((d) => (d.sleepMin ?? 0) > 0), [h.days]);
   const byDate = useMemo(() => new Map(h.days.map((d) => [d.date, d] as const)), [h.days]);
@@ -167,6 +168,7 @@ export default function SleepScreen() {
   const debt = week.length ? Math.max(0, week.reduce((s, d) => s + (goal - d.sleepMin!), 0)) : undefined;
   const sleepBars = keys.map((k) => { const d = byDate.get(k); return { label: String(Number(k.slice(8))), value: d?.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null }; });
   const scorePts = keys.map((k) => ({ label: String(Number(k.slice(8))), value: sleepScore(byDate.get(k), goal) }));
+  const avgScore = avg(scorePts.map((p) => p.value).filter((v): v is number => v != null));
 
   return (
     <Screen>
@@ -202,9 +204,18 @@ export default function SleepScreen() {
 
         <HTitle title="Trends" />
         <RangeTabs<Range> value={range} onChange={setRange} options={RANGE_OPTIONS} />
+        {/* Tendências juntas (Rod, 2026-12-09): um cartão, seletor Tempo / Nota, média em destaque */}
         <HCard>
-          <Text style={{ fontWeight: '700', color: colors.text }}>Time asleep</Text>
-          <TrendChart key={range} data={sleepBars} color={MC.sleep} goal={goal > 0 ? goal / 60 : undefined} format={fmtHours} />
+          <View style={{ alignSelf: 'flex-start', minWidth: 180 }}>
+            <RangeTabs<'time' | 'score'> value={trend} onChange={setTrend} options={[{ id: 'time', label: 'Time' }, { id: 'score', label: 'Score' }]} />
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+            {trend === 'time' ? <BigDuration min={avgSleep} /> : <Text style={{ fontSize: 28, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{avgScore != null ? fmtNum(avgScore) : '–'}</Text>}
+            <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>{trend === 'time' ? `${tr('average')} · ${tr('goal')} ${fmtSleep(goal)}` : `${tr('average')} · ${tr('typical range')} 70–85`}</Text>
+          </View>
+          {trend === 'time'
+            ? <TrendChart key={`t${range}`} data={sleepBars} color={MC.sleep} goal={goal > 0 ? goal / 60 : undefined} format={fmtHours} />
+            : <TrendChart key={`s${range}`} kind="line" data={scorePts} color={MC.sleep} band={SCORE_BAND} />}
         </HCard>
 
         <HTitle
@@ -222,12 +233,6 @@ export default function SleepScreen() {
           <KpiTile icon="time-outline" color={MC.sleep} label="Consistency" value={consistency != null ? `±${fmtNum(consistency)}` : '–'} unit={consistency != null ? 'min' : undefined} sub={tr('Bedtime variation')} />
           <KpiTile icon="hourglass-outline" color={MC.awake} label="Sleep debt" value={sleepTxt(debt)} sub={tr('Last 7 nights')} testID="sleep-debt" />
         </KpiGrid>
-
-        <HCard>
-          <Text style={{ fontWeight: '700', color: colors.text }}>Sleep score</Text>
-          {/* Faixa sombreada 70–85 (rodapé "Typical range 70–85", desenhado pelo TrendChart) */}
-          <TrendChart key={range} kind="line" data={scorePts} color={MC.sleep} band={SCORE_BAND} />
-        </HCard>
 
         <HTitle title="Sleep tips" />
         <HCard>
