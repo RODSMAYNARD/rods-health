@@ -7,6 +7,7 @@ import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, 
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { fitDomain } from '../core/axis';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
 import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
@@ -256,7 +257,7 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={[85, 100]} resetLabel="Show whole night" />
+        : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={fitDomain(s.spo2.points.map((p) => p.v), [85, 100])} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send SpO2 readings for this night, only the daily value.</Text>}
     </View>
   );
@@ -287,7 +288,7 @@ function RespNight({ h }: { h: ReturnType<typeof useHealth> }) {
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} span={[a, b]} domain={[10, 25]} resetLabel="Show whole night" />
+        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} span={[a, b]} domain={fitDomain(s.points.map((p) => p.v), [10, 25])} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send breathing readings for this night, only the nightly value.</Text>}
     </View>
   );

@@ -13,3 +13,9 @@ export function niceScale(mn: number, mx: number, o: { bar?: boolean }): { lo: n
   for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(+v.toFixed(3));
   return { lo, hi, step, ticks };
 }
+
+/** Escala fixa que abre para caber o que foi medido (ex.: uma queda de SpO2 para 80% não some abaixo de 85). Folga de 2. */
+export function fitDomain(values: readonly number[], [lo, hi]: [number, number]): [number, number] {
+  if (!values.length) return [lo, hi];
+  return [Math.min(lo, Math.floor(Math.min(...values)) - 2), Math.max(hi, Math.ceil(Math.max(...values)) + 2)];
+}
