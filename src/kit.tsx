@@ -272,8 +272,10 @@ const STAGE_ROW: Record<SleepSeg['s'], number> = { awake: 0, rem: 1, light: 2, d
 /** Hipnograma: estágios da noite ao longo do tempo (uma faixa por estágio). Toque mostra o estágio e o horário. */
 export function Hypnogram({ segs, height = 120, hr, spo2, spo2Pts }: { segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[] }) {
   const [w, setW] = useState(0);
-  const [showHr, setShowHr] = useState(false);
-  const [showO2, setShowO2] = useState(false);
+  // Uma linha por vez sobre o hipnograma (ligar uma desliga a outra), com a escala dela à direita
+  const [ov, setOv] = useState<'hr' | 'o2' | null>(null);
+  const showHr = ov === 'hr', showO2 = ov === 'o2';
+  const toggle = (k: 'hr' | 'o2') => setOv((x) => (x === k ? null : k));
   const [sel, setSel] = useState<SleepSeg | null>(null);
   if (!segs.length) return null;
   const a = Math.min(...segs.map((s) => s.a)), b = Math.max(...segs.map((s) => s.b));
@@ -315,14 +317,23 @@ export function Hypnogram({ segs, height = 120, hr, spo2, spo2Pts }: { segs: Sle
                 ))}
                 {showO2 && o2Pts.length > 1 && <Polyline fill="none" stroke="#E57373" strokeWidth={1.8} strokeLinejoin="round" points={o2Pts.map((p) => `${((p.t - a) / span) * w},${height - ((Math.max(85, Math.min(100, p.v)) - 85) / 15) * height}`).join(' ')} />}
                 {showO2 && o2Pts.length < 2 && spo2 != null && <Line x1={0} x2={w} y1={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} y2={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} stroke="#E57373" strokeWidth={2} strokeDasharray="6 4" />}
+                {showHr && hrPts.length > 1 && (() => { const m = hrPts.reduce((t, p) => t + p.bpm, 0) / hrPts.length; const y = height - ((Math.max(30, Math.min(110, m)) - 30) / 80) * height; return <Line x1={0} x2={w} y1={y} y2={y} stroke="#EF4444" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 4" />; })()}
                 {showHr && hrPts.length > 1 && <Polyline fill="none" stroke="#EF4444" strokeWidth={1.8} strokeLinejoin="round" points={hrPts.map((p) => `${((p.t - a) / span) * w},${height - ((Math.max(30, Math.min(110, p.bpm)) - 30) / 80) * height}`).join(' ')} />}
                 {sel && <Line x1={(((sel.a + sel.b) / 2 - a) / span) * w} x2={(((sel.a + sel.b) / 2 - a) / span) * w} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
               </Svg>
             </View>
           )}
         </Pressable>
+        {/* Escala da linha ligada: FC 30–110 bpm, SpO2 85–100% (mesmas contas do desenho) */}
+        {ov && (
+          <View style={{ width: 30, height, justifyContent: 'space-between', alignItems: 'flex-end', paddingLeft: 4 }}>
+            {(ov === 'hr' ? [110, 90, 70, 50, 30] : [100, 95, 90, 85]).map((v) => (
+              <PlainText key={v} style={{ fontSize: 10, lineHeight: 12, marginVertical: -6, color: ov === 'hr' ? '#EF4444' : '#E57373', fontVariant: ['tabular-nums'] }}>{v}</PlainText>
+            ))}
+          </View>
+        )}
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginLeft: 64 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginLeft: 64, marginRight: ov ? 30 : 0 }}>
         <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a)}</Text>
         <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a + span / 2)}</Text>
         <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(b)}</Text>
@@ -330,12 +341,12 @@ export function Hypnogram({ segs, height = 120, hr, spo2, spo2Pts }: { segs: Sle
       {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1) && (
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
           {hrPts.length > 1 && (
-            <Pressable onPress={() => setShowHr((v) => !v)} testID="hypno-hr" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showHr ? '#EF4444' : colors.border, backgroundColor: showHr ? '#EF444422' : 'transparent' }}>
+            <Pressable onPress={() => toggle('hr')} testID="hypno-hr" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showHr ? '#EF4444' : colors.border, backgroundColor: showHr ? '#EF444422' : 'transparent' }}>
               <Ionicons name="heart-outline" size={16} color="#EF4444" /><Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>Heart rate</Text>
             </Pressable>
           )}
           {(spo2 != null || o2Pts.length > 1) && (
-            <Pressable onPress={() => setShowO2((v) => !v)} testID="hypno-spo2" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showO2 ? '#E57373' : colors.border, backgroundColor: showO2 ? '#E5737322' : 'transparent' }}>
+            <Pressable onPress={() => toggle('o2')} testID="hypno-spo2" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showO2 ? '#E57373' : colors.border, backgroundColor: showO2 ? '#E5737322' : 'transparent' }}>
               <Ionicons name="water-outline" size={16} color="#E57373" /><Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>SpO2</Text>
             </Pressable>
           )}
