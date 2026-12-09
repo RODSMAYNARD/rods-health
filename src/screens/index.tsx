@@ -248,7 +248,7 @@ export default function HealthHome() {
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
   const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days };
-  // Fora da edição, o widget PADRÃO (id d-*) só aparece quando há dado nos últimos 30 dias; chega o dado, ele aparece sozinho.
+  // Fora da edição, o widget PADRÃO (id d-*) aparece quando o relógio já entregou aquele dado alguma vez; chega o dado, ele aparece sozinho.
   // Os que a pessoa adicionou ficam sempre. Na edição aparecem todos, para ela poder mover ou tirar.
   const withData = new Map<string, boolean>(); // por render (sem hook: esta parte vem depois de um return antecipado)
   const shows = (w: WItem) => {

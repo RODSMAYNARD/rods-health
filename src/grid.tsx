@@ -28,15 +28,24 @@ export const isFullWidget = (it: { m: string; v: number }) => {
 const ESTIMATED = new Set(['stress', 'sleepScore', 'readiness', 'load']);
 
 /**
- * O widget padrão só aparece quando há dado de verdade (algum dos últimos 30 dias); sem dado, fica só em Adicionar widget.
- * Widgets que a pessoa adicionou continuam sempre (ela escolheu).
+ * O widget padrão aparece quando o relógio/pulseira já entregou aquele dado ALGUMA vez (todo o histórico guardado);
+ * sem nenhum dado, fica só em Adicionar widget. Widgets que a pessoa adicionou continuam sempre (ela escolheu).
+ * Resultado guardado por lista de dias (a lista só muda quando chega dado novo).
  */
+const seen = new WeakMap<object, Map<string, boolean>>();
 export function hasMetricData(m: string, c: Ctx): boolean {
   const def = METRICS.find((x) => x.id === m);
   if (!def || def.special) return true;
-  const dates = c.days.slice(-30).map((d) => d.date).reverse();
+  const key = m === 'bp' ? c.bp : m === 'stress' ? c.stress ?? c.days : c.days;
+  let cache = seen.get(key as object);
+  if (!cache) { cache = new Map(); seen.set(key as object, cache); }
+  const hit = cache.get(m);
+  if (hit != null) return hit;
+  const dates = c.days.map((d) => d.date).reverse();
   if (!dates.includes(c.sel)) dates.unshift(c.sel);
-  return dates.some((sel) => { try { return !def.build({ ...c, sel }).noData; } catch { return false; } });
+  const ok = dates.some((sel) => { try { return !def.build({ ...c, sel }).noData; } catch { return false; } });
+  cache.set(m, ok);
+  return ok;
 }
 
 export const defaultWidgets = (_days: DayHealth[]): DashItem[] => DEFAULT_DASH.map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
