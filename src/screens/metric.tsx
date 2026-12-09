@@ -245,7 +245,10 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
         <HCard>
-          <PeriodChart key={`${id}-${range}`} data={data} color={m.color} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} />
+          <PeriodChart key={`${id}-${range}`} data={data} color={id === 'hr' ? MC.hrAvg : m.color} lines={id === 'hr' ? [
+            { label: 'Lowest', color: MC.hrMin, values: keys.map((k) => byDate.get(k)?.minHr) },
+            { label: 'Highest', color: MC.hrMax, values: keys.map((k) => byDate.get(k)?.maxHr) },
+          ] : undefined} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
             <Stat label="Min" value={xs.length ? fmt(Math.min(...xs)) : undefined} unit={m.unit} />

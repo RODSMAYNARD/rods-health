@@ -17,6 +17,8 @@ export const MC = {
   heart: '#FF375F', hrv: '#30D158', move: '#F97316', exercise: '#9B51E0', stand: '#1EEAEF',
   steps: '#0A84FF', calories: '#FF9F0A', distance: '#5AC8FA', floors: '#BF5AF2',
   spo2: '#64D2FF', resp: '#66D4CF', vo2: '#FF6482', weight: '#AC8E68', fat: '#FFD60A',
+  // FC do dia em 3 linhas (Rod, 2026-12-09): mínima, média, máxima
+  hrMin: '#0A84FF', hrAvg: '#FF9F0A', hrMax: '#FF375F',
 } as const;
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -678,9 +680,11 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines }: {
   data: { label: string; value?: number | null }[]; color: string; height?: number; unit?: string; band?: [number, number]; dec?: number;
   /** Escala fixa [mín., máx.] em vez da automática. */ domain?: [number, number];
+  /** Linhas extras no mesmo eixo (ex.: FC mínima e máxima por dia), com legenda; o toque mostra todas. */
+  lines?: { label: string; color: string; values: (number | null | undefined)[] }[];
   /** true = liga os pontos mesmo com dias sem leitura no meio (métrica medida de vez em quando, como o VO₂ máx.). */ connect?: boolean;
 }) {
   const [w, setW] = useState(0);
@@ -690,7 +694,8 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const vs = data.map((d) => d.value).filter((v): v is number => v != null && isFinite(v));
   if (!vs.length) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
   const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
-  const mn = Math.min(...vs, band?.[0] ?? Infinity), mx = Math.max(...vs, band?.[1] ?? -Infinity);
+  const ex = (lines ?? []).flatMap((l) => l.values).filter((v): v is number => v != null && isFinite(v));
+  const mn = Math.min(...vs, ...ex, band?.[0] ?? Infinity), mx = Math.max(...vs, ...ex, band?.[1] ?? -Infinity);
   const raw = Math.max(1, (mx - mn) / 4);
   const step = domain ? (domain[1] - domain[0]) / 4 : [1, 2, 5, 10, 20, 50, 100].find((s) => s >= raw) ?? 100;
   const lo = domain ? domain[0] : Math.floor((mn - step * 0.5) / step) * step, hi = domain ? domain[1] : Math.ceil((mx + step * 0.5) / step) * step;
@@ -717,7 +722,8 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
     <View style={{ gap: 8 }}>
       {z.view && <ZoomReset text={`${data[f0]?.label} – ${data[f1]?.label} · ${tr('Show all')}`} onPress={z.reset} />}
       <PlainText testID="period-pick" style={{ fontSize: 13, fontWeight: '700', color: colors.text, minHeight: 18 }}>
-        {p?.value != null ? <>{fmtNum(p.value, dec)} {unit} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {p.label}</PlainText></> : <PlainText style={{ fontWeight: '400', color: colors.muted }}>{tr('Average')} {fmtNum(avg, dec)} {unit}</PlainText>}
+        {p?.value != null && lines?.length ? <>{p.label}{[...lines.slice(0, 1), { label: '', color, values: data.map((d) => d.value) }, ...lines.slice(1)].map((l, k) => l.values[pick!] != null ? <PlainText key={k} style={{ color: l.color }}>  ● <PlainText style={{ color: colors.text }}>{fmtNum(l.values[pick!]!, dec)}</PlainText></PlainText> : null)}<PlainText style={{ fontWeight: '400', color: colors.muted }}> {unit}</PlainText></>
+          : p?.value != null ? <>{fmtNum(p.value, dec)} {unit} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {p.label}</PlainText></> : <PlainText style={{ fontWeight: '400', color: colors.muted }}>{tr('Average')} {fmtNum(avg, dec)} {unit}</PlainText>}
       </PlainText>
       <View style={{ flexDirection: 'row' }}>
         <View style={{ width: AX, height }}>
@@ -733,7 +739,8 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
                 {runs.map((r, i) => (r.length > 1
                   ? <Fragment key={i}><Path d={`${seg(r)} L${r[r.length - 1][0]},${height} L${r[0][0]},${height} Z`} fill="url(#pcFill)" /><Path d={seg(r)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{(f1 - f0 <= 31 || connect) && r.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={color} />)}</Fragment>
                   : <Circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={color} />))}
-                <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />
+                {lines?.map((l, li) => { const pts = l.values.map((v, i) => (v != null && isFinite(v) ? [X(i), Y(v)] as [number, number] : null)).filter((q): q is [number, number] => q != null); return <Fragment key={`l${li}`}><Path d={seg(pts)} fill="none" stroke={l.color} strokeWidth={2} strokeLinejoin="round" />{f1 - f0 <= 31 && pts.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={l.color} />)}{pick != null && l.values[pick] != null && <Circle cx={X(pick)} cy={Y(l.values[pick]!)} r={4.5} fill={l.color} stroke={colors.surface} strokeWidth={2} />}</Fragment>; })}
+                {!lines?.length && <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />}
                 {p?.value != null && <><Line x1={X(pick!)} x2={X(pick!)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={X(pick!)} cy={Y(p.value)} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} /></>}
               </Svg>
             </View>
@@ -745,7 +752,17 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
           <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 60, X(i) - 30)), width: 60, textAlign: k === 0 ? 'left' : k === labelIdx.length - 1 ? 'right' : 'center', fontSize: 11, color: colors.muted }}>{data[i].label}</PlainText>
         ))}
       </View>
-      {band && (
+      {!!lines?.length && (
+        <View testID="period-legend" style={{ flexDirection: 'row', justifyContent: 'center', gap: 16 }}>
+          {[lines[0], { label: 'Average', color }, ...lines.slice(1)].map((l) => (
+            <View key={l.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.color }} />
+              <Text style={{ fontSize: 12, color: colors.text }}>{l.label}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      {band && !lines?.length && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 12, height: 8, borderRadius: 2, backgroundColor: color, opacity: 0.25 }} />
           <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Typical range')} {fmtNum(band[0])}–{fmtNum(band[1])} {unit} · {tr('your 30-day average')}</PlainText>
