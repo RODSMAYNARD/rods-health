@@ -311,6 +311,7 @@ export default function HealthHome() {
   const tip = isToday && advLabel ? TIPS[advLabel] : undefined;
 
   // Sinais vitais na faixa (só os que têm valor no dia e média com 3+ medidas)
+  const openMetric = (id: string) => router.push({ pathname: '/health/metric', params: { id } } as never);
   const vitals = VITALS.flatMap((v) => {
     const c = vsUsual(v.f);
     if (!c) return [];
@@ -319,7 +320,7 @@ export default function HealthHome() {
     const ok = Math.abs(c.diff) <= dev;
     const d = c.diff, sign = d > 0 ? '+' : d < 0 ? '−' : '';
     const diffTxt = Math.abs(d) < dev * 0.15 ? tr('steady') : `${sign}${fmt(Math.abs(d))} ${tr('vs avg')}`;
-    return [{ label: v.label, value: fmt(c.cur), unit: v.unit, cur: c.cur, lo: c.base - dev, hi: c.base + dev, ok, loTxt: fmt(c.base - dev), hiTxt: fmt(c.base + dev), diffTxt }];
+    return [{ id: v.id, label: v.label, value: fmt(c.cur), unit: v.unit, cur: c.cur, lo: c.base - dev, hi: c.base + dev, ok, loTxt: fmt(c.base - dev), hiTxt: fmt(c.base + dev), diffTxt }];
   });
 
   const box = { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 } as const;
@@ -429,7 +430,7 @@ export default function HealthHome() {
     ),
     // Sinais vitais na faixa típica (como o Ultrahuman): toque abre Corpo e sinais vitais
     vitals: (
-      <Pressable onPress={() => router.push('/health/body')} onLongPress={arrange} delayLongPress={380} testID="health-vitals" style={box}>
+      <Pressable onLongPress={arrange} delayLongPress={380} testID="health-vitals" style={box}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Ionicons name="fitness" size={16} color={MC.heart} />
           <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Vitals</Text>
@@ -438,7 +439,7 @@ export default function HealthHome() {
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={{ flex: 1, fontSize: 13, color: colors.muted }}>{vitals.filter((x) => x.ok).length}/{vitals.length} {tr('metrics within your range')}</Text>
         </View>
-        <VitalRanges items={vitals} />
+        <VitalRanges items={vitals} onPick={openMetric} />
       </Pressable>
     ),
     // Semana contra a anterior
@@ -511,7 +512,7 @@ export default function HealthHome() {
               const ok = vitals.filter((x) => x.ok).length;
               const all = ok === vitals.length;
               return (
-                <Pressable onPress={() => router.push('/health/body')} hitSlop={6} accessibilityRole="button" testID="health-vitals-range"
+                <Pressable onPress={() => openMetric((vitals.find((x) => !x.ok) ?? vitals[0]).id)} hitSlop={6} accessibilityRole="button" testID="health-vitals-range"
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 10, borderRadius: 999, backgroundColor: colors.surface, flexShrink: 0 }}>
                   <Ionicons name={all ? 'checkmark-circle' : 'alert-circle'} size={15} color={all ? colors.success : colors.warn} />
                   <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{tr('{n}/{m} in range').replace('{n}', String(ok)).replace('{m}', String(vitals.length))}</Text>

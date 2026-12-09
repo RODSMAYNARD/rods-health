@@ -924,8 +924,8 @@ export function InRangeChips({ items }: { items: { label: string; ok: boolean }[
 
 /** Sinais vitais com a faixa típica (opção A do Vitals Lab, 2026-12-04): cada linha mostra o valor de hoje, a faixa da sua média de 14 dias
  * (sombreada) e um ponto onde você está; verde dentro da faixa, âmbar fora. A escala vai de meia faixa abaixo a meia faixa acima. */
-export type VitalRow = { label: string; value: string; unit?: string; cur: number; lo: number; hi: number; ok: boolean; loTxt: string; hiTxt: string; diffTxt?: string };
-export function VitalRanges({ items }: { items: VitalRow[] }) {
+export type VitalRow = { /** Métrica da tela de detalhe (abre ao tocar na linha). */ id?: string; label: string; value: string; unit?: string; cur: number; lo: number; hi: number; ok: boolean; loTxt: string; hiTxt: string; diffTxt?: string };
+export function VitalRanges({ items, onPick }: { items: VitalRow[]; onPick?: (id: string) => void }) {
   if (!items.length) return null;
   return (
     <View style={{ gap: 14 }}>
@@ -934,11 +934,12 @@ export function VitalRanges({ items }: { items: VitalRow[] }) {
         const at = (v: number) => Math.max(0, Math.min(1, (v - min) / span)) * 100;
         const col = i.ok ? colors.success : colors.warn;
         return (
-          <View key={i.label} style={{ gap: 7 }}>
+          <Pressable key={i.label} disabled={!onPick || !i.id} onPress={() => i.id && onPick?.(i.id)} testID={i.id ? `vital-${i.id}` : undefined} style={{ gap: 7 }}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
               <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{i.label}</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{i.value}</Text>
               {!!i.unit && <Text style={{ fontSize: 12, color: colors.muted }}>{i.unit}</Text>}
+              {!!onPick && !!i.id && <Ionicons name="chevron-forward" size={13} color={colors.faint} />}
             </View>
             <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.border, justifyContent: 'center' }}>
               <View style={{ position: 'absolute', top: 0, bottom: 0, left: `${at(i.lo)}%`, width: `${at(i.hi) - at(i.lo)}%`, borderRadius: 4, backgroundColor: colors.successSoft }} />
@@ -948,7 +949,7 @@ export function VitalRanges({ items }: { items: VitalRow[] }) {
               <Text style={{ fontSize: 11, color: colors.faint }}>{tr('typical')} {i.loTxt}–{i.hiTxt}</Text>
               {!!i.diffTxt && <Text style={{ fontSize: 11, color: i.ok ? colors.faint : colors.warn }}>{i.diffTxt}</Text>}
             </View>
-          </View>
+          </Pressable>
         );
       })}
     </View>
