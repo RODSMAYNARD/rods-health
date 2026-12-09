@@ -69,6 +69,8 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : undefined);
 const shiftKey = (k: string, n: number) => { const d = new Date(`${k}T12:00:00`); d.setDate(d.getDate() + n); return dayKey(d); };
 const shortDate = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+/** Título da noite: "Noite passada" só quando é a noite do dia escolhido; se o relógio não mandou essa, diz de quando é. */
+const nightTitle = (night: string, sel: string) => (night === sel ? tr('Last night') : tr('Night before {d}').replace('{d}', shortDate(night)));
 const dayLabel = (k: string) => (k === todayKey() ? tr('Today') : k === shiftKey(todayKey(), -1) ? tr('Yesterday') : shortDate(k));
 
 /** Status pela faixa típica (média ± fração): dentro, acima ou abaixo do seu normal. */
@@ -269,7 +271,7 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
   const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
   return (
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={fitDomain(s.spo2.points.map((p) => p.v), [85, 100])} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send SpO2 readings for this night, only the daily value.</Text>}
@@ -303,7 +305,7 @@ function RespNight({ h }: { h: ReturnType<typeof useHealth> }) {
   const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
   return (
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} span={[a, b]} domain={fitDomain(s.points.map((p) => p.v), [10, 25])} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send breathing readings for this night, only the nightly value.</Text>}
@@ -350,7 +352,7 @@ function HrvNight({ h }: { h: ReturnType<typeof useHealth> }) {
   const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
   return (
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.hrv} unit="ms" span={[a, b]} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send HRV readings for this night, only the daily value.</Text>}
