@@ -4,6 +4,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Fragment, useRef, useState } from 'react';
+import { niceScale } from './core/axis';
 import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { PlainText, Text } from './host';
@@ -717,11 +718,11 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
   const ex = (lines ?? []).flatMap((l) => l.values).filter((v): v is number => v != null && isFinite(v));
   const mn = Math.min(...vs, ...ex, band?.[0] ?? Infinity), mx = Math.max(...vs, ...ex, band?.[1] ?? -Infinity);
-  const raw = Math.max(1, (mx - mn) / 4);
-  // Passo "redondo" em qualquer escala (1, 2, 5 × 10ⁿ): serve de SpO2 a passos e calorias
-  const p10 = 10 ** Math.floor(Math.log10(raw)), step = domain ? (domain[1] - domain[0]) / 4 : ([1, 2, 5, 10].find((k) => k * p10 >= raw) ?? 10) * p10;
-  const lo = domain ? domain[0] : kind === 'bar' ? 0 : Math.floor((mn - step * 0.5) / step) * step, hi = domain ? domain[1] : Math.ceil((mx + step * 0.5) / step) * step;
-  const yTicks: number[] = []; if (ticks) yTicks.push(lo, ...ticks.filter((t) => t > lo && t < hi), hi); else for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3));
+  // Passo "redondo" (core/axis); escala fixa quando a métrica pede
+  const sc = niceScale(mn, mx, { bar: kind === 'bar' });
+  const step = domain ? (domain[1] - domain[0]) / 4 : sc.step;
+  const lo = domain ? domain[0] : sc.lo, hi = domain ? domain[1] : sc.hi;
+  const yTicks: number[] = []; if (ticks) yTicks.push(lo, ...ticks.filter((t) => t > lo && t < hi), hi); else if (domain) for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3)); else yTicks.push(...sc.ticks);
   // Em barras cada dia ocupa uma vaga inteira (meio vão de folga nas pontas)
   const X = (i: number) => (kind === 'bar' ? ((i + 0.5 - z.va) / Math.max(1e-6, z.vb - z.va + 1)) * w : n <= 1 ? w / 2 : ((i - z.va) / Math.max(1e-6, z.vb - z.va)) * w);
   const bw = kind === 'bar' ? (w / Math.max(1, z.vb - z.va + 1)) * 0.64 : 0;
