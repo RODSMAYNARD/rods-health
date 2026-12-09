@@ -341,7 +341,13 @@ export function sampleData(daysBack = HISTORY_DAYS): { days: DayHealth[]; today:
     day.spo2 = Math.round((95 + rnd() * 3.5) * 10) / 10;
     day.respRate = Math.round((13 + rnd() * 3) * 10) / 10;
     if (i % 7 === 0) day.vo2max = Math.round((42 + (daysBack - i) * 0.05 + rnd()) * 10) / 10;
-    if (i % 2 === 0) { day.weightKg = Math.round((82 - (daysBack - i) * 0.04 + rnd() * 0.6) * 10) / 10; day.bodyFatPct = Math.round((19 - (daysBack - i) * 0.03 + rnd() * 0.5) * 10) / 10; }
+    // Métricas que ainda não têm fonte real: só no modo exemplo, para as telas aparecerem completas
+    day.bmr = Math.round(1780 + rnd() * 40);
+    day.bodyEnergy = Math.round(35 + rnd() * 55);
+    day.hydrationL = Math.round((1.2 + rnd() * 1.6) * 10) / 10;
+    day.pai = Math.round(55 + rnd() * 50);
+    if (i % 2 === 0) { day.waterPct = Math.round((55 + rnd() * 3) * 10) / 10; day.muscleKg = Math.round((36 + rnd() * 1.2) * 10) / 10; }
+    if (i % 2 === 0) { day.weightKg = Math.round((82 - (daysBack - i) * 0.04 + rnd() * 0.6) * 10) / 10; day.bodyFatPct = Math.round((19 - (daysBack - i) * 0.03 + rnd() * 0.5) * 10) / 10; day.bmi = Math.round((day.weightKg / (1.78 * 1.78)) * 10) / 10; }
     days.push(day);
   }
   const t0 = new Date(now); t0.setHours(0, 0, 0, 0);

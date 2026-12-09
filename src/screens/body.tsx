@@ -21,7 +21,7 @@ import { BpCard } from '../bpCard';
  */
 
 type Range = RangeId;
-type Field = 'weightKg' | 'bodyFatPct' | 'spo2' | 'respRate' | 'restingHr' | 'hrv';
+type Field = 'weightKg' | 'bodyFatPct' | 'spo2' | 'respRate' | 'restingHr' | 'hrv' | 'waterPct' | 'muscleKg' | 'bmi' | 'bmr' | 'bodyEnergy' | 'hydrationL';
 
 /** Arredonda para 1 casa (só para conta; o texto sai pelo `fmtNum`). */
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -30,6 +30,15 @@ const f1 = (v: number) => fmtNum(v, 1);
 /** Até 1 casa (97 / 96,8): gráficos com faixa típica, para a legenda sair "95–100%" e não "95,0–100,0%". */
 const upTo1 = (v: number) => fmtNum(v, Number.isInteger(r1(v)) ? 0 : 1);
 /** Sinal na frente do texto já formatado (sem sinal quando arredonda para zero). */
+/** Cartões das métricas sem fonte real ainda (balança inteligente, relógio compatível). */
+const EXTRA: { f: Field; title: string; icon: IconName; color: string; unit?: string; dec: number; kind: 'line' | 'bar'; weight?: boolean }[] = [
+  { f: 'waterPct', title: 'Body water', icon: 'water-outline', color: '#0EA5E9', unit: '%', dec: 1, kind: 'line' },
+  { f: 'muscleKg', title: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', dec: 1, kind: 'line', weight: true },
+  { f: 'bmi', title: 'BMI', icon: 'body-outline', color: '#22C55E', dec: 1, kind: 'line' },
+  { f: 'bmr', title: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', dec: 0, kind: 'bar' },
+  { f: 'bodyEnergy', title: 'Body energy', icon: 'flash-outline', color: '#22C55E', unit: '%', dec: 0, kind: 'bar' },
+  { f: 'hydrationL', title: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', unit: 'L', dec: 1, kind: 'bar' },
+];
 const signed = (n: number, body: string) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${body}`;
 const avgOf = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -274,6 +283,27 @@ export default function BodyVitals() {
             <TrendChart kind="line" color={MC.fat} data={series('bodyFatPct')} format={f1} unit="%" />
           </MetricCard>
         )}
+
+        {/* Métricas que ainda não têm fonte real (hoje só os dados de exemplo preenchem); sem dado, o cartão não aparece */}
+        {EXTRA.map((x) => {
+          const last = latest(x.f);
+          if (!last) return null;
+          const conv = (v: number) => (x.weight ? r1(toDisplayWeight(v, units)) : v);
+          const vs = vals(x.f);
+          const diff = vs.length >= 2 ? conv(vs[vs.length - 1]) - conv(vs[0]) : null;
+          const fmt = (v: number) => fmtNum(v, x.dec);
+          const unit = x.weight ? units.weight : x.unit;
+          return (
+            <MetricCard key={x.f} icon={x.icon} color={x.color} title={x.title}
+              stats={[
+                { label: 'Latest', value: fmt(conv(last.v)), unit, sub: lab(last.date) },
+                { label: 'Change', value: diff == null ? '–' : signed(diff, fmt(Math.abs(diff))), unit, sub: periodLabel },
+              ]}
+            >
+              <TrendChart kind={x.kind} color={x.color} data={series(x.f, conv)} format={fmt} unit={unit ? (unit === '%' ? '%' : ` ${unit}`) : ''} />
+            </MetricCard>
+          );
+        })}
 
         <BpCard isSample={h.isSample} sel={ref} range={range} />
 

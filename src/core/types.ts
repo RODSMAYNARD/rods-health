@@ -18,6 +18,8 @@ export type DayHealth = {
   steps?: number; activeKcal?: number; totalKcal?: number; distanceM?: number; floors?: number; exerciseMin?: number;
   // Sinais vitais e corpo
   spo2?: number; respRate?: number; vo2max?: number; weightKg?: number; bodyFatPct?: number;
+  // Ainda sem fonte real (balança inteligente, relógio compatível): hoje só os dados de exemplo preenchem
+  waterPct?: number; muscleKg?: number; bmi?: number; bmr?: number; bodyEnergy?: number; hydrationL?: number; pai?: number;
 };
 /** Detalhe do dia de hoje (gráficos ao longo do dia). */
 export type Intraday = { date: string; hr: HrPoint[]; stepsByHour: number[] };

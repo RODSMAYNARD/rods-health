@@ -148,6 +148,18 @@ const goalSpec = (cur: number | undefined, goal: number, fmt: (v: number) => str
 });
 const NO = (s: Partial<WSpec> & Pick<WSpec, 'label' | 'icon' | 'color'>): WSpec => ({ value: '–', status: undefined, sub: tr('No data'), noData: true, ...s });
 
+/** Widget simples de uma métrica do dia (valor, arco de `lo` a `hi`, 7 dias); sem valor no dia = "Sem dados". */
+function simple(c: Ctx, f: (d: DayHealth) => number | undefined, base: Pick<WSpec, 'label' | 'icon' | 'color'> & { unit?: string },
+  o: { dec?: number; lo: number; hi: number; kind: 'line' | 'bars'; goal?: number }): WSpec {
+  const h = helpers(c), v = h.day ? f(h.day) : undefined;
+  if (v == null) return NO({ ...base, frac: 0 });
+  const dec = o.dec ?? 0;
+  return { ...base, value: n(v, dec), frac: Math.max(0, Math.min(1, (v - o.lo) / (o.hi - o.lo))), noData: false,
+    series: o.kind === 'bars' ? { kind: 'bars', data: h.w7(f), labels: h.wl, goal: o.goal }
+      : (() => { const w = h.w7(f), keep = w.map((x, i) => (x != null ? i : -1)).filter((i) => i >= 0); return { kind: 'line' as const, data: keep.map((i) => w[i]!), labels: keep.map((i) => h.wl[i]) }; })(),
+    stats: [{ v: `${n(v, dec)}${base.unit ? ` ${base.unit}` : ''}`, l: '' }] };
+}
+
 export const METRICS: MetricDef[] = [
   { id: 'stress', label: 'Stress', icon: 'happy-outline', color: G.green, to: '/health/heart', variants: 9, wide: [4, 5, 9],
     // 1–5 = as variações de sempre; 6–9 = pedidas pelo Rod (2026-12-07) a partir das referências do relógio
@@ -308,13 +320,21 @@ export const METRICS: MetricDef[] = [
       series: { kind: 'line', data: line, labels: h.span(), band: chronic ? [chronic * 0.8, chronic * 1.3] : undefined }, stats: [{ v: n(chronic), l: tr('Chronic') }, { v: chronic ? `${n(chronic * 0.8)}–${n(chronic * 1.3)}` : '–', l: tr('Optimal') }] };
   } },
   // Sem fonte de dado no aparelho (precisam de balança inteligente, medidor de pressão ou relógio compatível): aparecem em "Sem dispositivo compatível".
-  { id: 'bodywater', label: 'Body water', icon: 'water-outline', color: '#0EA5E9', to: '/health/body', build: () => NO({ label: tr('Body water'), icon: 'water-outline', color: '#0EA5E9', unit: '%', frac: 0, series: { kind: 'line', data: [], labels: [] } }) },
-  { id: 'bmi', label: 'BMI', icon: 'body-outline', color: G.green, to: '/health/body', build: () => NO({ label: 'BMI', icon: 'body-outline', color: G.green, bar: { zones: [{ to: 0.2, color: G.amber }, { to: 0.45, color: G.green }, { to: 0.7, color: G.amber }, { to: 1, color: G.red }] } }) },
-  { id: 'bmr', label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', to: '/health/body', build: () => NO({ label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', frac: 0 }) },
-  { id: 'muscle', label: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', to: '/health/body', build: () => NO({ label: tr('Muscle'), icon: 'barbell-outline', color: '#0EA5E9', unit: 'kg', frac: 0 }) },
-  { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health', build: () => NO({ label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%', frac: 0 }) },
-  { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health', build: () => NO({ label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L', frac: 0 }) },
-  { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/activity', build: () => NO({ label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', frac: 0 }) },
+  // Sem fonte de dado no aparelho ainda (balança inteligente ou relógio compatível): só o modo exemplo preenche; sem dado = "Sem dados".
+  { id: 'bodywater', label: 'Body water', icon: 'water-outline', color: '#0EA5E9', to: '/health/body', build: (c) => simple(c, (d) => d.waterPct, { label: tr('Body water'), icon: 'water-outline', color: '#0EA5E9', unit: '%' }, { dec: 1, lo: 45, hi: 65, kind: 'line' }) },
+  { id: 'bmi', label: 'BMI', icon: 'body-outline', color: G.green, to: '/health/body', build: (c) => {
+    const zones = [{ to: 0.2, color: G.amber }, { to: 0.45, color: G.green }, { to: 0.7, color: G.amber }, { to: 1, color: G.red }];
+    const sp = simple(c, (d) => d.bmi, { label: 'BMI', icon: 'body-outline', color: G.green }, { dec: 1, lo: 15, hi: 40, kind: 'line' });
+    const v = helpers(c).day?.bmi;
+    // Faixas da OMS: abaixo de 18,5 / 18,5–24,9 / 25–29,9 / 30 ou mais
+    const st = v == null ? undefined : v < 18.5 ? { text: tr('Underweight'), color: G.amber } : v < 25 ? { text: tr('Normal'), color: G.green } : v < 30 ? { text: tr('Overweight'), color: G.amber } : { text: tr('Obesity'), color: G.red };
+    return { ...sp, zones: undefined, bar: { zones, at: sp.frac }, status: st };
+  } },
+  { id: 'bmr', label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', to: '/health/body', build: (c) => simple(c, (d) => d.bmr, { label: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal' }, { lo: 1200, hi: 2400, kind: 'bars' }) },
+  { id: 'muscle', label: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', to: '/health/body', build: (c) => simple(c, (d) => (d.muscleKg != null ? c.toWeight(d.muscleKg) : undefined), { label: tr('Muscle'), icon: 'barbell-outline', color: '#0EA5E9', unit: c.units.weight }, { dec: 1, lo: c.toWeight(25), hi: c.toWeight(50), kind: 'line' }) },
+  { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health/body', build: (c) => simple(c, (d) => d.bodyEnergy, { label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%' }, { lo: 0, hi: 100, kind: 'bars' }) },
+  { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health/body', build: (c) => simple(c, (d) => d.hydrationL, { label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L' }, { dec: 1, lo: 0, hi: 3, kind: 'bars' }) },
+  { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/activity', build: (c) => simple(c, (d) => d.pai, { label: 'PAI', icon: 'walk-outline', color: '#1E6BF0' }, { lo: 0, hi: 100, kind: 'bars', goal: 100 }) },
   { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/body', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },
   { id: 'goals', label: 'Goals', icon: 'checkmark-done', color: G.green, to: '/health', special: 'goals', variants: 3, variantNames: ['Large rings', 'Rings and list', 'Compact'], wide: [1, 2], build: () => NO({ label: tr('Goals'), icon: 'checkmark-done', color: G.green }) },
