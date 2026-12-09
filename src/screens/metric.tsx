@@ -6,7 +6,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Btn, Header, PlainText, Screen, Text } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
-import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
 import { headlineDay, priorBase, usualRange } from '../core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
@@ -28,7 +28,7 @@ import { nightLow, type HourlyKind } from '../core/night';
  */
 
 /** watch = média diária do estresse medido pelo relógio (quando houver, ela substitui a nossa estimativa). */
-type Ctx = { days: DayHealth[]; watch?: Map<string, number>; today?: { date: string; avg?: number }; toW: (kg: number) => number };
+type Ctx = { days: DayHealth[]; watch?: Map<string, number>; today?: { date: string; avg?: number }; toW: (kg: number) => number; toD: (m: number) => number };
 type Status = { text: string; color: string };
 type Metric = {
   title: string; icon: IconName; color: string; unit: string; dec?: number;
@@ -53,6 +53,8 @@ type Metric = {
   sparse?: boolean;
   /** Peso em kg convertido para a unidade do perfil (kg ou lbs). */
   weight?: boolean;
+  /** Distância em metros convertida para a unidade do perfil (km ou mi). */
+  dist?: boolean;
   /** Subir ou descer não é bom nem ruim por si (peso, IMC): variação em cinza. */
   neutral?: boolean;
   /** Escala fixa do gráfico do período (ex.: estresse 0 a 100). */
@@ -98,12 +100,12 @@ export const METRICS: Record<string, Metric> = {
     extra: ({ h }) => <HourlyDay h={h} kind="steps" field="steps" color={MC.steps} unit="steps" div={1} dec={0} />,
   },
   distance: {
-    title: 'Distance', icon: 'navigate', color: MC.distance, unit: 'km', dec: 2, avgLabel: false,
-    value: (d) => (d.distanceM != null ? d.distanceM / 1000 : undefined),
+    title: 'Distance', icon: 'navigate', color: MC.distance, unit: '', dist: true, dec: 2, avgLabel: false,
+    value: (d, c) => (d.distanceM != null ? c.toD(d.distanceM) : undefined),
     about: ['Distance walked or run, from your phone or watch.'],
     related: ['steps', 'activeCal', 'floors'],
     extraTop: true,
-    extra: ({ h }) => <HourlyDay h={h} kind="distance" field="distanceM" color={MC.distance} unit="km" div={1000} dec={2} />,
+    extra: ({ h }) => <HourlyDay h={h} kind="distance" field="distanceM" color={MC.distance} unit="" div={1} dec={2} dist />,
   },
   calories: {
     title: 'Calories', icon: 'flame', color: MC.calories, unit: 'kcal', dec: 0, avgLabel: false,
@@ -277,14 +279,17 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
 
 /** Respiração da noite do dia escolhido (deitar → acordar), com a faixa típica 12–20. */
 /** Atividade do dia escolhido hora a hora (00 a 24 h): barras do kit, toque abre o balão, pinça amplia. */
-function HourlyDay({ h, kind, field, color, unit, div, dec }: { h: ReturnType<typeof useHealth>; kind: HourlyKind; field: keyof DayHealth; color: string; unit: string; div: number; dec: number }) {
+function HourlyDay({ h, kind, field, color, unit: unit0, div, dec, dist }: { h: ReturnType<typeof useHealth>; kind: HourlyKind; field: keyof DayHealth; color: string; unit: string; div: number; dec: number; /** metros → unidade do perfil (km ou mi) */ dist?: boolean }) {
+  const { profile } = useHealthProfile();
+  const unit = dist ? profile.units.distance : unit0;
+  const conv = (v: number) => (dist ? toDisplayDist(v, profile.units) : v / div);
   const total = h.days.find((d) => d.date === h.selDate)?.[field] as number | undefined;
   const hours = useHourly(kind, h.selDate, h.isSample, total);
   return (
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
       {hours === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: v / div }))} color={color} kind="bar" unit={tr(unit)} dec={dec} />
+        : hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: conv(v) }))} color={color} kind="bar" unit={tr(unit)} dec={dec} />
         : <Text style={{ fontSize: 12, color: colors.muted }}>No hourly data from your phone or watch for this day.</Text>}
     </View>
   );
@@ -708,7 +713,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const { profile } = useHealthProfile();
   const units = profile.units;
   const b0 = METRICS[id];
-  const base: Metric = b0.weight ? { ...b0, unit: units.weight } : b0;
+  const base: Metric = b0.weight ? { ...b0, unit: units.weight } : b0.dist ? { ...b0, unit: units.distance } : b0;
   const m: Metric = id === 'stress' && watch
     ? { ...base, status: (v) => { const i = stateOf(v); return i == null ? undefined : { text: tr(STRESS_STATES[i].label), color: STRESS_STATES[i].color }; },
         extraTop: true, avgLabel: true, extra: ({ h }) => <StressToday h={h} />,
@@ -717,7 +722,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const h = useHealth();
   const [range, setRange] = useState<RangeId>(base.sparse ? '90' : '30');
   const tb = h.today?.hr.map((p) => p.bpm) ?? [];
-  const c: Ctx = { days: h.days, watch, today: h.today ? { date: h.today.date, avg: mean(tb) } : undefined, toW: (kg) => toDisplayWeight(kg, units) };
+  const c: Ctx = { days: h.days, watch, today: h.today ? { date: h.today.date, avg: mean(tb) } : undefined, toW: (kg) => toDisplayWeight(kg, units), toD: (m) => toDisplayDist(m, units) };
   const fmt = (v?: number) => (isNum(v) ? fmtNum(v, m.dec ?? 0) : undefined);
   const rd = (x: number) => { const k = 10 ** (m.dec ?? 0); return Math.round(x * k) / k; };
   const val = (d?: DayHealth) => (d ? m.value(d, c) : undefined);
