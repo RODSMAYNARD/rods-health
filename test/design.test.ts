@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+
+/**
+ * Trava do design system (Rod, 2026-12-09): as telas da Saúde só montam peças do kit.
+ * Desenho (react-native-svg) mora no kit e nos arquivos de componentes, nunca em src/screens.
+ * Cor solta (#rrggbb) nas telas não pode crescer: cor nova vai para MC / STAGE_COLOR no kit.
+ */
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const screens = readdirSync(join(SRC, 'screens')).filter((f) => f.endsWith('.tsx'));
+const read = (f: string) => readFileSync(join(SRC, 'screens', f), 'utf8');
+
+test('telas não desenham por conta própria (sem react-native-svg em src/screens)', () => {
+  const bad = screens.filter((f) => /from ['"]react-native-svg['"]/.test(read(f)));
+  assert.deepEqual(bad, [], `Desenho fora do kit: ${bad.join(', ')}. Use/estenda um componente do kit.tsx.`);
+});
+
+// Contagem atual de cores soltas por tela (2026-12-09). Só pode DIMINUIR.
+const HEX_MAX: Record<string, number> = { 'activity.tsx': 1, 'body.tsx': 7, 'heart.tsx': 10, 'index.tsx': 1, 'integrations.tsx': 1, 'metric.tsx': 9 };
+test('telas não ganham cor solta nova (use MC / STAGE_COLOR / colors)', () => {
+  for (const f of screens) {
+    const n = (read(f).match(/['"]#[0-9A-Fa-f]{6}['"]/g) ?? []).length;
+    assert.ok(n <= (HEX_MAX[f] ?? 0), `${f}: ${n} cores soltas (máx. ${HEX_MAX[f] ?? 0}). Mova a cor para o kit.`);
+  }
+});
+
+test('barras do kit têm o canto arredondado do design (rx ou caminho com curva)', () => {
+  const kit = readFileSync(join(SRC, 'kit.tsx'), 'utf8');
+  const start = kit.indexOf('export function TrendChart('), end = kit.indexOf('\n}\n', start);
+  const chart = kit.slice(start, end);
+  const bars = chart.match(/<Rect[^>]*width=\{slot \* 0\.64\}[^>]*>/g) ?? [];
+  for (const b of bars) assert.match(b, /rx=/, `Barra sem canto arredondado: ${b.slice(0, 80)}`);
+  if (/parts/.test(chart)) assert.ok(chart.includes('Q${bx},${top}'), 'Barra empilhada sem canto arredondado no topo');
+});
