@@ -598,10 +598,11 @@ export function ZoomReset({ text, onPress }: { text: string; onPress: () => void
 
 /** Curva do dia inteiro (00:00 a 24:00), ex.: batimentos de hoje: eixo de valores à esquerda, área suave com degradê,
  * média tracejada com rótulo, toque mostra o valor e a hora, pinça amplia (como no Sono). Abaixo: menor, média e maior. */
-export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true }: {
+export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain }: {
   points: { t: number; v: number }[]; color: string; height?: number; unit?: string;
   /** Janela do eixo [início, fim] (padrão: o dia todo, 00 a 24 h). Ex.: a noite, deitar → acordar. */ span?: [number, number]; resetLabel?: string;
   /** false = sem a faixa Mais baixo / Média / Mais alto embaixo. */ stats?: boolean;
+  /** Escala fixa [mín., máx.] (ex.: SpO2 85–100%). */ domain?: [number, number];
 }) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<{ t: number; v: number } | null>(null);
@@ -613,8 +614,9 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
   const stat = { min: Math.min(...vs), avg: vs.reduce((x, y) => x + y, 0) / vs.length, max: Math.max(...vs) };
   // Escala: de 20 em 20 cobrindo os valores com folga
   const step = stat.max - stat.min > 60 ? 20 : 10;
-  const lo = Math.floor((stat.min - 5) / step) * step, hi = Math.ceil((stat.max + 5) / step) * step;
-  const yTicks: number[] = []; for (let v = lo; v <= hi; v += step) yTicks.push(v);
+  const dStep = domain ? (domain[1] - domain[0] > 20 ? 10 : 5) : step;
+  const lo = domain ? domain[0] : Math.floor((stat.min - 5) / step) * step, hi = domain ? domain[1] : Math.ceil((stat.max + 5) / step) * step;
+  const yTicks: number[] = []; for (let v = lo; v <= hi; v += dStep) yTicks.push(v);
   const span = z.vb - z.va;
   const X = (t: number) => ((t - z.va) / span) * w;
   const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
@@ -688,12 +690,13 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average' }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average', bandNote = 'your 30-day average' }: {
   data: { label: string; value?: number | null; color?: string }[]; color: string;
   /** 'bar' = uma barra por dia (cor própria em data[i].color, senão `color`), com o canto arredondado do kit. */ kind?: 'line' | 'bar';
   /** Linhas de grade fixas (ex.: limites dos estados do estresse 30, 60, 80). */ ticks?: number[]; height?: number; unit?: string; band?: [number, number]; dec?: number;
   /** Escala fixa [mín., máx.] em vez da automática. */ domain?: [number, number];
   /** Nome da linha principal na legenda (padrão: Média). */ label?: string;
+  /** De onde vem a faixa típica (padrão: sua média de 30 dias); null = faixa fixa, sem nota. */ bandNote?: string | null;
   /** Linhas extras no mesmo eixo (ex.: FC mínima e máxima por dia), com legenda; o toque mostra todas. */
   lines?: { label: string; color: string; values: (number | null | undefined)[] }[];
   /** true = liga os pontos mesmo com dias sem leitura no meio (métrica medida de vez em quando, como o VO₂ máx.). */ connect?: boolean;
@@ -794,7 +797,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
       {band && !lines?.length && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 12, height: 8, borderRadius: 2, backgroundColor: color, opacity: 0.25 }} />
-          <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Typical range')} {fmtNum(band[0])}–{fmtNum(band[1])} {unit} · {tr('your 30-day average')}</PlainText>
+          <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Typical range')} {fmtNum(band[0])}–{fmtNum(band[1])} {unit}{bandNote ? ` · ${tr(bandNote)}` : ''}</PlainText>
           <View style={{ width: 14, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: color, marginLeft: 6 }} />
           <Text style={{ fontSize: 11, color: colors.muted }}>Average</Text>
         </View>

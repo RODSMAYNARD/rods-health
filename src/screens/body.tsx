@@ -323,20 +323,6 @@ export default function BodyVitals() {
 
 
         <HTitle title="Vitals" />
-        {hasSpo2 && (
-          <MetricCard
-            icon="water"
-            color={MC.spo2}
-            title="Blood oxygen"
-            stats={[
-              { label: 'Average', value: sAvg != null ? f1(sAvg) : '–', unit: '%' },
-              { label: 'Lowest', value: sVals.length ? f1(Math.min(...sVals)) : '–', unit: '%' },
-            ]}
-          >
-            {/* A faixa sombreada e a legenda "Faixa típica 95–100%" do gráfico substituem a nota de texto que havia aqui. */}
-            <TrendChart kind="line" color={MC.spo2} data={series('spo2')} format={upTo1} unit="%" band={SPO2_BAND} />
-          </MetricCard>
-        )}
         {hasResp && (
           <MetricCard
             icon="leaf"

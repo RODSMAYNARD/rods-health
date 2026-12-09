@@ -14,7 +14,7 @@ import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
-import { useNightHrv } from '../nightData';
+import { useNightHrv, useNightSignals } from '../nightData';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -31,6 +31,10 @@ type Metric = {
   better?: boolean;
   /** Faixa típica = média de 30 dias ± esta fração. */
   band?: number;
+  /** Faixa típica fixa [mín., máx.] em vez da média ± % (ex.: SpO2 95–100%). */
+  fixedBand?: [number, number];
+  /** Linhas de grade fixas do período (ex.: SpO2 90 e 95%). */
+  ticks?: number[];
   value: (d: DayHealth, c: Ctx) => number | undefined;
   status?: (v: number, avg?: number) => Status | undefined;
   about: string[];
@@ -73,6 +77,15 @@ export const METRICS: Record<string, Metric> = {
     related: ['rhr', 'stress', 'hr'],
     extraTop: true,
     extra: ({ h }) => <HrvNight h={h} />,
+  },
+  spo2: {
+    title: 'Blood oxygen', icon: 'water', color: MC.spo2, unit: '%', fixedBand: [95, 100], domain: [85, 100], ticks: [90, 95],
+    value: (d) => d.spo2,
+    status: (v) => (v >= 95 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr('Below the typical range'), color: STATUS_COLOR.warn }),
+    about: ['Blood oxygen (SpO2) is how much of your blood carries oxygen, measured by your watch, mostly while you sleep.', 'Most people stay between 95 and 100%. Short dips at night are common; if it often stays below 90%, talk to a doctor.'],
+    related: ['hr', 'hrv', 'rhr'],
+    extraTop: true,
+    extra: ({ h }) => <Spo2Night h={h} />,
   },
   rhr: {
     title: 'Resting HR', icon: 'heart', color: MC.heart, unit: 'bpm', better: false, band: 0.05,
@@ -117,6 +130,23 @@ export const METRICS: Record<string, Metric> = {
 };
 
 /** VFC da noite (deitar → acordar): as leituras do relógio com a hora, no mesmo gráfico da FC de hoje. */
+/** SpO2 da noite do dia escolhido (deitar → acordar), com as leituras do relógio. */
+function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
+  const night = [...h.days].reverse().find((d) => d.date <= h.selDate && d.bedtime != null && d.wakeTime != null);
+  const a = night?.bedtime, b = night?.wakeTime;
+  const s = useNightSignals(a, b, h.isSample);
+  if (a == null || b == null) return null;
+  const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
+      {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
+        : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={[85, 100]} resetLabel="Show whole night" />
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send SpO2 readings for this night, only the daily value.</Text>}
+    </View>
+  );
+}
+
 function HrvNight({ h }: { h: ReturnType<typeof useHealth> }) {
   const night = [...h.days].reverse().find((d) => d.date <= h.selDate && d.bedtime != null && d.wakeTime != null);
   const a = night?.bedtime, b = night?.wakeTime;
@@ -319,7 +349,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   ];
   const prev = Array.from({ length: n }, (_, i) => val(byDate.get(shiftKey(ref, -(2 * n - 1 - i))))).filter(isNum);
   const pAvg = mean(xs), prevAvg = mean(prev);
-  const band = m.band && avg30 != null && prior30.length >= 5 ? ([Math.round(avg30 * (1 - m.band)), Math.round(avg30 * (1 + m.band))] as [number, number]) : undefined;
+  const band = m.fixedBand ?? (m.band && avg30 != null && prior30.length >= 5 ? ([Math.round(avg30 * (1 - m.band)), Math.round(avg30 * (1 + m.band))] as [number, number]) : undefined);
 
   return (
     <Screen>
@@ -352,7 +382,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           <PeriodChart key={`${id}-${range}`} data={data} color={id === 'hr' ? MC.hrAvg : m.color} lines={id === 'hr' ? [
             { label: 'Lowest', color: MC.hrMin, values: keys.map((k) => byDate.get(k)?.minHr) },
             { label: 'Highest', color: MC.hrMax, values: keys.map((k) => byDate.get(k)?.maxHr) },
-          ] : undefined} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} kind={m.bars ? 'bar' : 'line'} ticks={m.bars?.ticks} />
+          ] : undefined} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} kind={m.bars ? 'bar' : 'line'} ticks={m.bars?.ticks ?? m.ticks} bandNote={m.fixedBand ? null : undefined} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
             <Stat label="Min" value={lowHi[0] != null ? fmt(lowHi[0]) : undefined} unit={m.unit} />
