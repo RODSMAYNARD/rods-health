@@ -188,7 +188,7 @@ const Head = ({ s, short, onPress }: { s: WSpec; short?: boolean; onPress?: bool
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
     <Ionicons name={s.icon} size={16} color={s.color} />
     <Text numberOfLines={2} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{short ? s.short ?? s.label : s.label}</Text>
-    {!!s.estimate && <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '700', color: colors.muted, borderWidth: 1, borderColor: colors.border, borderRadius: 6, paddingHorizontal: 4 }}>Estimate</Text>}
+    {!!s.estimate && <Text numberOfLines={1} style={{ flexShrink: 0, fontSize: 10, fontWeight: '700', color: colors.muted, borderWidth: 1, borderColor: colors.border, borderRadius: 6, paddingHorizontal: 4 }}>Estimate</Text>}
     {!!s.asOf && <PlainText numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{s.asOf}</PlainText>}
     {onPress && <Ionicons name="chevron-forward" size={14} color={colors.faint} />}
   </View>

@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
 import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
 import { DashWidget, dashboardOf, hasMetricData, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
@@ -129,6 +129,7 @@ export default function HealthHome() {
   const [info, setInfo] = useState(false);
   const [editing, setEditing] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [allFacts, setAllFacts] = useState(false); // toque no Resumo: todas as checagens, não só as 2 principais
   // Editar o painel: as mudanças vão para um rascunho; Done salva, Discard Changes volta ao que estava.
   const [draft, setDraft] = useState<DashItem[] | null>(null);
   const arranging = draft != null;
@@ -343,7 +344,7 @@ export default function HealthHome() {
   /** Cartões fixos que podem voltar pelo Add widget (os que não estão no painel). */
   const missingCards = CARDS.filter((cd) => !list.some((w) => cardOf(w.m)?.id === cd.id));
   const present: Record<string, boolean> = {
-    activity: true, readiness: true, insight: shown.length > 0 || !!tip, vitals: vitals.length > 0, week: weekRows.length > 0, goals: true,
+    activity: true, readiness: true, insight: true, vitals: vitals.length > 0, week: weekRows.length > 0, goals: true,
   };
 
   const cardNodes: Record<string, ReactNode> = {
@@ -378,16 +379,39 @@ export default function HealthHome() {
     ),
     // Resumo do dia em 1–2 frases + sugestão de treino (hoje)
     insight: (
-      <View testID="health-insight" style={box}>
+      <Pressable testID="health-insight" style={box} onPress={() => facts.length > shown.length && setAllFacts((x) => !x)}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Ionicons name="bulb" size={16} color={MC.calories} />
           <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{isToday ? "Today's insight" : 'Day summary'}</Text>
           {!isToday && <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{shortDate(sel)}</Text>}
+          {h.connected && isToday && (
+            <Pressable onPress={onSync} hitSlop={10} disabled={syncing} testID="insight-refresh">
+              {syncing ? <ActivityIndicator size="small" color={colors.muted} /> : <Ionicons name="refresh" size={17} color={colors.primary} />}
+            </Pressable>
+          )}
         </View>
-        {shown.length > 0 && (
+        {shown.length === 0 && !tip && (
+          <Text testID="insight-empty" style={{ fontSize: 14, lineHeight: 20, color: colors.muted }}>
+            {isToday ? "Not enough data yet for today's summary. Wear your watch tonight and it will show up after your next sync." : 'Not enough data for this day.'}
+          </Text>
+        )}
+        {shown.length > 0 && !allFacts && (
           <Text style={{ fontSize: 15, lineHeight: 21, color: colors.text }}>
             {shown.map((f, i) => <FactText key={f.id} f={f} first={i === 0} />)}
           </Text>
+        )}
+        {allFacts && (
+          <View style={{ gap: 6 }}>
+            {[...facts].sort((x, y) => rank(y) - rank(x)).map((f) => (
+              <View key={f.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+                <Ionicons name={f.tone > 0 ? 'arrow-up-circle' : f.tone < 0 ? 'arrow-down-circle' : 'remove-circle'} size={16} color={f.tone > 0 ? colors.success : f.tone < 0 ? MC.calories : colors.muted} style={{ marginTop: 2 }} />
+                <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, color: colors.text }}><FactText f={f} first /></Text>
+              </View>
+            ))}
+          </View>
+        )}
+        {facts.length > shown.length && (
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.primary }}>{allFacts ? tr('Show less') : `${tr('See all checks')} (${facts.length})`}</Text>
         )}
         {!!tip && !!r && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
@@ -395,7 +419,7 @@ export default function HealthHome() {
             <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: colors.text }}>{tip.text}</Text>
           </View>
         )}
-      </View>
+      </Pressable>
     ),
     // Sinais vitais na faixa típica (como o Ultrahuman): toque abre Corpo e sinais vitais
     vitals: (
