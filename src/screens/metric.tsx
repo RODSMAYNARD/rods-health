@@ -213,6 +213,12 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const byDate = new Map(h.days.map((d) => [d.date, d] as const));
   const data: TrendPoint[] = keys.map((k) => ({ label: shortDate(k), value: val(byDate.get(k)) }));
   const xs = data.map((p) => p.value).filter(isNum);
+  // FC: mínima e máxima de verdade do período (dos batimentos do dia), não a menor/maior média diária
+  const realMin = id === 'hr' ? keys.map((k) => byDate.get(k)?.minHr).filter(isNum) : [], realMax = id === 'hr' ? keys.map((k) => byDate.get(k)?.maxHr).filter(isNum) : [];
+  const lowHi: [number | undefined, number | undefined] = [
+    realMin.length ? Math.min(...realMin) : xs.length ? Math.min(...xs) : undefined,
+    realMax.length ? Math.max(...realMax) : xs.length ? Math.max(...xs) : undefined,
+  ];
   const prev = Array.from({ length: n }, (_, i) => val(byDate.get(shiftKey(ref, -(2 * n - 1 - i))))).filter(isNum);
   const pAvg = mean(xs), prevAvg = mean(prev);
   const band = m.band && avg30 != null && prior30.length >= 5 ? ([Math.round(avg30 * (1 - m.band)), Math.round(avg30 * (1 + m.band))] as [number, number]) : undefined;
@@ -251,8 +257,8 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           ] : undefined} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
-            <Stat label="Min" value={xs.length ? fmt(Math.min(...xs)) : undefined} unit={m.unit} />
-            <Stat label="Max" value={xs.length ? fmt(Math.max(...xs)) : undefined} unit={m.unit} />
+            <Stat label="Min" value={lowHi[0] != null ? fmt(lowHi[0]) : undefined} unit={m.unit} />
+            <Stat label="Max" value={lowHi[1] != null ? fmt(lowHi[1]) : undefined} unit={m.unit} />
           </View>
           {pAvg != null && prevAvg != null && rd(pAvg - prevAvg) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
