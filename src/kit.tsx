@@ -732,10 +732,6 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   return (
     <View style={{ gap: 8 }}>
       {z.view && <ZoomReset text={`${data[f0]?.label} – ${data[f1]?.label} · ${tr('Show all')}`} onPress={z.reset} />}
-      <PlainText testID="period-pick" style={{ fontSize: 13, fontWeight: '700', color: colors.text, minHeight: 18 }}>
-        {p?.value != null && lines?.length ? <>{p.label}{[...lines.slice(0, 1), { label: '', color, values: data.map((d) => d.value) }, ...lines.slice(1)].map((l, k) => l.values[pick!] != null ? <PlainText key={k} style={{ color: l.color }}>  ● <PlainText style={{ color: colors.text }}>{fmtNum(l.values[pick!]!, dec)}</PlainText></PlainText> : null)}<PlainText style={{ fontWeight: '400', color: colors.muted }}> {unit}</PlainText></>
-          : p?.value != null ? <>{fmtNum(p.value, dec)} {unit} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {p.label}</PlainText></> : <PlainText style={{ fontWeight: '400', color: colors.muted }}>{tr('Average')} {fmtNum(avg, dec)} {unit}</PlainText>}
-      </PlainText>
       <View style={{ flexDirection: 'row' }}>
         <View style={{ width: AX, height }}>
           {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{fmtNum(v, step < 1 ? 1 : 0)}</PlainText>)}
@@ -757,6 +753,25 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
               </Svg>
             </View>
           )}
+          {w > 0 && p?.value != null && (() => {
+            // Balão logo acima do dia tocado (Rod, 2026-12-09): data + valor(es), cada um com a sua cor
+            const rows = lines?.length
+              ? [lines[0], { label: '', color, values: data.map((d) => d.value) }, ...lines.slice(1)].filter((l) => l.values[pick!] != null).map((l) => ({ c: l.color, v: l.values[pick!]! }))
+              : [{ c: p.color ?? color, v: p.value }];
+            const topV = Math.max(...rows.map((r) => r.v)), BW = 112, BH = 22 + rows.length * 18;
+            const left = Math.max(0, Math.min(w - BW, X(pick!) - BW / 2)), top = Math.max(0, Y(topV) - BH - 8);
+            return (
+              <View testID="period-pick" style={{ position: 'absolute', left, top, width: BW, pointerEvents: 'none', backgroundColor: colors.bg, borderRadius: 8, borderWidth: 1, borderColor: colors.border, paddingVertical: 5, paddingHorizontal: 8, gap: 2 }}>
+                <PlainText numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{p.label}</PlainText>
+                {rows.map((r, k) => (
+                  <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: r.c }} />
+                    <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtNum(r.v, dec)}{unit ? ` ${unit}` : ''}</PlainText>
+                  </View>
+                ))}
+              </View>
+            );
+          })()}
         </Pressable>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>

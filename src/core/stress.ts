@@ -68,13 +68,16 @@ export function rangeSummary(days: readonly StressDay[], keys: readonly string[]
   return { days: rows, minutes };
 }
 
+/** Nível do dia no exemplo: passa pelos 4 estados (Relaxado, Suave, Moderado, Alto) para ver todas as cores. */
+const base = (k: number) => [22, 42, 50, 66, 38, 86, 18, 55, 72, 45, 30, 90][(k * 7) % 12];
+
 /** Dados de exemplo (só aparecem com a faixa MOCK): `n` dias até hoje; hoje vai só até a hora atual. */
-export function sampleStress(now = Date.now(), n = 31): StressDay[] {
+export function sampleStress(now = Date.now(), n = 180): StressDay[] {
   const t = new Date(now);
   return Array.from({ length: n }, (_, k) => {
     const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - k, 12);
     const lastSlot = k === 0 ? t.getHours() * 2 + (t.getMinutes() >= 30 ? 1 : 0) : 47;
-    const values = Array.from({ length: 48 }, (_, i) => (i > lastSlot || (i * 7 + k) % 17 === 0 ? 0 : Math.round(40 + 14 * Math.sin((i + k * 3) / 2.1) + ((i * 13 + k * 5) % 11) - 5)));
+    const values = Array.from({ length: 48 }, (_, i) => (i > lastSlot || (i * 7 + k) % 17 === 0 ? 0 : Math.max(1, Math.min(100, Math.round(base(k) + 12 * Math.sin((i + k * 3) / 2.1) + ((i * 13 + k * 5) % 11) - 5)))));
     return { date: dayKey(d), values };
   });
 }
