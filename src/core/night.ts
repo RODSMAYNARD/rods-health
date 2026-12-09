@@ -46,9 +46,18 @@ export function nearest(points: readonly Point[], t: number, maxGapMs: number): 
 }
 
 /** Noite fictícia (só no modo de dados de exemplo, sempre com a faixa MOCK). Mesma entrada, mesma curva. */
-export function sampleNight(startMs: number, endMs: number): { hr: Point[]; spo2: Point[] } {
-  const hr: Point[] = [], spo2: Point[] = [];
+/** VFC da noite (ms). Fora de 5–300 ms é leitura sem sinal. null = nenhuma leitura no intervalo. */
+export function summarizeHrv(points: readonly Point[], startMs: number, endMs: number): Series | null {
+  const ps = points.filter((p) => p.t >= startMs && p.t <= endMs && p.v >= 5 && p.v <= 300).sort((a, b) => a.t - b.t);
+  if (!ps.length) return null;
+  const vs = ps.map((p) => p.v);
+  return { avg: Math.round(vs.reduce((s, x) => s + x, 0) / vs.length), min: Math.min(...vs), max: Math.max(...vs), points: ps };
+}
+
+export function sampleNight(startMs: number, endMs: number): { hr: Point[]; spo2: Point[]; hrv: Point[] } {
+  const hr: Point[] = [], spo2: Point[] = [], hrv: Point[] = [];
+  for (let t = startMs, i = 0; t <= endMs; t += 15 * 60000, i++) hrv.push({ t, v: Math.round(48 + 10 * Math.sin(i / 5) + 5 * Math.sin(i / 1.7) + i * 0.3) });
   for (let t = startMs, i = 0; t <= endMs; t += 5 * 60000, i++) hr.push({ t, v: Math.round(60 + 6 * Math.sin(i / 7) + 4 * Math.sin(i / 2.3)) });
   for (let t = startMs, i = 0; t <= endMs; t += 30 * 60000, i++) spo2.push({ t, v: Math.round(97.5 + 1.4 * Math.sin(i / 2)) });
-  return { hr, spo2 };
+  return { hr, spo2, hrv };
 }

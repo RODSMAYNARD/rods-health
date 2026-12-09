@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { summarizeWorkoutHr } from '../src/core/hr';
-import { GAP_MS, lines, nearest, nightHr, sampleNight, summarizeSpo2 } from '../src/core/night';
+import { GAP_MS, lines, nearest, nightHr, sampleNight, summarizeHrv, summarizeSpo2 } from '../src/core/night';
 import { local } from './helpers';
 
 const BED = local(2026, 12, 6, 2, 25);
@@ -58,4 +58,12 @@ test('FC da noite: mínima e máxima são das leituras originais, mesmo com leit
   assert.equal(s.min, 41);
   assert.equal(s.max, 120);
   assert.ok(s.points.length < 40); // a linha continua resumida em blocos de 5 min
+});
+
+test('VFC da noite: só leituras dentro do intervalo e plausíveis (5–300 ms); média, mínima e máxima', () => {
+  const r = summarizeHrv([
+    { t: BED - MIN, v: 40 }, { t: BED + 10 * MIN, v: 50 }, { t: BED + 20 * MIN, v: 2 }, { t: BED + 30 * MIN, v: 70 }, { t: WAKE + MIN, v: 90 },
+  ], BED, WAKE);
+  assert.deepEqual(r && { avg: r.avg, min: r.min, max: r.max, n: r.points.length }, { avg: 60, min: 50, max: 70, n: 2 });
+  assert.equal(summarizeHrv([], BED, WAKE), null);
 });

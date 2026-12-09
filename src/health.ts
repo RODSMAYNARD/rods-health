@@ -17,7 +17,7 @@ import { Linking, Platform } from 'react-native';
 import { downsample, eachHcHrSample, eachPoint, summarizeWorkoutHr } from './core/hr';
 import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS, visibleDays } from './core/merge';
 import type { FetchResult, GroupRead } from './core/merge';
-import { summarizeSpo2, type Point, type Series } from './core/night';
+import { summarizeHrv, summarizeSpo2, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { addDays, avg, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
@@ -444,6 +444,23 @@ export async function intervalSpo2(startMs: number, endMs: number): Promise<Seri
     }
   } catch { return null; }
   return summarizeSpo2(points, startMs, endMs);
+}
+
+/** Leituras de VFC num intervalo (a noite), cada uma com a hora. iOS = SDNN, Android = RMSSD. null = sem dados ou sem conexão. */
+export async function intervalHrv(startMs: number, endMs: number): Promise<Series | null> {
+  await store.ready();
+  if (!store.get().connected || (await getStatus()) !== 'ready') return null;
+  const start = new Date(startMs), end = new Date(endMs);
+  const points: Point[] = [];
+  try {
+    if (PROVIDER === 'apple') {
+      const rows = await HK!.queryQuantitySamples('HKQuantityTypeIdentifierHeartRateVariabilitySDNN', { limit: 0, ascending: true, unit: 'ms', filter: { date: { startDate: start, endDate: end } } });
+      for (const r of rows as readonly any[]) points.push({ t: new Date(r.startDate).getTime(), v: Math.round(r.quantity) });
+    } else {
+      for (const r of await hcRead('HeartRateVariabilityRmssd', start, end)) points.push({ t: new Date(r.time).getTime(), v: Math.round(r.heartRateVariabilityMillis) });
+    }
+  } catch { return null; }
+  return summarizeHrv(points, startMs, endMs);
 }
 
 /** Grava o treino terminado no Apple Saúde / Health Connect (musculação). Falha em silêncio. */

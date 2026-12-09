@@ -11,6 +11,7 @@ import { StressCard } from '../stressCard';
 import { stressCol, stressName, stressOf } from '../catalog';
 import { stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
+import { useNightHrv } from '../nightData';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -61,6 +62,8 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.hrv, status: vsNormal(0.15, true),
     about: ['Heart rate variability is the small change in time between heartbeats, measured while you sleep.', 'Higher than your usual often means you recovered well. Compare only with yourself: iPhone measures SDNN and Android RMSSD.'],
     related: ['rhr', 'stress', 'hr'],
+    extraTop: true,
+    extra: ({ h }) => <HrvNight h={h} />,
   },
   rhr: {
     title: 'Resting HR', icon: 'heart', color: MC.heart, unit: 'bpm', better: false, band: 0.05,
@@ -102,6 +105,23 @@ export const METRICS: Record<string, Metric> = {
     extra: ({ range }) => <StressCard range={range} />,
   },
 };
+
+/** VFC da noite (deitar → acordar): as leituras do relógio com a hora, no mesmo gráfico da FC de hoje. */
+function HrvNight({ h }: { h: ReturnType<typeof useHealth> }) {
+  const night = [...h.days].reverse().find((d) => d.date <= h.selDate && d.bedtime != null && d.wakeTime != null);
+  const a = night?.bedtime, b = night?.wakeTime;
+  const s = useNightHrv(a, b, h.isSample);
+  if (a == null || b == null) return null;
+  const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
+      {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
+        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.hrv} unit="ms" span={[a, b]} resetLabel="Show whole night" />
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send HRV readings for this night, only the daily value.</Text>}
+    </View>
+  );
+}
 
 function BigNum({ value, unit }: { value: string; unit?: string }) {
   return (

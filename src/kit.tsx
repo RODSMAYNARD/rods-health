@@ -584,11 +584,14 @@ function useTimeZoom(a: number, b: number, w: number, minLen: number) {
 
 /** Curva do dia inteiro (00:00 a 24:00), ex.: batimentos de hoje: eixo de valores à esquerda, área suave com degradê,
  * média tracejada com rótulo, toque mostra o valor e a hora, pinça amplia (como no Sono). Abaixo: menor, média e maior. */
-export function DayChart({ points, color, height = 180, unit = '' }: { points: { t: number; v: number }[]; color: string; height?: number; unit?: string }) {
+export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day' }: {
+  points: { t: number; v: number }[]; color: string; height?: number; unit?: string;
+  /** Janela do eixo [início, fim] (padrão: o dia todo, 00 a 24 h). Ex.: a noite, deitar → acordar. */ span?: [number, number]; resetLabel?: string;
+}) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<{ t: number; v: number } | null>(null);
   const d0 = new Date(points[0]?.t ?? Date.now()); d0.setHours(0, 0, 0, 0);
-  const a = d0.getTime(), b = a + 86400000;
+  const a = dom?.[0] ?? d0.getTime(), b = dom?.[1] ?? a + 86400000;
   const z = useTimeZoom(a, b, w, 30 * 60e3);
   if (points.length < 2) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
   const vs = points.map((p) => p.v);
@@ -619,7 +622,7 @@ export function DayChart({ points, color, height = 180, unit = '' }: { points: {
       {z.view && (
         <Pressable onPress={z.reset} testID="daychart-zoom-reset" style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Ionicons name="contract-outline" size={14} color={colors.primary} />
-          <PlainText style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{clock(z.va)} – {clock(z.vb)} · {tr('Show whole day')}</PlainText>
+          <PlainText style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{clock(z.va)} – {clock(z.vb)} · {tr(resetLabel)}</PlainText>
         </Pressable>
       )}
       {pick && (
