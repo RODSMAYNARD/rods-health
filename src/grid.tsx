@@ -24,6 +24,21 @@ export const isFullWidget = (it: { m: string; v: number }) => {
 
 /** Grade padrão: todas as métricas, na ordem do Rod (com ou sem dado; a pessoa arruma depois). */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
+/** Indicadores calculados por nós: nenhuma marca exporta para o Apple Saúde ou o Health Connect. */
+const ESTIMATED = new Set(['stress', 'sleepScore', 'readiness', 'load']);
+
+/**
+ * O widget padrão só aparece quando há dado de verdade (algum dos últimos 30 dias); sem dado, fica só em Adicionar widget.
+ * Widgets que a pessoa adicionou continuam sempre (ela escolheu).
+ */
+export function hasMetricData(m: string, c: Ctx): boolean {
+  const def = METRICS.find((x) => x.id === m);
+  if (!def || def.special) return true;
+  const dates = c.days.slice(-30).map((d) => d.date).reverse();
+  if (!dates.includes(c.sel)) dates.unshift(c.sel);
+  return dates.some((sel) => { try { return !def.build({ ...c, sel }).noData; } catch { return false; } });
+}
+
 export const defaultWidgets = (_days: DayHealth[]): DashItem[] => DEFAULT_DASH.map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
 
 /**
@@ -200,7 +215,7 @@ export function DashWidget({ c, item, onPress, onLongPress, testID, style }: { c
   if (!m) return null;
   if (m.special === 'goals') return <GoalsWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} style={style} />;
   if (m.special === 'day24') return <DayWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} style={style} />;
-  const sp = m.build(item.s ? { ...c, opt: item.s } : c);
+  const sp = { ...m.build(item.s ? { ...c, opt: item.s } : c), estimate: ESTIMATED.has(m.id) };
   const title = item.s?.title?.trim();
   return <Widget spec={title ? { ...sp, label: title, short: title } : sp} variant={item.v} legend={isOn(item, 'legend')} onPress={onPress} onLongPress={onLongPress} testID={testID} style={style} />;
 }

@@ -113,8 +113,8 @@ export default function Integrations() {
             </View>
             <Text style={{ padding: 16, color: colors.muted, fontSize: 13 }}>
               {Platform.OS === 'ios'
-                ? 'Turn on Apple Health sync in your device\'s app (Garmin Connect, Oura, Whoop...). Fitbit does not write to Apple Health on iPhone.'
-                : 'In your device\'s app (Fitbit, Samsung Health, Garmin Connect, Oura...), turn on Health Connect sync.'}
+                ? 'Turn on Apple Health sync in your device\'s app (Garmin Connect, Oura, Whoop...). Samsung watches do not send data to iPhone, and Huawei Health only sends workouts and sleep time.'
+                : 'In your device\'s app (Fitbit, Samsung Health, Garmin Connect, Oura...), turn on Health Connect sync. Huawei Health does not send data to Health Connect.'}
             </Text>
           </>
         )}

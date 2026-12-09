@@ -535,11 +535,26 @@ let selDay: string | null = null;
 const selSubs = new Set<() => void>();
 export function setSelDay(k: string | null) { selDay = k; selSubs.forEach((f) => f()); }
 
-let shown: { days: DayHealth[]; denied: Saved['denied']; out: DayHealth[] } | null = null;
+let shown: { days: DayHealth[]; denied: Saved['denied']; water?: Saved['water']; out: DayHealth[] } | null = null;
 /** Dias sem os dados dos tipos sem permissão (mesma lista enquanto nada mudar). */
 function shownDays(s: Saved) {
-  if (shown?.days !== s.days || shown.denied !== s.denied) shown = { days: s.days, denied: s.denied, out: visibleDays(s.days, s.denied) };
+  if (shown?.days !== s.days || shown.denied !== s.denied || shown.water !== s.water) {
+    const out = withWater(visibleDays(s.days, s.denied), s.water);
+    shown = { days: s.days, denied: s.denied, water: s.water, out };
+  }
   return shown.out;
+}
+
+/** Junta a água anotada no app aos dias (cria o dia se ainda não existir). */
+function withWater(days: DayHealth[], water?: Record<string, number>): DayHealth[] {
+  if (!water || !Object.keys(water).length) return days;
+  const out = days.map((d) => (water[d.date] != null ? { ...d, hydrationL: water[d.date] } : d));
+  for (const [date, l] of Object.entries(water)) if (!out.some((d) => d.date === date)) out.push({ date, hydrationL: l } as DayHealth);
+  return out.sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+/** Soma (ou tira, com valor negativo) água anotada no dia. */
+export function addWater(date: string, liters: number) {
+  store.update((s) => { const cur = s.water?.[date] ?? 0; const v = Math.max(0, Math.round((cur + liters) * 100) / 100); return { water: { ...s.water, [date]: v } }; });
 }
 
 export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string };

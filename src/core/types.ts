@@ -40,6 +40,7 @@ export type Group = 'sleep' | 'restingHr' | 'hrv' | 'spo2' | 'respRate' | 'vo2ma
 export type Saved = {
   dash?: DashItem[]; connected: boolean; writeWorkouts: boolean; sample: boolean; days: DayHealth[]; today: Intraday | null;
   syncedAt: number | null; goals: Goals; layout: HomeLayout; backfilledAt?: number | null; sources?: HealthSource[];
+  /** Água anotada pela pessoa no app (litros por dia, yyyy-mm-dd). Nenhum relógio mede; só no aparelho. */ water?: Record<string, number>;
   attemptAt?: number | null; // última tentativa, mesmo com leitura falhando
   dataVersion?: number; // 2 = histórico já relido com o cálculo de sono corrigido
   denied?: Group[]; // grupos sem permissão na última leitura (escondidos; ao voltar, relê o histórico)

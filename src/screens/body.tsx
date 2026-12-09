@@ -6,7 +6,7 @@ import { Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiTile, MC, 
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { toDisplayWeight } from '../host';
-import { dayKey, setSample, setSelDay, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
+import { addWater, dayKey, setSample, setSelDay, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
@@ -37,7 +37,6 @@ const EXTRA: { f: Field; title: string; icon: IconName; color: string; unit?: st
   { f: 'bmi', title: 'BMI', icon: 'body-outline', color: '#22C55E', dec: 1, kind: 'line' },
   { f: 'bmr', title: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', dec: 0, kind: 'bar' },
   { f: 'bodyEnergy', title: 'Body energy', icon: 'flash-outline', color: '#22C55E', unit: '%', dec: 0, kind: 'bar' },
-  { f: 'hydrationL', title: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', unit: 'L', dec: 1, kind: 'bar' },
 ];
 const signed = (n: number, body: string) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${body}`;
 const avgOf = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
@@ -283,6 +282,23 @@ export default function BodyVitals() {
             <TrendChart kind="line" color={MC.fat} data={series('bodyFatPct')} format={f1} unit="%" />
           </MetricCard>
         )}
+
+        {/* Hidratação: nenhum relógio mede; a pessoa anota aqui (só no aparelho). O widget aparece no painel depois da 1ª anotação. */}
+        <MetricCard icon="beaker-outline" color="#29B6F6" title="Hydration"
+          stats={[
+            { label: 'Today', value: fmtNum(byDate.get(todayKey())?.hydrationL ?? 0, 2), unit: 'L' },
+            { label: 'Average', value: (() => { const v = avgOf(vals('hydrationL')); return v == null ? '–' : fmtNum(v, 1); })(), unit: 'L', sub: periodLabel },
+          ]}
+        >
+          {!h.isSample && (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(todayKey(), 0.25)} testID="water-add" style={{ flex: 1 }} />
+              <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(todayKey(), 0.5)} style={{ flex: 1 }} />
+              <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(todayKey(), -0.25)} style={{ flex: 1 }} />
+            </View>
+          )}
+          <TrendChart kind="bar" color="#29B6F6" data={series('hydrationL')} format={(v) => fmtNum(v, 1)} unit=" L" />
+        </MetricCard>
 
         {/* Métricas que ainda não têm fonte real (hoje só os dados de exemplo preenchem); sem dado, o cartão não aparece */}
         {EXTRA.map((x) => {

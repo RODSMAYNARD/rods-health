@@ -9,7 +9,7 @@ import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
 import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
-import { DashWidget, dashboardOf, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
+import { DashWidget, dashboardOf, hasMetricData, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
 import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, WeekRings, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
@@ -248,7 +248,15 @@ export default function HealthHome() {
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
   const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days };
-  const list = (draft ?? saved) as WItem[];
+  // Fora da edição, o widget PADRÃO (id d-*) só aparece quando há dado nos últimos 30 dias; chega o dado, ele aparece sozinho.
+  // Os que a pessoa adicionou ficam sempre. Na edição aparecem todos, para ela poder mover ou tirar.
+  const withData = new Map<string, boolean>(); // por render (sem hook: esta parte vem depois de um return antecipado)
+  const shows = (w: WItem) => {
+    if (arranging || !w.id.startsWith('d-')) return true;
+    if (!withData.has(w.m)) withData.set(w.m, hasMetricData(w.m, ctx));
+    return withData.get(w.m)!;
+  };
+  const list = ((draft ?? saved) as WItem[]).filter(shows);
 
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)
   const rings: { id: string; icon: IconName; color: string; v?: number; goal: number; unit?: string }[] = [
