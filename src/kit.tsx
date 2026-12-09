@@ -249,7 +249,11 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
                 const tot = d.parts.reduce((a, p) => a + p.value, 0) || 1;
                 return d.parts.map((p, k) => {
                   const v0 = (acc / tot) * d.value!, v1 = ((acc += p.value) / tot) * d.value!;
-                  return <Rect key={`${i}-${k}`} x={sx(i) + slot * 0.18} width={slot * 0.64} y={y(v1)} height={Math.max(0, y(v0) - y(v1))} fill={p.color} opacity={sel == null || sel === i ? 1 : 0.35} />;
+                  const bx = sx(i) + slot * 0.18, bw = slot * 0.64, top = y(v1), bot = y(v0), op = sel == null || sel === i ? 1 : 0.35;
+                  const r = Math.min(4, slot * 0.25, bw / 2);
+                  // mesmo canto arredondado das barras simples: só no topo da coluna (e embaixo, na 1ª parte)
+                  const rt = k === d.parts!.length - 1 ? Math.min(r, bot - top) : 0, rb = k === 0 ? Math.min(r, bot - top - rt) : 0;
+                  return <Path key={`${i}-${k}`} fill={p.color} opacity={op} d={`M${bx},${top + rt} Q${bx},${top} ${bx + rt},${top} L${bx + bw - rt},${top} Q${bx + bw},${top} ${bx + bw},${top + rt} L${bx + bw},${bot - rb} Q${bx + bw},${bot} ${bx + bw - rb},${bot} L${bx + rb},${bot} Q${bx},${bot} ${bx},${bot - rb} Z`} />;
                 });
               })() : d.value != null && isFinite(d.value) ? (
                 <Rect key={i} x={sx(i) + slot * 0.18} width={slot * 0.64} y={y(d.value)} height={Math.max(2, height - y(d.value))} rx={Math.min(4, slot * 0.25)} fill={color} opacity={sel == null || sel === i ? 1 : 0.35} />
