@@ -183,6 +183,15 @@ export function WChart({ s, color, height, labels = true }: { s: Series; color: 
 const Big = ({ children, size = 34 }: { children: string; size?: number }) => (
   <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
 );
+/**
+ * Número dentro do arco: peso 600 (não 800) e tamanho pela quantidade de caracteres, para caber no miolo do arco
+ * (~68 px na escala 1) sem depender de encolher sozinho (a web não encolhe e cortava "10.000").
+ */
+const ARC_INNER = 68;
+const arcFont = (text: string, max: number, k: number) => Math.min(max, ARC_INNER / (Math.max(1, text.length) * 0.6)) * k;
+const ArcNum = ({ children, max = 28, k = 1 }: { children: string; max?: number; k?: number }) => (
+  <Text numberOfLines={1} style={{ fontSize: arcFont(children, max, k), lineHeight: Math.round(arcFont(children, max, k) * 1.15), fontWeight: '600', letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
+);
 const Unit = ({ children, size = 14 }: { children?: string; size?: number }) => (children ? <Text style={{ fontSize: size, color: colors.muted, fontWeight: '600' }}>{` ${children}`}</Text> : null);
 const Head = ({ s, short, onPress }: { s: WSpec; short?: boolean; onPress?: boolean }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -246,8 +255,8 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     <View style={{ alignItems: 'center', ...extra }}>
       <View style={{ width: 120 * k, height: 100 * k }}>
         <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} size={k} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24 * k, alignItems: 'center' }}>
-          <View style={{ maxWidth: 84 * k }}><Big size={(s.value2 ? 24 : 30) * k}>{s.value}</Big>{s.value2 ? <Big size={24 * k}>{s.value2}</Big> : null}</View>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 20 * k, height: 60 * k, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ alignItems: 'center' }}><ArcNum k={k} max={s.value2 ? 22 : 28}>{s.value}</ArcNum>{s.value2 ? <ArcNum k={k} max={22}>{s.value2}</ArcNum> : null}</View>
           {!!s.unit && <Text style={{ fontSize: 12, color: colors.muted, marginTop: -2 }}>{s.unit}</Text>}
         </View>
       </View>
@@ -258,7 +267,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     <View style={{ alignItems: 'center' }}>
       <View style={{ width: 120, height: 100 }}>
         <Arc frac={s.frac} color={s.arcColor ?? s.color} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24, alignItems: 'center' }}><Big size={30}>{s.value}</Big></View>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 20, height: 60, alignItems: 'center', justifyContent: 'center' }}><ArcNum>{s.value}</ArcNum></View>
       </View>
     </View>
   );
@@ -270,7 +279,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     return (
       <View style={{ width: 120 * size, height: 100 * size }}>
         <Arc frac={zones ? undefined : 0} zones={zones} color={s.color} size={size} noMarker />
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24 * size, alignItems: 'center' }}><Big size={30 * size}>{s.value}</Big></View>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 20 * size, height: 60 * size, alignItems: 'center', justifyContent: 'center' }}><ArcNum k={size}>{s.value}</ArcNum></View>
       </View>
     );
   };
@@ -287,7 +296,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
       <View style={{ width: 120, height: 100 }}>
         <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24, alignItems: 'center' }}><Big size={30}>{s.value}</Big></View>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 20, height: 60, alignItems: 'center', justifyContent: 'center' }}><ArcNum>{s.value}</ArcNum></View>
       </View>
       <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
         {(s.legend ?? []).map((x, i) => (
