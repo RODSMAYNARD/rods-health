@@ -173,7 +173,9 @@ export default function SleepScreen() {
   if (avgDeep != null && avgSleep && avgDeep / avgSleep < 0.13 && tips.length < 2) tips.push({ icon: 'cafe-outline', title: tr('Deep sleep is below the typical range.'), text: tr('Finish hard training and caffeine a few hours before bed.') });
   tips.splice(2);
   if (!tips.length) TIPS.forEach((t) => tips.push({ icon: t.icon, title: tr(t.text) }));
-  const sleepBars = keys.map((k) => { const d = byDate.get(k); return { label: String(Number(k.slice(8))), value: d?.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null }; });
+  const sleepBars = keys.map((k) => { const d = byDate.get(k); const deep = d?.deepMin ?? 0, rem = d?.remMin ?? 0, light = Math.max(0, (d?.sleepMin ?? 0) - deep - rem);
+    return { label: String(Number(k.slice(8))), value: d?.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null,
+      parts: deep + rem > 0 ? [{ value: deep, color: STAGE_COLOR.deep }, { value: light, color: STAGE_COLOR.light }, { value: rem, color: STAGE_COLOR.rem }] : undefined }; });
   const scorePts = keys.map((k) => ({ label: String(Number(k.slice(8))), value: sleepScore(byDate.get(k), goal) }));
   const avgScore = avg(scorePts.map((p) => p.value).filter((v): v is number => v != null));
 

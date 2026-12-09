@@ -196,7 +196,9 @@ export function HCard({ children, style }: { children: React.ReactNode; style?: 
   return <View style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }, style]}>{children}</View>;
 }
 
-export type TrendPoint = { label: string; value: number | null | undefined };
+export type TrendPoint = { label: string; value: number | null | undefined;
+  /** Barra empilhada: partes de baixo para cima (somam `value`), cada uma com a sua cor (ex.: estágios do sono). */
+  parts?: { value: number; color: string }[] };
 /**
  * Tendência por dia: barras (`bar`) ou linha (`line`). Valores ausentes ficam vazios (sem zero falso).
  * `goal` desenha a linha tracejada da meta; `avg` mostra a média no rodapé; toque numa barra mostra o valor.
@@ -242,7 +244,14 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
             {[0.25, 0.5, 0.75].map((f) => <Line key={f} x1={0} x2={w} y1={height * f} y2={height * f} stroke={colors.border} strokeWidth={1} />)}
             {band && <Rect x={0} width={w} y={y(band[1])} height={Math.max(1, y(band[0]) - y(band[1]))} fill={color} opacity={0.12} />}
             {kind === 'bar'
-              ? data.map((d, i) => (d.value != null && isFinite(d.value) ? (
+              ? data.map((d, i) => (d.value != null && isFinite(d.value) && d.parts?.length ? (() => {
+                let acc = 0;
+                const tot = d.parts.reduce((a, p) => a + p.value, 0) || 1;
+                return d.parts.map((p, k) => {
+                  const v0 = (acc / tot) * d.value!, v1 = ((acc += p.value) / tot) * d.value!;
+                  return <Rect key={`${i}-${k}`} x={sx(i) + slot * 0.18} width={slot * 0.64} y={y(v1)} height={Math.max(0, y(v0) - y(v1))} fill={p.color} opacity={sel == null || sel === i ? 1 : 0.35} />;
+                });
+              })() : d.value != null && isFinite(d.value) ? (
                 <Rect key={i} x={sx(i) + slot * 0.18} width={slot * 0.64} y={y(d.value)} height={Math.max(2, height - y(d.value))} rx={Math.min(4, slot * 0.25)} fill={color} opacity={sel == null || sel === i ? 1 : 0.35} />
               ) : null))
               : (() => {
