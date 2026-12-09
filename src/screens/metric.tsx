@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Delta, DayChart, PeriodChart, touchX, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, routes, tr } from '../host';
@@ -154,10 +154,14 @@ function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
   const stress = useStress(h.isSample);
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
+  const z = useTimeZoom(0, 48, w, 2); // vagas de 30 min; pinça até 1 hora na tela
   const day = stress.days.find((d) => d.date === h.selDate);
   const s = day ? stressSummary(day.values) : undefined;
   if (!day || !s?.count) return <Text style={{ fontSize: 12, color: colors.muted }}>No stress readings from your watch on this day yet.</Text>;
-  const H = 150, AX = 30, n = 24 * 60 / SLOT_MIN, bw = w / n;
+  const H = 150, AX = 30, n = 24 * 60 / SLOT_MIN, span = z.vb - z.va, bw = w / Math.max(1e-6, span);
+  const sx = (i: number) => (i - z.va) * bw;
+  const stepH = [1, 2, 3, 6].find((s) => w <= 0 || w / ((span / 2) / s) >= 48) ?? 6;
+  const hTicks: number[] = []; for (let hr = Math.ceil(z.va / 2 / stepH) * stepH; hr <= z.vb / 2 + 1e-6; hr += stepH) hTicks.push(hr);
   const Y = (v: number) => H - (v / 100) * H;
   const clock = (slot: number) => `${String(Math.floor((slot * SLOT_MIN) / 60)).padStart(2, '0')}:${String((slot * SLOT_MIN) % 60).padStart(2, '0')}`;
   const total = s.minutes.reduce((a, b) => a + b, 0);
@@ -165,6 +169,7 @@ function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
   const pv = pick != null ? day.values[pick] : undefined, ps = pv != null ? stateOf(pv) : undefined;
   return (
     <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      {z.view && <ZoomReset text={`${clock(Math.floor(z.va))} – ${clock(Math.ceil(z.vb))} · ${tr('Show whole day')}`} onPress={z.reset} />}
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text, minHeight: 18 }}>
         {ps != null ? <>{fmtNum(pv)} <PlainText style={{ color: STRESS_STATES[ps].color }}>{tr(STRESS_STATES[ps].label)}</PlainText><PlainText style={{ fontWeight: '400', color: colors.muted }}> · {clock(pick!)}–{clock(pick! + 1)}</PlainText></>
           : <>{tr('Through the day')}{s.last ? <PlainText style={{ fontWeight: '400', color: colors.muted }}> · {tr('Latest')} {fmtNum(s.last.value)} · {clock(s.last.slot)}</PlainText> : null}</>}
@@ -173,17 +178,17 @@ function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
         <View style={{ width: AX, height: H }}>
           {[0, 30, 60, 80, 100].map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>)}
         </View>
-        <Pressable testID="stress-day" style={{ flex: 1, height: H }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
-          onPress={(e) => { if (!w) return; const i = Math.max(0, Math.min(n - 1, Math.floor(touchX(e) / bw))); setPick(pick === i || !(day.values[i] > 0) ? null : i); }}>
+        <Pressable {...z.handlers} testID="stress-day" style={{ flex: 1, height: H, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+          onPress={(e) => { if (!w) return; const i = Math.max(0, Math.min(n - 1, Math.floor(z.va + touchX(e) / bw))); setPick(pick === i || !(day.values[i] > 0) ? null : i); }}>
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={H}>
                 {[30, 60, 80, 100].map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
-                {[6, 12, 18].map((hh) => <Line key={hh} x1={(hh / 24) * w} x2={(hh / 24) * w} y1={0} y2={H} stroke={colors.border} strokeWidth={1} />)}
+                {hTicks.map((hr) => <Line key={hr} x1={sx(hr * 2)} x2={sx(hr * 2)} y1={0} y2={H} stroke={colors.border} strokeWidth={1} />)}
                 {day.values.map((v, i) => {
                   const st = stateOf(v);
                   if (st == null) return null;
-                  return <Rect key={i} x={i * bw + 0.5} y={Y(v)} width={Math.max(1, bw - 1)} height={H - Y(v)} rx={1.5} fill={STRESS_STATES[st].color} opacity={pick == null || pick === i ? 1 : 0.35} />;
+                  return <Rect key={i} x={sx(i) + 0.5} y={Y(v)} width={Math.max(1, bw - 1)} height={H - Y(v)} rx={1.5} fill={STRESS_STATES[st].color} opacity={pick == null || pick === i ? 1 : 0.35} />;
                 })}
                 <Line x1={0} x2={w} y1={H} y2={H} stroke={colors.border} strokeWidth={1} />
               </Svg>
@@ -192,8 +197,8 @@ function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
         </Pressable>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>
-        {w > 0 && [0, 6, 12, 18, 24].map((hh, k) => (
-          <PlainText key={hh} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, (hh / 24) * w - 18)), width: 36, textAlign: k === 0 ? 'left' : k === 4 ? 'right' : 'center', fontSize: 11, color: colors.muted }}>{String(hh).padStart(2, '0')}:00</PlainText>
+        {w > 0 && hTicks.map((hr) => (
+          <PlainText key={hr} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, sx(hr * 2) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted }}>{String(hr).padStart(2, '0')}:00</PlainText>
         ))}
       </View>
       <View testID="stress-states" style={{ gap: 6 }}>

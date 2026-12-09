@@ -209,6 +209,8 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
 }) {
   const [w, setW] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
+  const n = data.length;
+  const z = useTimeZoom(0, Math.max(1, n), w, Math.min(n, 7)); // pinça até 7 dias na tela
   const vals = data.map((d) => d.value).filter((v): v is number => typeof v === 'number' && isFinite(v));
   if (!vals.length) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
   const top = Math.max(...vals, goal ?? 0, band ? band[1] : 0);
@@ -216,20 +218,23 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
   const lo = kind === 'line' ? bottom - (top - bottom || 1) * 0.15 : 0;
   const hi = top + (top - lo || 1) * 0.08;
   const y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
-  const n = data.length;
-  const slot = w / Math.max(1, n);
+  const slot = w / Math.max(1e-6, z.vb - z.va);
+  const sx = (i: number) => (i - z.va) * slot; // início da vaga do dia i
+  const first = Math.max(0, Math.floor(z.va)), last = Math.min(n - 1, Math.ceil(z.vb) - 1);
   const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
   const shown = sel != null ? data[sel] : null;
   return (
     <View>
+      {z.view && <ZoomReset text={`${data[first]?.label} – ${data[last]?.label} · ${tr('Show all')}`} onPress={z.reset} />}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6, minHeight: 18 }}>
         <Text style={{ fontSize: 12, color: colors.muted }}>{shown ? shown.label : `${tr('Avg')} ${format(mean)}${unit}`}</Text>
         {shown && <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{shown.value != null ? `${format(shown.value)}${unit}` : '–'}</Text>}
       </View>
       <Pressable
+        {...z.handlers}
         onLayout={(e) => setW(e.nativeEvent.layout.width)}
-        onPress={(e) => { if (!w) return; const i = Math.min(n - 1, Math.max(0, Math.floor(touchX(e) / slot))); setSel(sel === i ? null : i); }}
-        style={{ height }}
+        onPress={(e) => { if (!w) return; const i = Math.min(n - 1, Math.max(0, Math.floor(z.va + touchX(e) / slot))); setSel(sel === i ? null : i); }}
+        style={{ height, overflow: 'hidden' }}
       >
         {w > 0 && (
           <View style={{ pointerEvents: 'none' }}>
@@ -238,14 +243,14 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
             {band && <Rect x={0} width={w} y={y(band[1])} height={Math.max(1, y(band[0]) - y(band[1]))} fill={color} opacity={0.12} />}
             {kind === 'bar'
               ? data.map((d, i) => (d.value != null && isFinite(d.value) ? (
-                <Rect key={i} x={i * slot + slot * 0.18} width={slot * 0.64} y={y(d.value)} height={Math.max(2, height - y(d.value))} rx={Math.min(4, slot * 0.25)} fill={color} opacity={sel == null || sel === i ? 1 : 0.35} />
+                <Rect key={i} x={sx(i) + slot * 0.18} width={slot * 0.64} y={y(d.value)} height={Math.max(2, height - y(d.value))} rx={Math.min(4, slot * 0.25)} fill={color} opacity={sel == null || sel === i ? 1 : 0.35} />
               ) : null))
               : (() => {
-                const pts = data.map((d, i) => (d.value != null && isFinite(d.value) ? `${i * slot + slot / 2},${y(d.value)}` : null)).filter(Boolean).join(' ');
+                const pts = data.map((d, i) => (d.value != null && isFinite(d.value) ? `${sx(i) + slot / 2},${y(d.value)}` : null)).filter(Boolean).join(' ');
                 return (
                   <>
                     <Polyline points={pts} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-                    {n <= 60 && data.map((d, i) => (d.value != null && isFinite(d.value) ? <Circle key={i} cx={i * slot + slot / 2} cy={y(d.value)} r={sel === i ? 5 : n > 14 ? 2 : 3.5} fill={color} /> : null))}
+                    {(last - first) <= 60 && data.map((d, i) => (d.value != null && isFinite(d.value) && i >= first && i <= last ? <Circle key={i} cx={sx(i) + slot / 2} cy={y(d.value)} r={sel === i ? 5 : (last - first) > 14 ? 2 : 3.5} fill={color} /> : null))}
                   </>
                 );
               })()}
@@ -255,10 +260,10 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
         )}
       </Pressable>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-        <Text style={{ color: colors.muted, fontSize: 11 }}>{data[0]?.label}</Text>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{data[first]?.label}</Text>
         {goal != null && <Text style={{ color: colors.muted, fontSize: 11 }}>- - {tr('Target')} {format(goal)}{unit}</Text>}
         {goal == null && band && <Text style={{ color: colors.muted, fontSize: 11 }}>▮ {tr('Typical range')} {format(band[0])}–{format(band[1])}{unit}</Text>}
-        <Text style={{ color: colors.muted, fontSize: 11 }}>{data[n - 1]?.label}</Text>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{data[last]?.label}</Text>
       </View>
     </View>
   );
@@ -506,36 +511,12 @@ export function LegendRow({ color, label, value, frac, range }: {
 
 /** Gráfico de linha do dia (ex.: batimentos de hoje) com eixo de horas 0-24. */
 export function DayLine({ points, color, height = 120, unit = '' }: { points: { t: number; v: number }[]; color: string; height?: number; unit?: string }) {
-  const [w, setW] = useState(0);
-  if (points.length < 2) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
-  const d0 = new Date(points[0].t); d0.setHours(0, 0, 0, 0);
-  const vs = points.map((p) => p.v);
-  const lo = Math.min(...vs) - 5, hi = Math.max(...vs) + 5;
-  const x = (t: number) => ((t - d0.getTime()) / 86400000) * w;
-  const y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-        <Text style={{ fontSize: 12, color: colors.muted }}>{Math.round(Math.min(...vs))}–{Math.round(Math.max(...vs))}{unit}</Text>
-      </View>
-      <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-        {w > 0 && (
-          <Svg width={w} height={height}>
-            {[6, 12, 18].map((h) => <Line key={h} x1={(h / 24) * w} x2={(h / 24) * w} y1={0} y2={height} stroke={colors.border} strokeWidth={1} />)}
-            <Polyline points={points.map((p) => `${x(p.t)},${y(p.v)}`).join(' ')} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
-          </Svg>
-        )}
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-        {['00', '06', '12', '18', '24'].map((h) => <Text key={h} style={{ color: colors.muted, fontSize: 11 }}>{h}h</Text>)}
-      </View>
-    </View>
-  );
+  return <DayChart points={points} color={color} height={height} unit={unit.trim()} stats={false} />;
 }
 
 /** Zoom de uma janela de tempo [a, b]: pinça com 2 dedos amplia em volta dos dedos, 1 dedo arrasta quando ampliado,
  * Ctrl + roda (ou pinça do trackpad) na web. `minLen` = menor janela (ms). Mesmo gesto do hipnograma do sono. */
-function useTimeZoom(a: number, b: number, w: number, minLen: number) {
+export function useTimeZoom(a: number, b: number, w: number, minLen: number) {
   const [view, setView] = useState<[number, number] | null>(null);
   const viewRef = useRef<[number, number] | null>(null);
   viewRef.current = view;
@@ -543,7 +524,7 @@ function useTimeZoom(a: number, b: number, w: number, minLen: number) {
   g.current.a = a; g.current.b = b; g.current.w = w;
   const clamp = (lo: number, hi: number): [number, number] | null => {
     const G = g.current, full = G.b - G.a, len = Math.max(minLen, Math.min(full, hi - lo));
-    if (len >= full - 1000) return null;
+    if (len >= full - full * 1e-4) return null;
     const s0 = Math.max(G.a, Math.min(lo, G.b - len));
     return [s0, s0 + len];
   };
@@ -582,11 +563,22 @@ function useTimeZoom(a: number, b: number, w: number, minLen: number) {
   return { view, va, vb, reset: () => setView(null), handlers: { ...pr.panHandlers, ...(Platform.OS === 'web' ? { onWheel } : {}) } as object };
 }
 
+/** Chip "Ver tudo" que aparece com o gráfico ampliado (mesmo visual em todos os gráficos). */
+export function ZoomReset({ text, onPress }: { text: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} testID="zoom-reset" hitSlop={6} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <Ionicons name="contract-outline" size={14} color={colors.primary} />
+      <PlainText style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{text}</PlainText>
+    </Pressable>
+  );
+}
+
 /** Curva do dia inteiro (00:00 a 24:00), ex.: batimentos de hoje: eixo de valores à esquerda, área suave com degradê,
  * média tracejada com rótulo, toque mostra o valor e a hora, pinça amplia (como no Sono). Abaixo: menor, média e maior. */
-export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day' }: {
+export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true }: {
   points: { t: number; v: number }[]; color: string; height?: number; unit?: string;
   /** Janela do eixo [início, fim] (padrão: o dia todo, 00 a 24 h). Ex.: a noite, deitar → acordar. */ span?: [number, number]; resetLabel?: string;
+  /** false = sem a faixa Mais baixo / Média / Mais alto embaixo. */ stats?: boolean;
 }) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<{ t: number; v: number } | null>(null);
@@ -656,7 +648,7 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
           <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, X(t) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t === b ? b - 60000 : t).replace('23:59', '24:00')}</PlainText>
         ))}
       </View>
-      <View testID="daychart-stats" style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
+      {stats && <View testID="daychart-stats" style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
         {([['arrow-down', 'Lowest', stat.min], ['pulse', 'Average', stat.avg], ['arrow-up', 'Highest', stat.max]] as const).map(([ic, l, v], i) => (
           <View key={l} style={{ flex: 1, alignItems: 'center', gap: 2, borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.border }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -666,7 +658,7 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
             <PlainText numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{fmtNum(v)} {unit}</PlainText>
           </View>
         ))}
-      </View>
+      </View>}
     </View>
   );
 }
@@ -680,6 +672,8 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
 }) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
+  const n = data.length;
+  const z = useTimeZoom(0, Math.max(1, n - 1), w, Math.min(Math.max(1, n - 1), 6)); // pinça até 7 dias na tela
   const vs = data.map((d) => d.value).filter((v): v is number => v != null && isFinite(v));
   if (!vs.length) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
   const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
@@ -688,8 +682,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const step = domain ? (domain[1] - domain[0]) / 4 : [1, 2, 5, 10, 20, 50, 100].find((s) => s >= raw) ?? 100;
   const lo = domain ? domain[0] : Math.floor((mn - step * 0.5) / step) * step, hi = domain ? domain[1] : Math.ceil((mx + step * 0.5) / step) * step;
   const yTicks: number[] = []; for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3));
-  const n = data.length;
-  const X = (i: number) => (n <= 1 ? w / 2 : (i / (n - 1)) * w);
+  const X = (i: number) => (n <= 1 ? w / 2 : ((i - z.va) / Math.max(1e-6, z.vb - z.va)) * w);
   const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
   // Trechos contínuos (um dia sem dado quebra a linha)
   const runs: [number, number][][] = []; let cur: [number, number][] = [];
@@ -699,15 +692,17 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const seg = (r: [number, number][]) => r.map(([x, y], k) => `${k ? 'L' : 'M'}${x},${y}`).join(' ');
   const onTap = (x: number) => {
     if (!w) return;
-    let i = Math.round((Math.max(0, Math.min(w, x)) / w) * (n - 1));
+    let i = Math.max(0, Math.min(n - 1, Math.round(z.va + (Math.max(0, Math.min(w, x)) / w) * (z.vb - z.va))));
     for (let k = 0; k < n && data[i]?.value == null; k++) { if (data[i - k]?.value != null) { i = i - k; break; } if (data[i + k]?.value != null) { i = i + k; break; } }
     setPick(pick === i ? null : i);
   };
   const p = pick != null ? data[pick] : null;
   const AX = 30;
-  const labelIdx = n > 1 ? [0, Math.round((n - 1) / 2), n - 1] : [0];
+  const f0 = Math.max(0, Math.ceil(z.va - 1e-6)), f1 = Math.min(n - 1, Math.floor(z.vb + 1e-6));
+  const labelIdx = n > 1 ? [f0, Math.round((f0 + f1) / 2), f1] : [0];
   return (
     <View style={{ gap: 8 }}>
+      {z.view && <ZoomReset text={`${data[f0]?.label} – ${data[f1]?.label} · ${tr('Show all')}`} onPress={z.reset} />}
       <PlainText testID="period-pick" style={{ fontSize: 13, fontWeight: '700', color: colors.text, minHeight: 18 }}>
         {p?.value != null ? <>{fmtNum(p.value, dec)} {unit} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {p.label}</PlainText></> : <PlainText style={{ fontWeight: '400', color: colors.muted }}>{tr('Average')} {fmtNum(avg, dec)} {unit}</PlainText>}
       </PlainText>
@@ -715,7 +710,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
         <View style={{ width: AX, height }}>
           {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{fmtNum(v, step < 1 ? 1 : 0)}</PlainText>)}
         </View>
-        <Pressable style={{ flex: 1, height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="period-chart">
+        <Pressable {...z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="period-chart">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={height}>
@@ -723,7 +718,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
                 {yTicks.map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
                 {band && <Rect x={0} y={Y(band[1])} width={w} height={Math.max(1, Y(band[0]) - Y(band[1]))} fill={color} opacity={0.1} />}
                 {runs.map((r, i) => (r.length > 1
-                  ? <Fragment key={i}><Path d={`${seg(r)} L${r[r.length - 1][0]},${height} L${r[0][0]},${height} Z`} fill="url(#pcFill)" /><Path d={seg(r)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{(n <= 31 || connect) && r.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={color} />)}</Fragment>
+                  ? <Fragment key={i}><Path d={`${seg(r)} L${r[r.length - 1][0]},${height} L${r[0][0]},${height} Z`} fill="url(#pcFill)" /><Path d={seg(r)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{(f1 - f0 <= 31 || connect) && r.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={color} />)}</Fragment>
                   : <Circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={color} />))}
                 <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />
                 {p?.value != null && <><Line x1={X(pick!)} x2={X(pick!)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={X(pick!)} cy={Y(p.value)} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} /></>}
@@ -797,29 +792,42 @@ export function WeekRings({ days, selected, onPress, cellWidth = 44 }: {
  */
 export function CumulativeLine({ byHour, goal, color, untilHour = 23, height = 120 }: { byHour: number[]; goal?: number; color: string; untilHour?: number; height?: number }) {
   const [w, setW] = useState(0);
+  const [pick, setPick] = useState<number | null>(null);
+  const z = useTimeZoom(0, 24, w, 1); // pinça até 1 hora na tela
   const cum: number[] = [];
   byHour.slice(0, untilHour + 1).forEach((v, i) => cum.push((cum[i - 1] ?? 0) + (v || 0)));
   const total = cum[cum.length - 1] ?? 0;
   if (!total) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
   const hi = Math.max(total, goal ?? 0) * 1.1;
-  const x = (h: number) => (h / 24) * w;
+  const x = (h: number) => ((h - z.va) / Math.max(1e-6, z.vb - z.va)) * w;
   const y = (v: number) => height - (v / hi) * height;
   const pts = [`${x(0)},${y(0)}`, ...cum.map((v, i) => `${x(i + 1)},${y(v)}`)].join(' ');
   const hitIdx = goal ? cum.findIndex((v) => v >= goal) : -1;
+  const span = z.vb - z.va, stepH = [1, 2, 3, 6].find((s) => w <= 0 || w / (span / s) >= 48) ?? 6;
+  const ticks: number[] = []; for (let h = Math.ceil(z.va / stepH) * stepH; h <= z.vb + 1e-6; h += stepH) ticks.push(h);
+  const hh = (h: number) => `${String(Math.round(h)).padStart(2, '0')}h`;
   return (
-    <View>
-      <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View style={{ gap: 6 }}>
+      {z.view && <ZoomReset text={`${hh(z.va)} – ${hh(z.vb)} · ${tr('Show whole day')}`} onPress={z.reset} />}
+      {pick != null && <PlainText testID="cumline-pick" style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{fmtNum(cum[pick])} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {tr('until')} {hh(pick + 1)}</PlainText></PlainText>}
+      <Pressable {...z.handlers} style={{ height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        onPress={(e) => { if (!w) return; const i = Math.max(0, Math.min(cum.length - 1, Math.round(z.va + (touchX(e) / w) * span) - 1)); setPick(pick === i ? null : i); }} testID="cumline">
         {w > 0 && (
-          <Svg width={w} height={height}>
-            {[6, 12, 18].map((h) => <Line key={h} x1={x(h)} x2={x(h)} y1={0} y2={height} stroke={colors.border} strokeWidth={1} />)}
-            {goal != null && <Line x1={0} x2={w} y1={y(goal)} y2={y(goal)} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1.5} strokeDasharray="5 5" />}
-            <Polyline points={pts} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-            {hitIdx >= 0 && <Circle cx={x(hitIdx + 1)} cy={y(cum[hitIdx])} r={5} fill={colors.success} stroke={colors.bg} strokeWidth={2} />}
-          </Svg>
+          <View style={{ pointerEvents: 'none' }}>
+            <Svg width={w} height={height}>
+              {ticks.map((h) => <Line key={h} x1={x(h)} x2={x(h)} y1={0} y2={height} stroke={colors.border} strokeWidth={1} />)}
+              {goal != null && <Line x1={0} x2={w} y1={y(goal)} y2={y(goal)} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1.5} strokeDasharray="5 5" />}
+              <Polyline points={pts} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+              {hitIdx >= 0 && <Circle cx={x(hitIdx + 1)} cy={y(cum[hitIdx])} r={5} fill={colors.success} stroke={colors.bg} strokeWidth={2} />}
+              {pick != null && <Circle cx={x(pick + 1)} cy={y(cum[pick])} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} />}
+            </Svg>
+          </View>
         )}
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-        {['00', '06', '12', '18', '24'].map((h) => <Text key={h} style={{ color: colors.muted, fontSize: 11 }}>{h}h</Text>)}
+      </Pressable>
+      <View style={{ height: 14 }}>
+        {w > 0 && ticks.map((h) => (
+          <PlainText key={h} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 30, x(h) - 15)), width: 30, textAlign: 'center', fontSize: 11, color: colors.muted }}>{hh(h)}</PlainText>
+        ))}
       </View>
     </View>
   );
