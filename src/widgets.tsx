@@ -304,7 +304,8 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     {center()}
     <Status s={s} />
     <VitalLine s={s} />
-    {ser && <WChart s={ser} color={s.color} height={44} />}
+    {/* Gráfico preso ao pé do card: com a altura igual em todos, os gráficos ficam alinhados */}
+    {ser && <View style={{ marginTop: 'auto' }}><WChart s={ser} color={s.color} height={44} /></View>}
   </>);
   const line = s.valueLine ?? s.value;
   if (variant === 3) return wrap(<>

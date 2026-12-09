@@ -4,7 +4,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 import { CARD_PREFIX, cardOf, DEFAULT_DASH, hasDataFor, isOn, METRIC, METRICS, settingOf, type CardDef, type Ctx, type MetricDef, type WItem } from './catalog';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { applyOrder } from './customize';
@@ -56,7 +56,7 @@ export function dashboardOf(h: { dash?: DashItem[]; days: DayHealth[]; layout: H
 }
 
 /** Metas em anéis (3 variações). */
-function GoalsWidget({ c, v, it, onPress, onLongPress }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void }) {
+function GoalsWidget({ c, v, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {
   const d = c.days.find((x) => x.date === c.sel);
   const items = [
     { label: tr('Steps'), color: '#22C55E', val: d?.steps, goal: c.goals.steps, txt: `${fmtNum(d?.steps)} / ${fmtNum(c.goals.steps)}` },
@@ -74,7 +74,7 @@ function GoalsWidget({ c, v, it, onPress, onLongPress }: { c: Ctx; v: number; it
     </View>
   ));
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name="checkmark-done" size={16} color={colors.muted} />
         <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{it.s?.title?.trim() || tr('Goals')}</Text>
@@ -161,7 +161,7 @@ function DualClock({ c, it }: { c: Ctx; it: WItem }) {
 }
 
 /** 24 horas (4 variações). */
-function DayWidget({ c, v, it, onPress, onLongPress }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void }) {
+function DayWidget({ c, v, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {
   const d = c.days.find((x) => x.date === c.sel);
   const segs = d?.stages ?? [];
   const col = { awake: '#FF9F5A', light: '#1E9BF0', deep: '#0B57A6', rem: '#E040C8' } as const;
@@ -170,7 +170,7 @@ function DayWidget({ c, v, it, onPress, onLongPress }: { c: Ctx; v: number; it: 
   const nowF = c.isToday ? f(Date.now()) : 1;
   const size = v === 1 ? 220 : 110;
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name="calendar-outline" size={16} color={colors.muted} />
         <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{it.s?.title?.trim() || tr('24 Hours')}</Text>
@@ -195,14 +195,14 @@ function DayWidget({ c, v, it, onPress, onLongPress }: { c: Ctx; v: number; it: 
 }
 
 /** Um widget salvo, desenhado para o dia do `ctx`. */
-export function DashWidget({ c, item, onPress, onLongPress, testID }: { c: Ctx; item: WItem; onPress?: () => void; onLongPress?: () => void; testID?: string }) {
+export function DashWidget({ c, item, onPress, onLongPress, testID, style }: { c: Ctx; item: WItem; onPress?: () => void; onLongPress?: () => void; testID?: string; style?: ViewStyle }) {
   const m = METRIC(item.m);
   if (!m) return null;
-  if (m.special === 'goals') return <GoalsWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} />;
-  if (m.special === 'day24') return <DayWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} />;
+  if (m.special === 'goals') return <GoalsWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} style={style} />;
+  if (m.special === 'day24') return <DayWidget c={c} v={item.v} it={item} onPress={onPress} onLongPress={onLongPress} style={style} />;
   const sp = m.build(item.s ? { ...c, opt: item.s } : c);
   const title = item.s?.title?.trim();
-  return <Widget spec={title ? { ...sp, label: title, short: title } : sp} variant={item.v} legend={isOn(item, 'legend')} onPress={onPress} onLongPress={onLongPress} testID={testID} />;
+  return <Widget spec={title ? { ...sp, label: title, short: title } : sp} variant={item.v} legend={isOn(item, 'legend')} onPress={onPress} onLongPress={onLongPress} testID={testID} style={style} />;
 }
 
 /** `changing` = trocando o formato de um widget que já está na grade (abre direto nas variações da métrica). */

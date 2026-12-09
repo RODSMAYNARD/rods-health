@@ -133,6 +133,8 @@ export default function HealthHome() {
   const [draft, setDraft] = useState<DashItem[] | null>(null);
   const arranging = draft != null;
   const sort = useSortable((k, to) => setDraft((d) => (d ? moveKey(d.map((w) => w.id), k, to).map((id) => d.find((w) => w.id === id)!) : d)));
+  // Cards médios (meia largura) com a MESMA altura no painel todo: a do mais alto (Rod, 2026-12-09)
+  const [halfH, setHalfH] = useState(0);
   const [pick, setPick] = useState<Pick | null>(null); // "Add widget" ou trocar a variação
   const [menu, setMenu] = useState(false);
   const [dashSettings, setDashSettings] = useState(false);
@@ -510,7 +512,12 @@ export default function HealthHome() {
             const to = METRIC(w.m)?.to;
             let node: ReactNode = null;
             if (card) node = present[card.id] ? cardNodes[card.id] : null;
-            else node = <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} />;
+            else if (isFullWidget(w)) node = <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} />;
+            else node = (
+              <View onLayout={(e) => { const hh = Math.ceil(e.nativeEvent.layout.height); setHalfH((p) => (hh > p ? hh : p)); }}>
+                <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} style={{ minHeight: halfH }} />
+              </View>
+            );
             // Cartão sem nada no dia escolhido: some fora da edição; na edição aparece apagado, para poder mover ou apagar
             if (!node && !arranging) return null;
             if (!node && card) node = (
