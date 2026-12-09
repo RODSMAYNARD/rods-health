@@ -380,7 +380,6 @@ function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }
             );
           })}
           <Text style={{ fontSize: 12, color: colors.muted }}>Tap a stage to see its typical range.</Text>
-          <Text style={{ fontSize: 12, color: colors.muted }}>Not a medical device. Talk to a doctor about concerns.</Text>
         </>
       )}
     </HCard>
