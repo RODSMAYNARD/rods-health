@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, KpiGrid, KpiTile, LegendRow, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
-import { Text } from '../host';
+import { Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
+import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, setSample, setSelDay, sleepScore, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
@@ -21,9 +21,9 @@ type RangeStatus = 'ok' | 'low' | 'high';
 // Ordem da barra empilhada e da legenda. Faixa típica = fração da noite (dormindo + acordado), na mesma escala 0..1
 // da barra de cada estágio. Referência geral, não diagnóstico.
 const STAGES: { key: StageKey; label: string; range: [number, number] }[] = [
-  { key: 'deep', label: 'Deep sleep', range: [0.13, 0.23] },
+  { key: 'deep', label: 'Deep', range: [0.13, 0.23] },
   { key: 'light', label: 'Light sleep', range: [0.5, 0.6] },
-  { key: 'rem', label: 'REM sleep', range: [0.2, 0.25] },
+  { key: 'rem', label: 'REM', range: [0.2, 0.25] },
   { key: 'awake', label: 'Awake', range: [0, 0.05] },
 ];
 /** Faixa típica da nota do sono no gráfico (70 = "Good", 85 = "Great night", ver `verdict`). */
@@ -338,6 +338,7 @@ function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }
   const staged = hasBreakdown(night);
   const mins: Record<StageKey, number> = { deep: night.deepMin ?? 0, light: night.lightMin ?? 0, rem: night.remMin ?? 0, awake: night.awakeMin ?? 0 };
   const total = mins.deep + mins.light + mins.rem + mins.awake || 1;
+  const [open, setOpen] = useState<StageKey | null>(null);
   return (
     <HCard>
       {/* Sem estágios de verdade, o "stages" guardado é um bloco único de "leve": não desenhar hipnograma falso. */}
@@ -352,20 +353,33 @@ function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }
       {staged && (
         <>
           <StackBar parts={STAGES.map((s) => ({ value: mins[s.key], color: STAGE_COLOR[s.key] }))} />
+          {/* Lista compacta (Rod, 2026-12-09): cor, nome, tempo · %, selo; tocar abre a faixa típica */}
           {STAGES.map((s) => {
             const share = mins[s.key] / total; // parte da noite, mesma escala 0..1 da faixa
             const pct = Math.round(share * 100);
             const [lo, hi] = s.range;
+            const isOpen = open === s.key;
             return (
-              <View key={s.key} style={{ gap: 4 }} testID={`sleep-stage-${s.key}`}>
-                <LegendRow color={STAGE_COLOR[s.key]} label={s.label} value={`${fmtSleep(mins[s.key])} · ${fmtNum(pct)}%`} frac={share} range={s.range} />
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 18 }}>
-                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, color: colors.muted }}>Typical range {`${fmtNum(lo * 100)}–${fmtNum(hi * 100)}%`}</Text>
+              <Pressable key={s.key} onPress={() => setOpen(isOpen ? null : s.key)} style={{ gap: 6 }} testID={`sleep-stage-${s.key}`}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: STAGE_COLOR[s.key] }} />
+                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: colors.text }}>{s.label}</Text>
+                  <PlainText numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtSleep(mins[s.key])} · {fmtNum(pct)}%</PlainText>
                   <RangePill status={stageStatus(pct, s.range)} />
                 </View>
-              </View>
+                {isOpen && (
+                  <View style={{ marginLeft: 20, gap: 4 }}>
+                    <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border }}>
+                      <View style={{ position: 'absolute', left: `${lo * 100}%`, width: `${(hi - lo) * 100}%`, top: -2, bottom: -2, borderRadius: 4, borderWidth: 1, borderColor: colors.muted }} />
+                      <View style={{ width: `${Math.min(1, share) * 100}%`, height: 6, borderRadius: 3, backgroundColor: STAGE_COLOR[s.key] }} />
+                    </View>
+                    <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>Typical range {`${fmtNum(lo * 100)}–${fmtNum(hi * 100)}%`}</Text>
+                  </View>
+                )}
+              </Pressable>
             );
           })}
+          <Text style={{ fontSize: 12, color: colors.muted }}>Tap a stage to see its typical range.</Text>
           <Text style={{ fontSize: 12, color: colors.muted }}>Not a medical device. Talk to a doctor about concerns.</Text>
         </>
       )}
