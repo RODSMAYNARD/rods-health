@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { DayNav } from '../dayNav';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
@@ -242,6 +243,7 @@ export default function Heart() {
       <ScrollView testID="health-heart" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
         {h.isSample && <MockBand />}
         {h.isSample && <HealthNotice isSample onPress={openConnect} />}
+        <DayNav h={h} />
 
         {(pts.length > 0 || (!isToday && dayRec?.avgHr != null)) && (
           <>

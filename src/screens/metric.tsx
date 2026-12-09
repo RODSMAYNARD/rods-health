@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { DayNav } from '../dayNav';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
@@ -222,6 +223,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
       <ScrollView testID={`health-metric-${id}`} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
         {h.isSample && <MockBand />}
         {(h.isSample || !h.hasData) && <HealthNotice isSample={h.isSample} onPress={() => router.push(routes.integrations)} />}
+        <DayNav h={h} />
 
         <HCard>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

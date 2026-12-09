@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { DayNav } from '../dayNav';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
@@ -179,6 +180,7 @@ export default function Activity() {
       >
         {h.isSample && <MockBand />}
         {h.isSample && <HealthNotice isSample onPress={openIntegrations} />}
+        <DayNav h={h} />
 
         <HTitle
           title={isToday ? 'Today' : fmtDay(ref)}

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { DayNav } from '../dayNav';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Delta, fmtNum, HCard, HealthNotice, HTitle, InRangeChips, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
@@ -247,6 +248,7 @@ export default function BodyVitals() {
       <ScrollView testID="health-body" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
         {h.isSample && <MockBand />}
         {h.isSample && <HealthNotice isSample onPress={goIntegrations} />}
+        <DayNav h={h} />
 
         <RangeTabs<Range> value={range} onChange={setRange} options={RANGE_OPTIONS} />
 

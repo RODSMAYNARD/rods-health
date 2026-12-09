@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
+import { DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
 import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
@@ -92,14 +92,6 @@ function BigDuration({ min, size = 28 }: { min?: number; size?: number }) {
   );
 }
 
-function NavArrow({ icon, onPress, testID }: { icon: IconName; onPress?: () => void; testID: string }) {
-  return (
-    <Pressable onPress={onPress} disabled={!onPress} hitSlop={10} testID={testID}
-      style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, opacity: onPress ? 1 : 0.35 }}>
-      <Ionicons name={icon} size={20} color={colors.text} />
-    </Pressable>
-  );
-}
 
 /** Selo "dentro / abaixo / acima da faixa típica" (mesmas cores do InRangeChips do kit). */
 function RangePill({ status }: { status: RangeStatus }) {
@@ -195,14 +187,7 @@ export default function SleepScreen() {
         ) : (
           <>
             {/* Seletor de noite */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <NavArrow icon="chevron-back" testID="sleep-prev" onPress={prev ? () => setSel(prev.date) : undefined} />
-              <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
-                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{dateLabel(night.date)}</Text>
-                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted, minHeight: 16 }}>{night.date === todayKey() ? 'Last night' : ''}</Text>
-              </View>
-              <NavArrow icon="chevron-forward" testID="sleep-next" onPress={next ? () => setSel(next.date) : undefined} />
-            </View>
+            <DayBar testID="sleep" date={night.date} sub={night.date === todayKey() ? 'Last night' : undefined} onPrev={prev ? () => setSel(prev.date) : undefined} onNext={next ? () => setSel(next.date) : undefined} />
 
             <NightHero night={night} goal={goal} days={h.days} />
 

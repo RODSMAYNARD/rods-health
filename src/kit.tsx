@@ -897,3 +897,27 @@ export function VitalRanges({ items }: { items: VitalRow[] }) {
     </View>
   );
 }
+
+function NavArrow({ icon, onPress, testID }: { icon: IconName; onPress?: () => void; testID: string }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} hitSlop={10} testID={testID}
+      style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, opacity: onPress ? 1 : 0.35 }}>
+      <Ionicons name={icon} size={20} color={colors.text} />
+    </Pressable>
+  );
+}
+
+/** Seletor de dia/noite das telas da Saúde (o mesmo do Sono): ‹ data · legenda › . Sem onPrev/onNext a seta fica apagada. */
+export function DayBar({ date, sub, onPrev, onNext, testID = 'day' }: { date: string; sub?: string; onPrev?: () => void; onNext?: () => void; testID?: string }) {
+  const label = new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} testID={`${testID}-bar`}>
+      <NavArrow icon="chevron-back" testID={`${testID}-prev`} onPress={onPrev} />
+      <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
+        <PlainText numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{label}</PlainText>
+        <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted, minHeight: 16 }}>{sub ?? ''}</Text>
+      </View>
+      <NavArrow icon="chevron-forward" testID={`${testID}-next`} onPress={onNext} />
+    </View>
+  );
+}
