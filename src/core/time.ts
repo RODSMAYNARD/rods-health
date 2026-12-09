@@ -21,3 +21,9 @@ export function valuesByDay<T>(rows: readonly T[], at: (r: T) => string | number
   }
   return g;
 }
+
+/** Início e fim do dia LOCAL (meia-noite a meia-noite): 23 h ou 25 h na troca do horário de verão. */
+export function dayBounds(key: string): [number, number] {
+  const [y, m, d] = key.split('-').map(Number);
+  return [new Date(y, m - 1, d).getTime(), new Date(y, m - 1, d + 1).getTime()];
+}

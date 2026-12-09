@@ -96,3 +96,10 @@ export function nightLow(points: readonly Point[], startMs: number, endMs: numbe
   const f = (best.t - startMs) / (endMs - startMs);
   return { t: best.t, v: Math.round(best.v), phase: f <= 0.5 ? 'early' : f <= 2 / 3 ? 'mid' : 'late' };
 }
+
+/** Soma por hora local (24 valores) das leituras do dia [início, fim): a hora repetida ao voltar o relógio soma, não sobrescreve. */
+export function bucketHours(rows: readonly { t: number; v: number }[], startMs: number, endMs: number): number[] {
+  const out = new Array<number>(24).fill(0);
+  for (const r of rows) if (r.t >= startMs && r.t < endMs && isFinite(r.v)) out[new Date(r.t).getHours()] += r.v;
+  return out;
+}
