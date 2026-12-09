@@ -4,6 +4,7 @@
  */
 import { fmtSleep, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC, STATUS_COLOR } from './kit';
+import { usualRange } from './core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, trainAdvice, trainingLoad, type Session } from './core/load';
 import { stateOf, STRESS_STATES, stressSummary, stressValue, type StressDay } from './core/stress';
 import { colors, locale, tr, weekdayShort, type BpReading } from './host';
@@ -94,8 +95,7 @@ function helpers(c: Ctx) {
   const stat = (f: (d: DayHealth) => number | undefined, tol: number, abs?: boolean) => {
     const u = usual(f);
     if (!u) return {};
-    const dev = abs ? tol : u.base * tol;
-    const ok = Math.abs(u.cur - u.base) <= dev;
+    const r = usualRange(u.cur, u.base, tol, abs), dev = u.base - r.lo, ok = r.ok;
     return {
       frac: (u.cur - (u.base - 2 * dev)) / (4 * dev),
       zones: [{ to: 0.25, color: G.amber }, { to: 0.75, color: G.green }, { to: 1, color: G.amber }] as Zone[],

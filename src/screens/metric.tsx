@@ -8,6 +8,7 @@ import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
+import { priorBase, usualRange } from '../core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
 import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
@@ -41,6 +42,8 @@ type Metric = {
   ticks?: number[];
   value: (d: DayHealth, c: Ctx) => number | undefined;
   status?: (v: number, avg?: number) => Status | undefined;
+  /** Status pela faixa pessoal (média dos 14 registros anteriores ± tol), o mesmo do card da home. */
+  usual?: { tol: number; abs?: boolean };
   about: string[];
   related: string[];
   extra?: (c: { h: ReturnType<typeof useHealth>; range: RangeId }) => ReactNode;
@@ -186,7 +189,7 @@ export const METRICS: Record<string, Metric> = {
   spo2: {
     title: 'Blood oxygen', icon: 'water', color: MC.spo2, unit: '%', fixedBand: [95, 100], domain: [85, 100], ticks: [90, 95],
     value: (d) => d.spo2,
-    status: (v) => (v >= 95 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr('Below the typical range'), color: STATUS_COLOR.warn }),
+    usual: { tol: 2, abs: true }, // mesmo critério do card: contra a sua média; a faixa 95–100 fica como referência no gráfico
     about: ['Blood oxygen (SpO2) is how much of your blood carries oxygen, measured by your watch, mostly while you sleep.', 'Most people stay between 95 and 100%. Short dips at night are common; if it often stays below 90%, talk to a doctor.'],
     related: ['resp', 'hr', 'hrv'],
     extraTop: true,
@@ -195,7 +198,7 @@ export const METRICS: Record<string, Metric> = {
   resp: {
     title: 'Respiratory rate', icon: 'leaf', color: MC.resp, unit: 'br/min', dec: 1, fixedBand: [12, 20], better: false,
     value: (d) => d.respRate,
-    status: (v) => (v >= 12 && v <= 20 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr(v > 20 ? 'Above the typical range' : 'Below the typical range'), color: STATUS_COLOR.warn }),
+    usual: { tol: 0.1 }, // mesmo critério do card: contra a sua média; a faixa 12–20 fica como referência no gráfico
     about: ['Breaths per minute while you sleep, measured by your watch.', 'At rest most adults breathe 12 to 20 times a minute. A rise of a few breaths over your usual can come with illness, stress or a hard training day.'],
     related: ['spo2', 'hrv', 'rhr'],
     extraTop: true,
@@ -716,7 +719,11 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const v = val(latest);
   const prior30 = latest ? h.days.filter((d) => d.date < latest.date && d.date >= shiftKey(latest.date, -30)).map(val).filter(isNum) : [];
   const avg30 = prior30.length >= 3 ? mean(prior30) : undefined;
-  const st = isNum(v) ? m.status?.(v, avg30) : undefined;
+  const pb = m.usual && latest ? priorBase(h.days, latest.date, val) : undefined;
+  const ur = m.usual && isNum(v) && pb != null ? usualRange(v, pb, m.usual.tol, m.usual.abs) : undefined;
+  const st = m.usual
+    ? ur && { text: tr(ur.ok ? 'In your usual range' : ur.dir === 'above' ? 'Above your usual' : 'Below your usual'), color: ur.ok ? STATUS_COLOR.ok : STATUS_COLOR.warn }
+    : isNum(v) ? m.status?.(v, avg30) : undefined;
 
   // Período e período anterior (mesmo tamanho)
   const n = Number(range);
