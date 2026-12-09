@@ -25,7 +25,7 @@ export const isFullWidget = (it: { m: string; v: number }) => {
 /** Grade padrão: todas as métricas, na ordem do Rod (com ou sem dado; a pessoa arruma depois). */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 /** Indicadores calculados por nós: nenhuma marca exporta para o Apple Saúde ou o Health Connect. */
-const ESTIMATED = new Set(['sleepScore', 'readiness', 'load']); // Estresse sem selo (Rod): também vem medido da pulseira
+const ESTIMATED = new Set(['readiness', 'load']); // Estresse e nota do sono sem selo (Rod): as pulseiras também dão nota do sono
 
 /**
  * O widget padrão aparece quando o relógio/pulseira já entregou aquele dado ALGUMA vez (todo o histórico guardado);
