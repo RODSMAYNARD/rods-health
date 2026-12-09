@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, tr, type BpReading } from '../host';
@@ -221,6 +221,18 @@ function BpMetric() {
           {cls && <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: cls.c }}>{cls.t}</Text>}
           <BigNum value={last ? `${fmtNum(last.systolic)}/${fmtNum(last.diastolic)}` : '–'} unit={last ? 'mmHg' : undefined} />
           {!last && <Text style={{ color: colors.muted }}>Measure your blood pressure in Fitness band to see it here.</Text>}
+          <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
+            <DayReadings day={h.selDate} readings={ofDay.map((r) => ({ t: r.at, hi: r.systolic, lo: r.diastolic, color: bpClass(r.systolic, r.diastolic).c }))} hiColor={MC.bpSys} loColor={MC.bpDia} unit="mmHg" ticks={[80, 120]} />
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 16 }}>
+              {([['Systolic', MC.bpSys], ['Diastolic', MC.bpDia]] as const).map(([l, c]) => (
+                <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c }} />
+                  <Text style={{ fontSize: 12, color: colors.text }}>{l}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
           {ofDay.length > 0 && (
             <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
               <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Readings this day</Text>
@@ -245,8 +257,10 @@ function BpMetric() {
             lines={[{ label: 'Diastolic', color: MC.bpDia, values: days.map((d) => d.diastolic) }]} unit="mmHg" />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={avgS != null && avgD != null ? `${fmtNum(avgS)}/${fmtNum(avgD)}` : undefined} unit="mmHg" />
-            <Stat label="Readings" value={inRange.length ? String(inRange.length) : undefined} unit="" />
+            <Stat label="Min" value={inRange.length ? `${Math.min(...inRange.map((r) => r.systolic))}/${Math.min(...inRange.map((r) => r.diastolic))}` : undefined} unit="mmHg" />
+            <Stat label="Max" value={inRange.length ? `${Math.max(...inRange.map((r) => r.systolic))}/${Math.max(...inRange.map((r) => r.diastolic))}` : undefined} unit="mmHg" />
           </View>
+          {inRange.length > 0 && <PlainText style={{ fontSize: 12, color: colors.muted }}>{inRange.length} {tr('Readings').toLowerCase()}</PlainText>}
         </HCard>
 
         <HTitle title="About" />

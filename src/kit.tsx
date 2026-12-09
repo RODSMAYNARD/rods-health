@@ -967,3 +967,85 @@ export function DayBar({ date, sub, onPrev, onNext, testID = 'day' }: { date: st
     </View>
   );
 }
+
+/**
+ * Medições soltas de um dia (00 a 24 h), ex.: pressão arterial: cada medição é uma haste do valor baixo ao alto,
+ * com um ponto em cada ponta na sua cor. Mesmo eixo, grade, pinça e balão dos outros gráficos do kit.
+ */
+export function DayReadings({ day, readings, hiColor, loColor, unit = '', height = 170, ticks }: {
+  day: string; readings: { t: number; hi: number; lo: number; color?: string }[]; hiColor: string; loColor: string; unit?: string; height?: number;
+  /** Linhas de grade fixas (ex.: 80, 120, 140 na pressão). */ ticks?: number[];
+}) {
+  const [w, setW] = useState(0);
+  const [pick, setPick] = useState<number | null>(null);
+  const a = new Date(`${day}T00:00:00`).getTime(), b = a + 86400000;
+  const z = useTimeZoom(a, b, w, 60 * 60e3);
+  if (!readings.length) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No readings this day</Text>;
+  const mn = Math.min(...readings.map((r) => r.lo), ...(ticks ?? [])), mx = Math.max(...readings.map((r) => r.hi), ...(ticks ?? []));
+  const step = mx - mn > 60 ? 20 : 10;
+  const lo = Math.floor((mn - 5) / step) * step, hi = Math.ceil((mx + 5) / step) * step;
+  const yTicks: number[] = []; for (let v = lo; v <= hi; v += step) yTicks.push(v);
+  const span = z.vb - z.va;
+  const X = (t: number) => ((t - z.va) / span) * w;
+  const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
+  const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
+  const stepMin = [60, 120, 180, 240, 360].find((m) => w <= 0 || w / (span / (m * 60e3)) >= 52) ?? 360;
+  const xTicks: number[] = []; for (let t = Math.ceil((z.va - a) / (stepMin * 60e3)) * stepMin * 60e3 + a; t <= z.vb + 1; t += stepMin * 60e3) xTicks.push(t);
+  const onTap = (x: number) => {
+    if (!w) return;
+    const t = z.va + (x / w) * span;
+    let best = 0; readings.forEach((r, i) => { if (Math.abs(r.t - t) < Math.abs(readings[best].t - t)) best = i; });
+    setPick(pick === best ? null : best);
+  };
+  const AX = 30, p = pick != null ? readings[pick] : null;
+  return (
+    <View style={{ gap: 8 }}>
+      {z.view && <ZoomReset text={`${clock(z.va)} – ${clock(z.vb)} · ${tr('Show whole day')}`} onPress={z.reset} />}
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ width: AX, height }}>
+          {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>)}
+        </View>
+        <Pressable {...z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="day-readings">
+          {w > 0 && (
+            <View style={{ pointerEvents: 'none' }}>
+              <Svg width={w} height={height}>
+                {yTicks.map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
+                {xTicks.map((t) => <Line key={t} x1={X(t)} x2={X(t)} y1={0} y2={height} stroke={colors.border} strokeWidth={1} />)}
+                {ticks?.map((v) => <Line key={`k${v}`} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.text} strokeOpacity={0.35} strokeWidth={1} strokeDasharray="5 5" />)}
+                {readings.map((r, i) => {
+                  const x = X(r.t), op = pick == null || pick === i ? 1 : 0.35;
+                  return (
+                    <Fragment key={i}>
+                      <Rect x={x - 3} y={Y(r.hi)} width={6} height={Math.max(2, Y(r.lo) - Y(r.hi))} rx={3} fill={r.color ?? colors.border} opacity={0.35 * op} />
+                      <Circle cx={x} cy={Y(r.hi)} r={pick === i ? 5.5 : 4.5} fill={hiColor} stroke={colors.surface} strokeWidth={1.5} opacity={op} />
+                      <Circle cx={x} cy={Y(r.lo)} r={pick === i ? 5.5 : 4.5} fill={loColor} stroke={colors.surface} strokeWidth={1.5} opacity={op} />
+                    </Fragment>
+                  );
+                })}
+              </Svg>
+            </View>
+          )}
+          {w > 0 && p && (() => {
+            const BW = 112, left = Math.max(0, Math.min(w - BW, X(p.t) - BW / 2)), top = Math.max(0, Y(p.hi) - 70);
+            return (
+              <View testID="day-readings-pick" style={{ position: 'absolute', left, top, width: BW, pointerEvents: 'none', backgroundColor: colors.bg, borderRadius: 8, borderWidth: 1, borderColor: colors.border, paddingVertical: 5, paddingHorizontal: 8, gap: 2 }}>
+                <PlainText style={{ fontSize: 11, color: colors.muted }}>{clock(p.t)}</PlainText>
+                {[[hiColor, p.hi], [loColor, p.lo]].map(([c, v]) => (
+                  <View key={String(c)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: c as string }} />
+                    <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtNum(v as number)}{unit ? ` ${unit}` : ''}</PlainText>
+                  </View>
+                ))}
+              </View>
+            );
+          })()}
+        </Pressable>
+      </View>
+      <View style={{ height: 14, marginLeft: AX }}>
+        {w > 0 && xTicks.map((t) => (
+          <PlainText key={t} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, X(t) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{t >= b ? '24:00' : clock(t)}</PlainText>
+        ))}
+      </View>
+    </View>
+  );
+}
