@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { Delta, DayChart, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, routes, tr } from '../host';
@@ -19,7 +19,7 @@ import { useStress } from '../stressData';
  */
 
 /** watch = média diária do estresse medido pelo relógio (quando houver, ela substitui a nossa estimativa). */
-type Ctx = { days: DayHealth[]; watch?: Map<string, number> };
+type Ctx = { days: DayHealth[]; watch?: Map<string, number>; today?: { date: string; avg?: number } };
 type Status = { text: string; color: string };
 type Metric = {
   title: string; icon: IconName; color: string; unit: string; dec?: number;
@@ -70,7 +70,8 @@ export const METRICS: Record<string, Metric> = {
   },
   hr: {
     title: 'Heart rate', icon: 'heart', color: MC.heart, unit: 'bpm', avgLabel: true,
-    value: (d) => d.avgHr,
+    // Hoje: a média da mesma curva do gráfico (para o número de cima bater com a linha tracejada)
+    value: (d, c) => (c.today?.date === d.date && c.today.avg != null ? Math.round(c.today.avg) : d.avgHr),
     about: ['Your average heart rate across the day.', 'It rises with activity, heat, caffeine and stress, so look at the trend, not one day.'],
     related: ['rhr', 'hrv', 'vo2'],
     extraTop: true,
@@ -80,7 +81,7 @@ export const METRICS: Record<string, Metric> = {
       const last = pts[pts.length - 1];
       return (
         <>
-          <DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" />
+          <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
           <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}</PlainText>
         </>
       );
@@ -145,7 +146,8 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
     : base;
   const h = useHealth();
   const [range, setRange] = useState<RangeId>('30');
-  const c: Ctx = { days: h.days, watch };
+  const tb = h.today?.hr.map((p) => p.bpm) ?? [];
+  const c: Ctx = { days: h.days, watch, today: h.today ? { date: h.today.date, avg: mean(tb) } : undefined };
   const fmt = (v?: number) => (isNum(v) ? fmtNum(v, m.dec ?? 0) : undefined);
   const val = (d?: DayHealth) => (d ? m.value(d, c) : undefined);
 

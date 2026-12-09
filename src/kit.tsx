@@ -533,6 +533,141 @@ export function DayLine({ points, color, height = 120, unit = '' }: { points: { 
   );
 }
 
+/** Zoom de uma janela de tempo [a, b]: pinça com 2 dedos amplia em volta dos dedos, 1 dedo arrasta quando ampliado,
+ * Ctrl + roda (ou pinça do trackpad) na web. `minLen` = menor janela (ms). Mesmo gesto do hipnograma do sono. */
+function useTimeZoom(a: number, b: number, w: number, minLen: number) {
+  const [view, setView] = useState<[number, number] | null>(null);
+  const viewRef = useRef<[number, number] | null>(null);
+  viewRef.current = view;
+  const g = useRef({ a, b, w, v0: [0, 0] as [number, number], d0: 0, mode: '' as '' | 'pinch' | 'pan' });
+  g.current.a = a; g.current.b = b; g.current.w = w;
+  const clamp = (lo: number, hi: number): [number, number] | null => {
+    const G = g.current, full = G.b - G.a, len = Math.max(minLen, Math.min(full, hi - lo));
+    if (len >= full - 1000) return null;
+    const s0 = Math.max(G.a, Math.min(lo, G.b - len));
+    return [s0, s0 + len];
+  };
+  const touches = (e: GestureResponderEvent) => e.nativeEvent.touches as unknown as { locationX: number; pageX: number }[];
+  const pr = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: (e) => touches(e).length >= 2,
+    onMoveShouldSetPanResponder: (e, gs) => touches(e).length >= 2 || (viewRef.current != null && Math.abs(gs.dx) > 6 && Math.abs(gs.dx) > Math.abs(gs.dy)),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => {
+      const G = g.current, t = touches(e);
+      G.v0 = viewRef.current ?? [G.a, G.b];
+      if (t.length >= 2) { G.mode = 'pinch'; G.d0 = Math.abs(t[0].pageX - t[1].pageX) || 1; } else G.mode = 'pan';
+    },
+    onPanResponderMove: (e, gs) => {
+      const G = g.current, t = touches(e), [v0a, v0b] = G.v0, len0 = v0b - v0a;
+      if (!G.w) return;
+      if (t.length >= 2) {
+        if (G.mode !== 'pinch') { G.mode = 'pinch'; G.d0 = Math.abs(t[0].pageX - t[1].pageX) || 1; G.v0 = viewRef.current ?? [G.a, G.b]; return; }
+        const d = Math.abs(t[0].pageX - t[1].pageX) || 1, len = len0 * (G.d0 / d);
+        const fx = Math.max(0, Math.min(1, (t[0].locationX + t[1].locationX) / 2 / G.w)), c = v0a + fx * len0;
+        setView(clamp(c - fx * len, c - fx * len + len));
+      } else if (G.mode === 'pan' && viewRef.current) {
+        const dt = (-gs.dx / G.w) * len0;
+        setView(clamp(v0a + dt, v0b + dt));
+      }
+    },
+    onPanResponderRelease: () => { g.current.mode = ''; },
+  })).current;
+  const va = view?.[0] ?? a, vb = view?.[1] ?? b;
+  const onWheel = (e: { ctrlKey?: boolean; deltaY: number; nativeEvent?: { offsetX?: number }; preventDefault?: () => void }) => {
+    if (!e.ctrlKey || !w) return;
+    e.preventDefault?.();
+    const span = vb - va, fx = Math.max(0, Math.min(1, (e.nativeEvent?.offsetX ?? w / 2) / w)), len = span * (e.deltaY > 0 ? 1.15 : 0.87), c = va + fx * span;
+    setView(clamp(c - fx * len, c - fx * len + len));
+  };
+  return { view, va, vb, reset: () => setView(null), handlers: { ...pr.panHandlers, ...(Platform.OS === 'web' ? { onWheel } : {}) } as object };
+}
+
+/** Curva do dia inteiro (00:00 a 24:00), ex.: batimentos de hoje: eixo de valores à esquerda, área suave com degradê,
+ * média tracejada com rótulo, toque mostra o valor e a hora, pinça amplia (como no Sono). Abaixo: menor, média e maior. */
+export function DayChart({ points, color, height = 180, unit = '' }: { points: { t: number; v: number }[]; color: string; height?: number; unit?: string }) {
+  const [w, setW] = useState(0);
+  const [pick, setPick] = useState<{ t: number; v: number } | null>(null);
+  const d0 = new Date(points[0]?.t ?? Date.now()); d0.setHours(0, 0, 0, 0);
+  const a = d0.getTime(), b = a + 86400000;
+  const z = useTimeZoom(a, b, w, 30 * 60e3);
+  if (points.length < 2) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
+  const vs = points.map((p) => p.v);
+  const stat = { min: Math.min(...vs), avg: vs.reduce((x, y) => x + y, 0) / vs.length, max: Math.max(...vs) };
+  // Escala: de 20 em 20 cobrindo os valores com folga
+  const step = stat.max - stat.min > 60 ? 20 : 10;
+  const lo = Math.floor((stat.min - 5) / step) * step, hi = Math.ceil((stat.max + 5) / step) * step;
+  const yTicks: number[] = []; for (let v = lo; v <= hi; v += step) yTicks.push(v);
+  const span = z.vb - z.va;
+  const X = (t: number) => ((t - z.va) / span) * w;
+  const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
+  const vis = points.filter((p, i) => (p.t >= z.va && p.t <= z.vb) || (points[i + 1] && points[i + 1].t >= z.va && p.t < z.va) || (points[i - 1] && points[i - 1].t <= z.vb && p.t > z.vb));
+  const curve = w > 0 && vis.length > 1 ? smooth(vis.map((p) => [X(p.t), Y(p.v)])) : '';
+  const lastX = vis.length ? X(vis[vis.length - 1].t) : 0, firstX = vis.length ? X(vis[0].t) : 0;
+  const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
+  const stepMin = [15, 30, 60, 120, 240].find((m) => w <= 0 || w / (span / (m * 60e3)) >= 52) ?? 240;
+  const xTicks: number[] = [];
+  { const t0 = new Date(z.va); t0.setMinutes(Math.ceil((t0.getHours() * 60 + t0.getMinutes()) / stepMin) * stepMin - t0.getHours() * 60, 0, 0); for (let t = t0.getTime(); t <= z.vb + 1; t += stepMin * 60e3) xTicks.push(t); }
+  const onTap = (x: number) => {
+    if (!w) return;
+    const t = z.va + (Math.max(0, Math.min(w, x)) / w) * span;
+    let best = points[0]; for (const p of points) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+    setPick(pick && pick.t === best.t ? null : best);
+  };
+  const AX = 30;
+  return (
+    <View style={{ gap: 8 }}>
+      {z.view && (
+        <Pressable onPress={z.reset} testID="daychart-zoom-reset" style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Ionicons name="contract-outline" size={14} color={colors.primary} />
+          <PlainText style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{clock(z.va)} – {clock(z.vb)} · {tr('Show whole day')}</PlainText>
+        </Pressable>
+      )}
+      {pick && (
+        <PlainText testID="daychart-pick" style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{fmtNum(pick.v)} {unit} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(pick.t)}</PlainText></PlainText>
+      )}
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ width: AX, height }}>
+          {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>)}
+        </View>
+        <Pressable {...z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="daychart">
+          {w > 0 && (
+            <View style={{ pointerEvents: 'none' }}>
+              <Svg width={w} height={height}>
+                <Defs><LinearGradient id="dcFill" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0.25} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
+                {yTicks.map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
+                {xTicks.map((t) => <Line key={t} x1={X(t)} x2={X(t)} y1={0} y2={height} stroke={colors.border} strokeWidth={1} />)}
+                {!!curve && <Path d={`${curve} L${lastX},${height} L${firstX},${height} Z`} fill="url(#dcFill)" />}
+                {!!curve && <Path d={curve} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />}
+                <Line x1={0} x2={w} y1={Y(stat.avg)} y2={Y(stat.avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />
+                {pick && <Line x1={X(pick.t)} x2={X(pick.t)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
+              </Svg>
+              <View style={{ position: 'absolute', right: 4, top: Math.max(0, Math.min(height - 18, Y(stat.avg) - 18)), backgroundColor: colors.surface, borderRadius: 4, paddingHorizontal: 4 }}>
+                <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Average')} {fmtNum(stat.avg)} {unit}</PlainText>
+              </View>
+            </View>
+          )}
+        </Pressable>
+      </View>
+      <View style={{ height: 14, marginLeft: AX }}>
+        {w > 0 && xTicks.map((t, i) => (
+          <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, X(t) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t === b ? b - 60000 : t).replace('23:59', '24:00')}</PlainText>
+        ))}
+      </View>
+      <View testID="daychart-stats" style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
+        {([['arrow-down', 'Lowest', stat.min], ['pulse', 'Average', stat.avg], ['arrow-up', 'Highest', stat.max]] as const).map(([ic, l, v], i) => (
+          <View key={l} style={{ flex: 1, alignItems: 'center', gap: 2, borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.border }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Ionicons name={ic} size={12} color={colors.muted} />
+              <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{tr(l)}</Text>
+            </View>
+            <PlainText numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{fmtNum(v)} {unit}</PlainText>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 /** Aviso de dados de exemplo / sem conexão (topo das telas de saúde). */
 export function HealthNotice({ isSample, onPress }: { isSample: boolean; onPress: () => void }) {
   return (
