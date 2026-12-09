@@ -302,11 +302,6 @@ export function Hypnogram({ segs, height = 180, hr, spo2, spo2Pts }: { segs: Sle
         ) : <Text style={{ fontSize: 12, color: colors.faint }}>Tap the chart to see each stage</Text>}
       </View>
       <View style={{ flexDirection: 'row' }}>
-        <View style={{ width: 64, height }}>
-          {(['awake', 'rem', 'light', 'deep'] as const).map((s) => (
-            <View key={s} style={{ height: rowH, justifyContent: 'center' }}><Text numberOfLines={1} style={{ fontSize: 11, color: STAGE_COLOR[s] }}>{STAGE_LABEL[s]}</Text></View>
-          ))}
-        </View>
         <Pressable style={{ flex: 1, height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
@@ -333,10 +328,19 @@ export function Hypnogram({ segs, height = 180, hr, spo2, spo2Pts }: { segs: Sle
           </View>
         )}
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginLeft: 64, marginRight: ov ? 30 : 0 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginRight: ov ? 30 : 0 }}>
         <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a)}</Text>
         <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a + span / 2)}</Text>
         <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(b)}</Text>
+      </View>
+      {/* Legenda dos estágios embaixo do gráfico (Rod, 2026-12-09), na ordem de cima para baixo */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 14, rowGap: 4, marginTop: 8 }}>
+        {(['awake', 'rem', 'light', 'deep'] as const).map((k) => (
+          <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: STAGE_COLOR[k] }} />
+            <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{STAGE_LABEL[k]}</Text>
+          </View>
+        ))}
       </View>
       {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1) && (
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
