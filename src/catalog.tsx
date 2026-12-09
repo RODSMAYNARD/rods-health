@@ -3,14 +3,16 @@
  * Sem dado = valor "–" e faixa vazia (nunca 0 inventado). Estresse, prontidão, carga de treino e PAI são indicadores NOSSOS (não médicos).
  */
 import { fmtSleep, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
-import { MC } from './kit';
+import { MC, STATUS_COLOR } from './kit';
+import { LOAD_HIGH, LOAD_LOW, trainingLoad, type Session } from './core/load';
 import { stateOf, STRESS_STATES, stressSummary, stressValue, type StressDay } from './core/stress';
 import { locale, tr, weekdayShort, type BpReading } from './host';
 import type { Series, WSpec, Zone } from './widgets';
 import type { Href } from 'expo-router';
 
 export type Ctx = { days: DayHealth[]; today: Intraday | null; goals: Goals; sel: string; isToday: boolean; units: { weight: 'kg' | 'lbs'; distance: 'km' | 'mi' }; toDist: (m: number) => number; toWeight: (kg: number) => number; bp?: BpReading[];
-  /** Estresse medido pelo relógio (por dia) e os ajustes do widget que está sendo desenhado. */ stress?: StressDay[]; opt?: Record<string, string> };
+  /** Estresse medido pelo relógio (por dia) e os ajustes do widget que está sendo desenhado. */ stress?: StressDay[]; opt?: Record<string, string>;
+  /** Treinos do app (séries de trabalho), para a carga de treino. */ sessions?: Session[] };
 /** Ajuste próprio de um widget (a lista de cada um será definida depois; a tela Configuration já mostra o que vier aqui). */
 export type WidgetSetting = {
   id: string; label: string; kind: 'text' | 'choice' | 'toggle'; icon?: WSpec['icon']; hint?: string;
@@ -310,15 +312,16 @@ export const METRICS: MetricDef[] = [
       legend: [{ c: G.green, l: tr('HRV'), v: `${n(h.day?.hrv)} ms` }, { c: G.green, l: tr('Sleep'), v: n(h.day ? sleepScore(h.day, c.goals.sleepMin) : null) }, { c: '#6B7280', l: tr('Resting HR'), v: `${n(h.day?.restingHr)} bpm` }, { c: '#38BDF8', l: tr('Stress'), v: n(h.day ? stressOf(c.days, h.day) : undefined) }],
       stats: [{ v: n(sc), l: '' }] };
   } },
-  { id: 'load', label: 'Training load', short: 'Training load', icon: 'trending-up', color: '#2E9E4F', to: '/health/activity', build: (c) => {
-    const h = helpers(c), acute = (end: number) => { const a = h.upto.slice(Math.max(0, end - 7), end).map((d) => d.activeKcal).filter(num); return a.length ? a.reduce((s, x) => s + x, 0) : undefined; };
-    const end = h.upto.length, v = acute(end);
-    const chronic = (() => { const parts = [0, 1, 2, 3].map((i) => acute(end - i * 7)).filter(num); return mean(parts); })();
-    const line = h.upto.slice(-30).map((_, i, arr) => acute(end - arr.length + i + 1)).filter(num);
-    const zones: Zone[] = [{ to: 0.25, color: '#D1D5DB' }, { to: 0.7, color: G.green }, { to: 1, color: G.red }];
-    return { label: tr('Training load'), short: tr('Training load'), icon: 'trending-up', color: '#2E9E4F', value: n(v), noData: v == null || chronic == null, frac: v != null && chronic ? Math.min(1, v / (chronic * 2)) : undefined, zones,
-      status: v != null && chronic ? { text: tr(v < chronic * 0.8 ? 'Low' : v > chronic * 1.3 ? 'High' : 'Optimal'), color: v < chronic * 0.8 ? '#6B7280' : v > chronic * 1.3 ? G.red : G.green } : undefined,
-      series: { kind: 'line', data: line, labels: h.span(), band: chronic ? [chronic * 0.8, chronic * 1.3] : undefined }, stats: [{ v: n(chronic), l: tr('Chronic') }, { v: chronic ? `${n(chronic * 0.8)}–${n(chronic * 1.3)}` : '–', l: tr('Optimal') }] };
+  { id: 'load', label: 'Training load', short: 'Training load', icon: 'trending-up', color: MC.exercise, to: '/health/metric?id=load', build: (c) => {
+    // Séries de trabalho dos treinos do app: esta semana vs a média das 4 anteriores (core/load). Antes eram calorias ativas.
+    const L = trainingLoad(c.sessions ?? [], new Date(`${c.sel}T23:59:59`).getTime());
+    const zones: Zone[] = [{ to: LOAD_LOW / 2, color: MC.water }, { to: LOAD_HIGH / 2, color: STATUS_COLOR.ok }, { to: 1, color: STATUS_COLOR.warn }];
+    const st = { low: ['Below normal', MC.water], ok: ['Productive', STATUS_COLOR.ok], high: ['Too big a jump', STATUS_COLOR.warn], base: ['Building baseline', MC.water] }[L.state] as [string, string];
+    return { label: tr('Training load'), short: tr('Training load'), icon: 'trending-up', color: MC.exercise,
+      value: L.ratio != null ? `${n(L.ratio, 1)}×` : n(L.acute), unit: L.ratio != null ? undefined : tr('sets'),
+      noData: !(c.sessions ?? []).length, frac: L.ratio != null ? Math.min(1, L.ratio / 2) : undefined, zones,
+      status: { text: tr(st[0]), color: st[1] }, sub: `${n(L.acute)} ${tr('sets this week')}`,
+      series: { kind: 'bars', data: L.weeks.slice(-8).map((w) => w.sets), labels: [] }, stats: [{ v: n(L.acute), l: tr('This week') }, { v: L.chronic != null ? n(L.chronic) : '–', l: tr('Normal') }] };
   } },
   // Sem fonte de dado no aparelho (precisam de balança inteligente, medidor de pressão ou relógio compatível): aparecem em "Sem dispositivo compatível".
   // Sem fonte de dado no aparelho ainda (balança inteligente ou relógio compatível): só o modo exemplo preenche; sem dado = "Sem dados".

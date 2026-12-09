@@ -51,6 +51,8 @@ export type HealthHost = {
   /** Estresse por dia guardado pelo app (48 leituras de 30 min, da pulseira) e a releitura na pulseira (null = não deu). */
   readStress?: () => Promise<StressDay[]>;
   syncStress?: () => Promise<StressDay[] | null>;
+  /** Treinos salvos no app (séries de trabalho por sessão), para a carga de treino. Sem isso a carga fica sem dado. */
+  useWorkouts?: () => import('./core/load').Session[];
 };
 export type BpReading = { systolic: number; diastolic: number; at: number };
 
@@ -78,6 +80,9 @@ export const routes: Record<keyof typeof DEFAULT_ROUTES, Href> = live(() => ({ .
 
 export const appName = () => host().appName;
 export const tr = (text: string) => host().tr(text);
+const NO_SESSIONS: import('./core/load').Session[] = [];
+/** Treinos do app (hook: o host ou sempre tem ou nunca tem a função, então a ordem dos hooks não muda). */
+export const useTrainingSessions = () => host().useWorkouts?.() ?? NO_SESSIONS;
 export const locale = () => host().locale();
 export const toDisplayDist = (m: number, u: Units) => host().toDisplayDist(m, u);
 export const toDisplayWeight = (kg: number, u: Units) => host().toDisplayWeight(kg, u);

@@ -17,7 +17,8 @@ import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../hos
 import { toDisplayDist, toDisplayWeight } from '../host';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DashItem, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
-import { readBloodPressure, routes, useHealthProfile, type BpReading } from '../host';
+import { readBloodPressure, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { sampleSessions } from '../core/load';
 import { useStress } from '../stressData';
 import { EditItem, moveKey, useSortable } from '../customize';
 import { colors, radius } from '../host';
@@ -148,6 +149,8 @@ export default function HealthHome() {
   // Pressão arterial vem do app (pulseira); relê ao abrir e ao sair da edição
   const [bp, setBp] = useState<BpReading[]>([]);
   const sampleBpMemo = useMemo(() => sampleBp(), []);
+  const realSessions = useTrainingSessions();
+  const sampleSessionsMemo = useMemo(() => sampleSessions(Date.now()), []);
   const stress = useStress(h.isSample);
   useEffect(() => { let on = true; readBloodPressure().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
   const saved = dashboardOf(h);
@@ -249,7 +252,8 @@ export default function HealthHome() {
     if (!num(cur) || base == null || xs.length < MIN_BASE) return null;
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
-  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days };
+  const sessionsFor = h.isSample ? sampleSessionsMemo : realSessions; // MOCK = só exemplo
+  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days, sessions: sessionsFor };
   // Fora da edição, o widget PADRÃO (id d-*) aparece quando o relógio já entregou aquele dado alguma vez; chega o dado, ele aparece sozinho.
   // Os que a pessoa adicionou ficam sempre. Na edição aparecem todos, para ela poder mover ou tirar.
   const withData = new Map<string, boolean>(); // por render (sem hook: esta parte vem depois de um return antecipado)

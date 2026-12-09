@@ -6,7 +6,9 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
-import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, type BpReading } from '../host';
+import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { LOAD_HIGH, LOAD_LOW, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
+import { readiness } from '../health';
 import { MockBand } from '../mock';
 import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
 import { BpNotice } from '../bpCard';
@@ -386,10 +388,109 @@ function Stat({ label, value, unit }: { label: string; value?: string; unit: str
 
 export default function MetricDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  return id === 'bp' ? <BpMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
+  return id === 'bp' ? <BpMetric /> : id === 'load' ? <LoadMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
 }
 
 /** Estresse: a leitura do relógio vence; a nossa estimativa só aparece quando o relógio não mede (Rod, 2026-12-09). */
+/** Rótulo e cor de cada estado da carga (cores do kit). */
+const loadState = (k: LoadState): { label: string; color: string } => ({
+  base: { label: 'Building your baseline', color: colors.muted as string },
+  low: { label: 'Below your normal', color: MC.water },
+  ok: { label: 'Productive range', color: STATUS_COLOR.ok },
+  high: { label: 'Above the safe jump', color: STATUS_COLOR.warn },
+})[k];
+const ADVICE = {
+  push: { title: 'Good day to train hard', text: 'You recovered well and your load is under control.', icon: 'flash' as const, color: STATUS_COLOR.ok },
+  normal: { title: 'Train normally', text: 'Follow your plan at the usual effort.', icon: 'barbell' as const, color: MC.hrv },
+  easy: { title: 'Go light or rest today', text: 'Your body is still absorbing recent training. A light session or a rest day pays off.', icon: 'leaf' as const, color: STATUS_COLOR.warn },
+};
+
+/**
+ * Carga de treino (Rod, 2026-12-09): séries de trabalho dos treinos do próprio Reps, nesta semana vs a média das 4 anteriores.
+ * Fica junto da Prontidão: a decisão do dia sai das duas.
+ */
+function LoadMetric() {
+  const h = useHealth();
+  const real = useTrainingSessions();
+  const end = new Date(`${h.selDate}T23:59:59`).getTime();
+  const sessions = h.isSample ? sampleSessions(end) : real; // MOCK = só exemplo, nunca misturado com o real
+  const L = trainingLoad(sessions, end);
+  const st = loadState(L.state);
+  const ready = readiness(h.days, h.selDate);
+  const adv = ADVICE[trainAdvice(ready?.score, L.state)];
+  const hhmm = (at: number) => new Date(at).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' });
+  const lo = L.chronic != null ? Math.round(L.chronic * LOAD_LOW) : null, hi = L.chronic != null ? Math.round(L.chronic * LOAD_HIGH) : null;
+  return (
+    <Screen>
+      <Header title="Training load" />
+      <ScrollView testID="health-metric-load" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {h.isSample && <MockBand />}
+        {h.isSample && <HealthNotice isSample onPress={() => router.push(routes.integrations)} />}
+        <DayNav h={h} />
+
+        <HCard>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="trending-up" size={16} color={MC.exercise} />
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color: MC.exercise }}>Training load</Text>
+            <Text style={{ fontSize: 12, color: colors.muted }}>Last 7 days</Text>
+          </View>
+          <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.label}</Text>
+          <BigNum value={L.ratio != null ? `${fmtNum(L.ratio, 1)}×` : fmtNum(L.acute)} unit={L.ratio != null ? tr('your normal') : tr('sets')} />
+          <PlainText style={{ fontSize: 13, color: colors.muted }}>
+            {fmtNum(L.acute)} {tr('sets this week')}{L.chronic != null ? ` · ${tr('normal')} ${fmtNum(L.chronic)} (${tr('productive')} ${lo}–${hi})` : ''}
+          </PlainText>
+          {L.state === 'base' && <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Log workouts for 3 weeks and the comparison with your normal appears here.</Text>}
+        </HCard>
+
+        <HTitle title="Training vs recovery" />
+        <HCard>
+          <View testID="load-advice" style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+            <Ionicons name={adv.icon} size={20} color={adv.color} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{adv.title}</Text>
+              <Text style={{ fontSize: 13, lineHeight: 19, color: colors.muted }}>{adv.text}</Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+            <Pressable style={{ flex: 1 }} onPress={() => router.push('/health' as never)} testID="load-readiness">
+              <Stat label="Readiness" value={ready ? fmtNum(ready.score) : undefined} unit={ready ? tr(ready.label) : ''} />
+            </Pressable>
+            <Stat label="Load" value={L.ratio != null ? `${fmtNum(L.ratio, 1)}×` : undefined} unit={tr(st.label)} />
+          </View>
+        </HCard>
+
+        <HTitle title="Sets per week" />
+        <HCard>
+          <PeriodChart data={L.weeks.map((w) => ({ label: shortDate(dayKey(new Date(w.end))), value: w.sets, color: L.chronic != null && w.sets > L.chronic * LOAD_HIGH ? STATUS_COLOR.warn : MC.exercise }))}
+            color={MC.exercise} kind="bar" unit={tr('sets')} band={lo != null && hi != null ? [lo, hi] : undefined} bandNote={null} label="Sets" />
+        </HCard>
+
+        {L.recent.length > 0 && (
+          <>
+            <HTitle title="Workouts this week" />
+            <HCard>
+              {L.recent.map((s) => (
+                <View key={s.at} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <PlainText style={{ width: 64, fontSize: 13, color: colors.muted }}>{hhmm(s.at)}</PlainText>
+                  <PlainText numberOfLines={1} style={{ flex: 1, fontSize: 14, color: colors.text }}>{tr(s.title)}</PlainText>
+                  <PlainText style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{s.sets} <PlainText style={{ fontSize: 12, fontWeight: '400', color: colors.muted }}>{tr('sets')}</PlainText></PlainText>
+                </View>
+              ))}
+            </HCard>
+          </>
+        )}
+
+        <HTitle title="About" />
+        <HCard>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Load counts the working sets of the workouts you log in Reps (warm-ups don't count), this week against the average of the 4 weeks before.</Text>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Between 0.8× and 1.3× your normal is where you get stronger. A jump above that is when injuries and fatigue pile up: raise the load gradually.</Text>
+          <Text style={{ fontSize: 11, lineHeight: 16, color: colors.muted }}>Our own estimate, not a medical device.</Text>
+        </HCard>
+      </ScrollView>
+    </Screen>
+  );
+}
+
 /**
  * Pressão arterial (Rod, 2026-12-09): a tela Corpo tinha tudo junto; agora a pressão tem a sua tela, no mesmo modelo das outras.
  * Topo = última medição até o dia escolhido + classificação; medições do dia; período com sistólica e diastólica (média de cada dia).
