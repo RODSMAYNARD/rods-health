@@ -133,8 +133,9 @@ export default function HealthHome() {
   const [draft, setDraft] = useState<DashItem[] | null>(null);
   const arranging = draft != null;
   const sort = useSortable((k, to) => setDraft((d) => (d ? moveKey(d.map((w) => w.id), k, to).map((id) => d.find((w) => w.id === id)!) : d)));
-  // Cards médios (meia largura) com a MESMA altura no painel todo: a do mais alto (Rod, 2026-12-09)
-  const [halfH, setHalfH] = useState(0);
+  // Cards médios (meia largura): altura natural de cada um, medida antes de esticar. A dupla lado a lado usa a
+  // MESMA altura, arredondada para cima num de 3 tamanhos padrão (Rod, 2026-12-09: altura única para todos ficou ruim).
+  const [natH, setNatH] = useState<Record<string, number>>({});
   const [pick, setPick] = useState<Pick | null>(null); // "Add widget" ou trocar a variação
   const [menu, setMenu] = useState(false);
   const [dashSettings, setDashSettings] = useState(false);
@@ -517,13 +518,14 @@ export default function HealthHome() {
         <View testID="health-dashboard" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }}>
           {list.map((w, i) => {
             const card = cardOf(w.m);
+            const tierH = pairTier(list, i, natH);
             const to = METRIC(w.m)?.to;
             let node: ReactNode = null;
             if (card) node = present[card.id] ? cardNodes[card.id] : null;
             else if (isFullWidget(w)) node = <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} />;
             else node = (
-              <View onLayout={(e) => { const hh = Math.ceil(e.nativeEvent.layout.height); setHalfH((p) => (hh > p ? hh : p)); }}>
-                <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} style={{ minHeight: halfH }} />
+              <View onLayout={(e) => { const hh = Math.ceil(e.nativeEvent.layout.height); if (natH[w.id] == null) setNatH((p) => (p[w.id] == null ? { ...p, [w.id]: hh } : p)); }}>
+                <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} style={{ minHeight: tierH }} />
               </View>
             );
             // Cartão sem nada no dia escolhido: some fora da edição; na edição aparece apagado, para poder mover ou apagar
@@ -681,4 +683,23 @@ export default function HealthHome() {
       </Sheet>
     </Screen>
   );
+}
+
+/** 3 alturas padrão dos cards médios (pt): baixo, médio e alto. Conteúdo maior que o alto usa a própria altura. */
+const HALF_TIERS = [230, 260, 290];
+/**
+ * Altura do card médio `i`: a maior altura natural entre ele e o vizinho da mesma linha, arredondada para cima no
+ * próximo tamanho padrão. Enquanto a altura natural não foi medida, 0 (o card mede o próprio conteúdo primeiro).
+ */
+function pairTier(list: { id: string; m: string; v: number }[], i: number, nat: Record<string, number>): number {
+  if (isFullWidget(list[i] as never) || cardOf(list[i].m)) return 0;
+  // posição na sequência de cards médios desde o último card largo: pares (0,1), (2,3)...
+  let k = 0;
+  for (let j = i - 1; j >= 0 && !isFullWidget(list[j] as never) && !cardOf(list[j].m); j--) k++;
+  const mate = k % 2 === 0 ? list[i + 1] : list[i - 1];
+  const hasMate = mate && !isFullWidget(mate as never) && !cardOf(mate.m);
+  const a = nat[list[i].id], b = hasMate ? nat[mate.id] : 0;
+  if (a == null || (hasMate && b == null)) return 0;
+  const need = Math.max(a, b ?? 0);
+  return HALF_TIERS.find((t) => t >= need) ?? need;
 }
