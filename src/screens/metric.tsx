@@ -15,7 +15,7 @@ import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress'
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
 import { useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
-import type { HourlyKind } from '../core/night';
+import { nightLow, type HourlyKind } from '../core/night';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -247,7 +247,18 @@ function RhrNight({ h }: { h: ReturnType<typeof useHealth> }) {
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Heart rate while you slept')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : s.hr && s.hr.points.length > 1 ? <DayChart points={s.hr.points} color={MC.heart} unit="bpm" span={[a, b]} resetLabel="Show whole night" />
+        : s.hr && s.hr.points.length > 2 ? (() => {
+          const low = nightLow(s.hr.points, a, b);
+          const read = low && (low.phase === 'early' ? tr('Early in the night: your body recovered well.')
+            : low.phase === 'mid' ? tr('In the middle of the night: a normal recovery.')
+            : tr('Only near the end of the night: recovery was incomplete. Alcohol, a late meal, late training or stress often cause this.'));
+          return (
+            <>
+              {low && <PlainText testID="rhr-night-read" style={{ fontSize: 13, lineHeight: 19, color: colors.text }}><PlainText style={{ fontWeight: '700' }}>{tr('Lowest {v} bpm at {t}.').replace('{v}', String(low.v)).replace('{t}', clock(low.t))}</PlainText> {read}</PlainText>}
+              <DayChart points={s.hr.points} color={MC.heart} unit="bpm" span={[a, b]} resetLabel="Show whole night" mark={low ?? undefined} />
+            </>
+          );
+        })()
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send heart rate readings for this night, only the daily value.</Text>}
       <Pressable testID="rhr-whole-day" onPress={() => router.replace({ pathname: '/health/metric', params: { id: 'hr' } } as never)} hitSlop={8}>
         <Text style={{ fontSize: 13, fontWeight: '600', color: MC.heart }}>See the whole day</Text>

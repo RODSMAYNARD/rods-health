@@ -598,11 +598,12 @@ export function ZoomReset({ text, onPress }: { text: string; onPress: () => void
 
 /** Curva do dia inteiro (00:00 a 24:00), ex.: batimentos de hoje: eixo de valores à esquerda, área suave com degradê,
  * média tracejada com rótulo, toque mostra o valor e a hora, pinça amplia (como no Sono). Abaixo: menor, média e maior. */
-export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain }: {
+export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain, mark }: {
   points: { t: number; v: number }[]; color: string; height?: number; unit?: string;
   /** Janela do eixo [início, fim] (padrão: o dia todo, 00 a 24 h). Ex.: a noite, deitar → acordar. */ span?: [number, number]; resetLabel?: string;
   /** false = sem a faixa Mais baixo / Média / Mais alto embaixo. */ stats?: boolean;
   /** Escala fixa [mín., máx.] (ex.: SpO2 85–100%). */ domain?: [number, number];
+  /** Ponto em destaque (ex.: o mínimo da noite), com bolinha e hora. */ mark?: { t: number; v: number };
 }) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<{ t: number; v: number } | null>(null);
@@ -660,7 +661,13 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
                 {!!curve && <Path d={curve} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />}
                 <Line x1={0} x2={w} y1={Y(stat.avg)} y2={Y(stat.avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />
                 {pick && <Line x1={X(pick.t)} x2={X(pick.t)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
+                {mark && mark.t >= z.va && mark.t <= z.vb && <Circle cx={X(mark.t)} cy={Y(mark.v)} r={4.5} fill={colors.surface} stroke={color} strokeWidth={2.5} />}
               </Svg>
+              {mark && mark.t >= z.va && mark.t <= z.vb && (
+                <View testID="daychart-mark" style={{ position: 'absolute', left: Math.max(0, Math.min(w - 56, X(mark.t) - 28)), top: Math.min(height - 16, Y(mark.v) + 8), width: 56, alignItems: 'center' }}>
+                  <PlainText style={{ fontSize: 11, fontWeight: '700', color }}>{clock(mark.t)}</PlainText>
+                </View>
+              )}
               <View style={{ position: 'absolute', right: 4, top: Math.max(0, Math.min(height - 18, Y(stat.avg) - 18)), backgroundColor: colors.surface, borderRadius: 4, paddingHorizontal: 4 }}>
                 <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Average')} {fmtNum(stat.avg)} {unit}</PlainText>
               </View>
