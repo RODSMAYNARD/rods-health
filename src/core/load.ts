@@ -43,15 +43,20 @@ export const dayAdvice = (readiness: number | null | undefined, state: LoadState
 /** Rótulo único da decisão do dia (o mesmo da prontidão): usado no cartão de cima, no card da grade e nas telas. */
 export const ADVICE_LABEL = { push: 'Ready to push', normal: 'Train normally', easy: 'Take it easy' } as const;
 
-/** Treinos de exemplo (modo MOCK): 3 a 4 por semana, ~16–22 séries, com a última semana um pouco acima. */
+/**
+ * Treinos de exemplo (modo MOCK): segunda, quarta e sexta, ~16–24 séries.
+ * Presos ao CALENDÁRIO (10 h de cada dia, séries pelo número do dia): qualquer tela que gere o exemplo,
+ * a qualquer hora, vê os mesmos treinos. A semana varia um pouco, sem saltos acima do seguro.
+ */
 export function sampleSessions(now: number): Session[] {
   const out: Session[] = [];
   const titles = ['Upper body', 'Lower body', 'Push', 'Pull'];
+  const base = new Date(now); base.setHours(0, 0, 0, 0);
   for (let d = 84; d >= 0; d--) {
-    const dow = new Date(now - d * DAY).getDay();
-    if (![1, 3, 5].includes(dow) && !(d < 7 && dow === 6)) continue;
-    const at = now - d * DAY - 2 * 3600000;
-    out.push({ at, title: titles[out.length % 4], sets: 16 + ((out.length * 5) % 7) + (d < 7 ? 3 : 0), durationMin: 55 });
+    const day = new Date(base); day.setDate(base.getDate() - d); day.setHours(10, 0, 0, 0);
+    if (![1, 3, 5].includes(day.getDay())) continue;
+    const n = Math.round(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / DAY); // nº do dia, igual em qualquer fuso
+    out.push({ at: day.getTime(), title: titles[n % 4], sets: 16 + ((n * 5) % 7) + (Math.floor(n / 7) % 3), durationMin: 55 });
   }
   return out;
 }
