@@ -421,14 +421,14 @@ function ReadinessMetric() {
   const real = useTrainingSessions();
   const end = new Date(`${h.selDate}T23:59:59`).getTime();
   const L = trainingLoad(h.isSample ? sampleSessions(end) : real, end);
-  const r = readiness(h.days, h.selDate);
+  const r = readiness(h.days, h.selDate, h.goals.sleepMin);
   const advKey = r ? trainAdvice(r.score, L.state) : null;
   const adv = advKey ? ADVICE[advKey] : null;
   const day = h.days.find((d) => d.date === h.selDate);
-  const ss = day ? sleepScore(day) : null;
+  const ss = day ? sleepScore(day, h.goals.sleepMin) : null;
   const n = Number(range);
   const keys = Array.from({ length: n }, (_, i) => shiftKey(h.selDate, -(n - 1 - i)));
-  const series = keys.map((k) => ({ label: shortDate(k), value: readiness(h.days, k)?.score }));
+  const series = keys.map((k) => ({ label: shortDate(k), value: readiness(h.days, k, h.goals.sleepMin)?.score }));
   const vals = series.map((x) => x.value).filter(isNum);
   const st = loadState(L.state);
   const Row = ({ label, weight, value, sub }: { label: string; weight: string; value: string; sub?: string }) => (
@@ -515,7 +515,7 @@ function LoadMetric() {
   const sessions = h.isSample ? sampleSessions(end) : real; // MOCK = só exemplo, nunca misturado com o real
   const L = trainingLoad(sessions, end);
   const st = loadState(L.state);
-  const ready = readiness(h.days, h.selDate);
+  const ready = readiness(h.days, h.selDate, h.goals.sleepMin); // mesma meta de sono do cartão de cima
   const advKey = dayAdvice(ready?.score, L.state);
   const adv = advKey ? ADVICE[advKey] : null;
   const hhmm = (at: number) => new Date(at).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' });
