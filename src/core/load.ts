@@ -37,6 +37,9 @@ export function trainAdvice(readiness: number | null | undefined, state: LoadSta
   return 'normal';
 }
 
+/** Decisão do dia só quando há nota de prontidão (sem ela, a tela diz "dados insuficientes" em vez de inventar um conselho). */
+export const dayAdvice = (readiness: number | null | undefined, state: LoadState) => (readiness == null ? null : trainAdvice(readiness, state));
+
 /** Rótulo único da decisão do dia (o mesmo da prontidão): usado no cartão de cima, no card da grade e nas telas. */
 export const ADVICE_LABEL = { push: 'Ready to push', normal: 'Train normally', easy: 'Take it easy' } as const;
 

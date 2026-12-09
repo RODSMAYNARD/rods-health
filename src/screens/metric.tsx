@@ -7,7 +7,7 @@ import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, 
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
-import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
+import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
 import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
 import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
@@ -512,7 +512,8 @@ function LoadMetric() {
   const L = trainingLoad(sessions, end);
   const st = loadState(L.state);
   const ready = readiness(h.days, h.selDate);
-  const adv = ADVICE[trainAdvice(ready?.score, L.state)];
+  const advKey = dayAdvice(ready?.score, L.state);
+  const adv = advKey ? ADVICE[advKey] : null;
   const hhmm = (at: number) => new Date(at).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' });
   const lo = L.chronic != null ? Math.round(L.chronic * LOAD_LOW) : null, hi = L.chronic != null ? Math.round(L.chronic * LOAD_HIGH) : null;
   return (
@@ -539,16 +540,18 @@ function LoadMetric() {
 
         <HTitle title="Training vs recovery" />
         <HCard>
-          <View testID="load-advice" style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-            <Ionicons name={adv.icon} size={20} color={adv.color} />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{adv.title}</Text>
-              <Text style={{ fontSize: 13, lineHeight: 19, color: colors.muted }}>{adv.text}</Text>
+          {adv && (
+            <View testID="load-advice" style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+              <Ionicons name={adv.icon} size={20} color={adv.color} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{adv.title}</Text>
+                <Text style={{ fontSize: 13, lineHeight: 19, color: colors.muted }}>{adv.text}</Text>
+              </View>
             </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-            <Pressable style={{ flex: 1 }} onPress={() => router.push('/health' as never)} testID="load-readiness">
-              <Stat label="Readiness" value={ready ? fmtNum(ready.score) : undefined} unit={ready ? tr(ready.label) : ''} />
+          )}
+          <View style={{ flexDirection: 'row', gap: 10, ...(adv ? { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 } : null) }}>
+            <Pressable style={{ flex: 1 }} onPress={() => router.push({ pathname: '/health/metric', params: { id: 'readiness' } } as never)} testID="load-readiness">
+              <Stat label="Readiness" value={ready ? fmtNum(ready.score) : undefined} unit={advKey ? tr(ADVICE_LABEL[advKey]) : ''} />
             </Pressable>
             <Stat label="Load" value={L.ratio != null ? `${fmtNum(L.ratio, 1)}×` : undefined} unit={tr(st.label)} />
           </View>
