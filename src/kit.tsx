@@ -293,14 +293,14 @@ export function Hypnogram({ segs, height = 144, hr, spo2, spo2Pts }: { segs: Sle
   };
   return (
     <View>
-      <View style={{ minHeight: 20, marginBottom: 4, marginLeft: 64 }}>
+      <View style={{ marginBottom: sel ? 4 : 0 }}>
         {sel ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: STAGE_COLOR[sel.s] }} />
             <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{STAGE_LABEL[sel.s]}</Text>
             <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(sel.a)}–{clock(sel.b)} · {Math.round((sel.b - sel.a) / 60000)} min</Text>
           </View>
-        ) : <Text style={{ fontSize: 12, color: colors.faint }}>Tap the chart to see each stage</Text>}
+        ) : null}
       </View>
       <View style={{ flexDirection: 'row' }}>
         <Pressable style={{ flex: 1, height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
