@@ -105,7 +105,7 @@ function NavArrow({ icon, onPress, testID }: { icon: IconName; onPress?: () => v
 function RangePill({ status }: { status: RangeStatus }) {
   const ok = status === 'ok';
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: ok ? colors.successSoft : colors.warnSoft }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: ok ? colors.successSoft : colors.warnSoft }}>
       <Ionicons name={ok ? 'checkmark-circle' : status === 'low' ? 'arrow-down' : 'arrow-up'} size={12} color={ok ? colors.success : colors.warn} />
       <Text numberOfLines={1} style={{ fontSize: 12, color: colors.text }}>{ok ? 'In range' : status === 'low' ? 'Low' : 'High'}</Text>
     </View>
@@ -369,8 +369,10 @@ function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: STAGE_COLOR[s.key] }} />
                   <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: colors.text }}>{s.label}</Text>
-                  <PlainText numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtSleep(mins[s.key])} · {fmtNum(pct)}%</PlainText>
-                  <RangePill status={stageStatus(pct, s.range)} />
+                  {/* Colunas de largura fixa: tempo, % e selo alinhados entre as linhas */}
+                  <PlainText numberOfLines={1} style={{ width: 62, textAlign: 'right', fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtSleep(mins[s.key])}</PlainText>
+                  <PlainText numberOfLines={1} style={{ width: 34, textAlign: 'right', fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] }}>{fmtNum(pct)}%</PlainText>
+                  <View style={{ width: 84 }}><RangePill status={stageStatus(pct, s.range)} /></View>
                 </View>
                 {isOpen && (
                   <View style={{ marginLeft: 20, gap: 4 }}>
