@@ -76,6 +76,8 @@ export type HourlyKind = 'steps' | 'distance' | 'calories' | 'activeCal' | 'floo
 
 /** Exemplo: espalha o total do dia pelas horas acordadas (picos de manhã, almoço e fim de tarde); hoje só até a hora atual. */
 export function sampleHourly(total: number, untilHour = 23): number[] {
+  // Antes das 7 h (madrugada de hoje): o pouco que já houve cai igual nas horas que passaram
+  if (untilHour < 7) return Array.from({ length: 24 }, (_, h) => (h <= untilHour ? Math.round(total / (untilHour + 1)) : 0));
   const w: number[] = Array.from({ length: 24 }, (_, h) => (h < 7 || h > untilHour ? 0 : h === 8 || h === 12 || h === 18 ? 3 : h === 7 || h === 13 || h === 19 ? 2 : 1));
   const sw = w.reduce((a, b) => a + b, 0) || 1;
   return w.map((x) => Math.round((total * x) / sw));
