@@ -9,6 +9,8 @@ import { colors, locale, routes, tr } from '../host';
 import { MockBand } from '../mock';
 import { StressCard } from '../stressCard';
 import { stressCol, stressName, stressOf } from '../catalog';
+import { stateOf, STRESS_STATES, stressSummary } from '../core/stress';
+import { useStress } from '../stressData';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -16,7 +18,8 @@ import { stressCol, stressName, stressOf } from '../catalog';
  * "o que é" e atalhos para as métricas vizinhas. Cada métrica é só uma entrada em METRICS.
  */
 
-type Ctx = { days: DayHealth[] };
+/** watch = média diária do estresse medido pelo relógio (quando houver, ela substitui a nossa estimativa). */
+type Ctx = { days: DayHealth[]; watch?: Map<string, number> };
 type Status = { text: string; color: string };
 type Metric = {
   title: string; icon: IconName; color: string; unit: string; dec?: number;
@@ -86,7 +89,8 @@ export const METRICS: Record<string, Metric> = {
   },
   stress: {
     title: 'Stress', icon: 'happy-outline', color: '#22C55E', unit: '', better: false,
-    value: (d, c) => stressOf(c.days, d), status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
+    value: (d, c) => (c.watch ? c.watch.get(d.date) : stressOf(c.days, d)),
+    status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
     about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before. Lower HRV and higher resting heart rate push the score up.'],
     related: ['hrv', 'rhr', 'hr'],
     extra: ({ range }) => <StressCard range={range} />,
@@ -116,10 +120,27 @@ function Stat({ label, value, unit }: { label: string; value?: string; unit: str
 
 export default function MetricDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const m = METRICS[id ?? ''] ?? METRICS.hrv;
+  return id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
+}
+
+/** Estresse: a leitura do relógio vence; a nossa estimativa só aparece quando o relógio não mede (Rod, 2026-12-09). */
+function StressMetric() {
+  const h = useHealth();
+  const stress = useStress(h.isSample);
+  const watch = new Map<string, number>();
+  stress.days.forEach((d) => { const a = stressSummary(d.values).avg; if (a != null) watch.set(d.date, Math.round(a)); });
+  return <Detail id="stress" watch={watch.size ? watch : undefined} />;
+}
+
+function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
+  const base = METRICS[id];
+  const m: Metric = id === 'stress' && watch
+    ? { ...base, status: (v) => { const i = stateOf(v); return i == null ? undefined : { text: tr(STRESS_STATES[i].label), color: STRESS_STATES[i].color }; },
+        about: ['Measured by your watch through the day, from 1 to 100. The number here is the daily average.', 'It reads your heart rhythm while you are still: rest, a calm walk or breathing exercises bring it down.'] }
+    : base;
   const h = useHealth();
   const [range, setRange] = useState<RangeId>('30');
-  const c: Ctx = { days: h.days };
+  const c: Ctx = { days: h.days, watch };
   const fmt = (v?: number) => (isNum(v) ? fmtNum(v, m.dec ?? 0) : undefined);
   const val = (d?: DayHealth) => (d ? m.value(d, c) : undefined);
 
@@ -152,7 +173,7 @@ export default function MetricDetail() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Ionicons name={m.icon} size={16} color={m.color} />
             <PlainText numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color: m.color }}>{tr(m.title)}</PlainText>
-            {latest && <PlainText style={{ fontSize: 12, color: colors.muted }}>{dayLabel(latest.date)}</PlainText>}
+            {latest && <PlainText style={{ fontSize: 12, color: colors.muted }}>{id === 'stress' ? `${tr(watch ? 'From your watch' : 'Our estimate')} · ` : ''}{dayLabel(latest.date)}</PlainText>}
           </View>
           {st && <PlainText testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.text}</PlainText>}
           <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? m.unit : undefined} />
