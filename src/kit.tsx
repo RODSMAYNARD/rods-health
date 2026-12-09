@@ -123,15 +123,15 @@ export function ActivityPanel({ items, size = 150 }: { items: RingItem[]; size?:
 }
 
 /** Seta com variação contra a média (verde = melhor, vermelho = pior; `higherIsBetter` define o sentido). */
-export function Delta({ diff, unit = '', higherIsBetter = true, digits = 0 }: { diff: number | null | undefined; unit?: string; higherIsBetter?: boolean; digits?: number }) {
+export function Delta({ diff, unit = '', higherIsBetter = true, digits = 0 }: { diff: number | null | undefined; unit?: string; /** null = neutro (subir não é bom nem ruim, ex.: peso): cinza. */ higherIsBetter?: boolean | null; digits?: number }) {
   if (diff == null || !isFinite(diff)) return null;
   const round = Math.round(Math.abs(diff) * 10 ** digits) / 10 ** digits;
   if (round === 0) return <Text style={{ fontSize: 12, color: colors.muted }}>= {tr('avg')}</Text>;
-  const good = diff > 0 === higherIsBetter;
+  const tone = higherIsBetter == null ? colors.muted : diff > 0 === higherIsBetter ? colors.success : colors.danger;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-      <Ionicons name={diff > 0 ? 'arrow-up' : 'arrow-down'} size={12} color={good ? colors.success : colors.danger} />
-      <Text style={{ fontSize: 12, color: good ? colors.success : colors.danger, fontVariant: ['tabular-nums'] }}>{round}{unit}</Text>
+      <Ionicons name={diff > 0 ? 'arrow-up' : 'arrow-down'} size={12} color={tone} />
+      <Text style={{ fontSize: 12, color: tone, fontVariant: ['tabular-nums'] }}>{round}{unit}</Text>
     </View>
   );
 }
@@ -805,7 +805,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
       {band && !lines?.length && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 12, height: 8, borderRadius: 2, backgroundColor: color, opacity: 0.25 }} />
-          <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Typical range')} {fmtNum(band[0])}–{fmtNum(band[1])} {unit}{bandNote ? ` · ${tr(bandNote)}` : ''}</PlainText>
+          <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Typical range')} {fmtNum(band[0], Number.isInteger(band[0]) ? 0 : 1)}–{fmtNum(band[1], Number.isInteger(band[1]) ? 0 : 1)} {unit}{bandNote ? ` · ${tr(bandNote)}` : ''}</PlainText>
           <View style={{ width: 14, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: color, marginLeft: 6 }} />
           <Text style={{ fontSize: 11, color: colors.muted }}>Average</Text>
         </View>

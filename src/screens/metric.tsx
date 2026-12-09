@@ -6,7 +6,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
-import { colors, locale, readBloodPressure, routes, tr, type BpReading } from '../host';
+import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, type BpReading } from '../host';
 import { MockBand } from '../mock';
 import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
 import { BpNotice } from '../bpCard';
@@ -24,7 +24,7 @@ import { nightLow, type HourlyKind } from '../core/night';
  */
 
 /** watch = média diária do estresse medido pelo relógio (quando houver, ela substitui a nossa estimativa). */
-type Ctx = { days: DayHealth[]; watch?: Map<string, number>; today?: { date: string; avg?: number } };
+type Ctx = { days: DayHealth[]; watch?: Map<string, number>; today?: { date: string; avg?: number }; toW: (kg: number) => number };
 type Status = { text: string; color: string };
 type Metric = {
   title: string; icon: IconName; color: string; unit: string; dec?: number;
@@ -45,6 +45,10 @@ type Metric = {
   extraTop?: boolean;
   /** true = medida de vez em quando: liga os pontos e abre em 90 dias. */
   sparse?: boolean;
+  /** Peso em kg convertido para a unidade do perfil (kg ou lbs). */
+  weight?: boolean;
+  /** Subir ou descer não é bom nem ruim por si (peso, IMC): variação em cinza. */
+  neutral?: boolean;
   /** Escala fixa do gráfico do período (ex.: estresse 0 a 100). */
   domain?: [number, number];
   /** Barras coloridas por valor (cor de cada dia) e linhas de grade fixas. */
@@ -124,6 +128,62 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.exerciseMin,
     about: ['Minutes of brisk movement or exercise recorded by your watch.', 'Health guidelines suggest about 150 minutes a week.'],
     related: ['steps', 'activeCal', 'distance'],
+  },
+  weight: {
+    title: 'Weight', icon: 'scale-outline', color: MC.weight, unit: 'kg', dec: 1, sparse: true, weight: true, neutral: true,
+    value: (d, c) => (d.weightKg != null ? c.toW(d.weightKg) : undefined),
+    about: ['From your smart scale or what you log in the Health app.', 'Weight swings 1 to 2 kg in a day with water and food: weigh at the same time, look at the trend.'],
+    related: ['bodyfat', 'muscle', 'bmi'],
+  },
+  bodyfat: {
+    title: 'Body fat', icon: 'scale-outline', color: MC.fat, unit: '%', dec: 1, sparse: true, better: false,
+    value: (d) => d.bodyFatPct,
+    about: ['Share of your weight that is fat, estimated by a smart scale.', 'Scales vary a lot between brands and with hydration: compare only readings from the same scale.'],
+    related: ['weight', 'muscle', 'bodywater'],
+  },
+  muscle: {
+    title: 'Muscle', icon: 'barbell-outline', color: MC.weight, unit: 'kg', dec: 1, sparse: true, weight: true, better: true,
+    value: (d, c) => (d.muscleKg != null ? c.toW(d.muscleKg) : undefined),
+    about: ['Muscle mass estimated by a smart scale.', 'Strength training with enough protein is what moves this number, slowly: look at months, not days.'],
+    related: ['weight', 'bodyfat', 'bmr'],
+  },
+  bodywater: {
+    title: 'Body water', icon: 'water-outline', color: MC.water, unit: '%', dec: 1, sparse: true, neutral: true, fixedBand: [45, 65],
+    value: (d) => d.waterPct,
+    status: (v) => (v >= 45 && v <= 65 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr(v > 65 ? 'Above the typical range' : 'Below the typical range'), color: STATUS_COLOR.warn }),
+    about: ['Share of your weight that is water, estimated by a smart scale.', 'Most adults are between 45 and 65%. It drops after a hard workout or a night of drinking.'],
+    related: ['hydration', 'bodyfat', 'weight'],
+  },
+  bmi: {
+    title: 'BMI', icon: 'body-outline', color: MC.bodyGood, unit: '', dec: 1, sparse: true, neutral: true, fixedBand: [18.5, 25],
+    value: (d) => d.bmi,
+    status: (v) => (v >= 18.5 && v <= 24.9 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr(v > 24.9 ? 'Above the typical range' : 'Below the typical range'), color: STATUS_COLOR.warn }),
+    about: ['Weight divided by height squared.', 'Healthy range is 18.5 to 25, but BMI does not tell muscle from fat: strong people often read high.'],
+    related: ['weight', 'bodyfat', 'muscle'],
+  },
+  bmr: {
+    title: 'BMR', icon: 'flame-outline', color: MC.calories, unit: 'kcal', sparse: true, neutral: true,
+    value: (d) => d.bmr,
+    about: ['Energy your body uses at complete rest in a day, estimated by your scale or watch.', 'More muscle raises it a little. Your total calories are this plus what you burn moving.'],
+    related: ['calories', 'muscle', 'weight'],
+  },
+  bodyenergy: {
+    title: 'Body energy', icon: 'flash-outline', color: MC.bodyGood, unit: '%',
+    value: (d) => d.bodyEnergy,
+    about: ['How charged your body is, from 0 to 100, as your watch estimates it from sleep, stress and activity.', 'It fills up while you sleep and drains with training and stress.'],
+    related: ['stress', 'hrv', 'rhr'],
+  },
+  hydration: {
+    title: 'Hydration', icon: 'beaker-outline', color: MC.hydration, unit: 'L', dec: 1,
+    value: (d) => d.hydrationL,
+    about: ['Water you logged in the day.', 'A common target is about 2 to 3 L a day, more on training days and in heat.'],
+    related: ['bodywater', 'calories', 'steps'],
+  },
+  pai: {
+    title: 'PAI', icon: 'walk-outline', color: MC.pai, unit: '', bars: { color: (v) => (v >= 100 ? MC.pai : MC.pai + '99'), ticks: [50, 100] },
+    value: (d) => d.pai,
+    about: ['Personal Activity Intelligence: points for raising your heart rate over the last 7 days.', 'Keeping 100 or more is linked to a healthier heart. Hard sessions earn more than easy ones.'],
+    related: ['hr', 'rhr', 'steps'],
   },
   spo2: {
     title: 'Blood oxygen', icon: 'water', color: MC.spo2, unit: '%', fixedBand: [95, 100], domain: [85, 100], ticks: [90, 95],
@@ -433,7 +493,10 @@ function StressMetric() {
 }
 
 function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
-  const base = METRICS[id];
+  const { profile } = useHealthProfile();
+  const units = profile.units;
+  const b0 = METRICS[id];
+  const base: Metric = b0.weight ? { ...b0, unit: units.weight } : b0;
   const m: Metric = id === 'stress' && watch
     ? { ...base, status: (v) => { const i = stateOf(v); return i == null ? undefined : { text: tr(STRESS_STATES[i].label), color: STRESS_STATES[i].color }; },
         extraTop: true, avgLabel: true, extra: ({ h }) => <StressToday h={h} />,
@@ -442,7 +505,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const h = useHealth();
   const [range, setRange] = useState<RangeId>(base.sparse ? '90' : '30');
   const tb = h.today?.hr.map((p) => p.bpm) ?? [];
-  const c: Ctx = { days: h.days, watch, today: h.today ? { date: h.today.date, avg: mean(tb) } : undefined };
+  const c: Ctx = { days: h.days, watch, today: h.today ? { date: h.today.date, avg: mean(tb) } : undefined, toW: (kg) => toDisplayWeight(kg, units) };
   const fmt = (v?: number) => (isNum(v) ? fmtNum(v, m.dec ?? 0) : undefined);
   const rd = (x: number) => { const k = 10 ** (m.dec ?? 0); return Math.round(x * k) / k; };
   const val = (d?: DayHealth) => (d ? m.value(d, c) : undefined);
@@ -489,7 +552,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? (m.avgLabel ? (m.unit ? `${m.unit} · ${tr('daily avg')}` : tr('daily avg')) : m.unit) : undefined} />
           {isNum(v) && avg30 != null && rd(v - avg30) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Delta diff={rd(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} digits={m.dec ?? 0} />
+              <Delta diff={rd(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.neutral ? null : m.better ?? true} digits={m.dec ?? 0} />
               <Text style={{ fontSize: 12, color: colors.muted }}>vs 30-day avg</Text>
             </View>
           )}
@@ -510,7 +573,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           </View>
           {pAvg != null && prevAvg != null && rd(pAvg - prevAvg) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Delta diff={rd(pAvg - prevAvg)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} digits={m.dec ?? 0} />
+              <Delta diff={rd(pAvg - prevAvg)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.neutral ? null : m.better ?? true} digits={m.dec ?? 0} />
               <Text style={{ fontSize: 12, color: colors.muted }}>vs previous period</Text>
             </View>
           )}
