@@ -18,7 +18,7 @@ import { toDisplayDist, toDisplayWeight } from '../host';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DashItem, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
 import { readBloodPressure, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
-import { sampleSessions } from '../core/load';
+import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
 import { useStress } from '../stressData';
 import { EditItem, moveKey, useSortable } from '../customize';
 import { colors, radius } from '../host';
@@ -151,6 +151,7 @@ export default function HealthHome() {
   const sampleBpMemo = useMemo(() => sampleBp(), []);
   const realSessions = useTrainingSessions();
   const sampleSessionsMemo = useMemo(() => sampleSessions(Date.now()), []);
+  const sessionsFor = h.isSample ? sampleSessionsMemo : realSessions; // MOCK = só exemplo
   const stress = useStress(h.isSample);
   useEffect(() => { let on = true; readBloodPressure().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
   const saved = dashboardOf(h);
@@ -252,7 +253,6 @@ export default function HealthHome() {
     if (!num(cur) || base == null || xs.length < MIN_BASE) return null;
     return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
   };
-  const sessionsFor = h.isSample ? sampleSessionsMemo : realSessions; // MOCK = só exemplo
   const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days, sessions: sessionsFor };
   // Fora da edição, o widget PADRÃO (id d-*) aparece quando o relógio já entregou aquele dado alguma vez; chega o dado, ele aparece sozinho.
   // Os que a pessoa adicionou ficam sempre. Na edição aparecem todos, para ela poder mover ou tirar.
@@ -306,7 +306,9 @@ export default function HealthHome() {
   const rank = (f: Fact) => f.w + (dir !== 0 && f.tone === dir ? 1 : 0);
   const shown = [...facts].sort((x, y) => rank(y) - rank(x)).slice(0, 2);
   // Sugestão de treino só para hoje (num dia passado o resumo é só o que aconteceu)
-  const tip = isToday && r ? TIPS[r.label] : undefined;
+  const L = trainingLoad(sessionsFor, new Date(`${sel}T23:59:59`).getTime());
+  const advLabel = r ? ADVICE_LABEL[trainAdvice(r.score, L.state)] : undefined;
+  const tip = isToday && advLabel ? TIPS[advLabel] : undefined;
 
   // Sinais vitais na faixa (só os que têm valor no dia e média com 3+ medidas)
   const vitals = VITALS.flatMap((v) => {
@@ -364,18 +366,18 @@ export default function HealthHome() {
       </Pressable>
     ),
     readiness: (
-      <Pressable onPress={() => setInfo(true)} onLongPress={arrange} delayLongPress={380} testID="health-readiness" style={box}>
+      <Pressable onPress={() => router.push({ pathname: '/health/metric', params: { id: 'readiness' } } as never)} onLongPress={arrange} delayLongPress={380} testID="health-readiness" style={box}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Ionicons name="speedometer" size={16} color={r ? scoreColor(r.score) : colors.muted} />
           <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>Readiness</Text>
-          <Ionicons name="information-circle-outline" size={16} color={colors.faint} />
+          <Ionicons name="chevron-forward" size={14} color={colors.faint} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <Ring value={r ? r.score / 100 : 0} size={84} stroke={10} color={r ? scoreColor(r.score) : colors.faint}>
             <Text style={{ fontSize: 26, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{r ? r.score : '–'}</Text>
           </Ring>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text numberOfLines={2} style={{ fontSize: 18, fontWeight: '700', color: r ? scoreColor(r.score) : colors.muted }}>{r ? r.label : 'Not enough data'}</Text>
+            <Text numberOfLines={2} style={{ fontSize: 18, fontWeight: '700', color: r ? scoreColor(r.score) : colors.muted }}>{advLabel ?? 'Not enough data'}</Text>
             <Text style={{ fontSize: 13, color: colors.muted }}>0–100</Text>
           </View>
         </View>

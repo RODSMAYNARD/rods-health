@@ -7,8 +7,8 @@ import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, 
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
-import { LOAD_HIGH, LOAD_LOW, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
-import { readiness } from '../health';
+import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
+import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
 import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
 import { BpNotice } from '../bpCard';
@@ -388,7 +388,7 @@ function Stat({ label, value, unit }: { label: string; value?: string; unit: str
 
 export default function MetricDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  return id === 'bp' ? <BpMetric /> : id === 'load' ? <LoadMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
+  return id === 'bp' ? <BpMetric /> : id === 'load' ? <LoadMetric /> : id === 'readiness' ? <ReadinessMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
 }
 
 /** Estresse: a leitura do relógio vence; a nossa estimativa só aparece quando o relógio não mede (Rod, 2026-12-09). */
@@ -400,15 +400,115 @@ const loadState = (k: LoadState): { label: string; color: string } => ({
   high: { label: 'Above the safe jump', color: STATUS_COLOR.warn },
 })[k];
 const ADVICE = {
-  push: { title: 'Good day to train hard', text: 'You recovered well and your load is under control.', icon: 'flash' as const, color: STATUS_COLOR.ok },
-  normal: { title: 'Train normally', text: 'Follow your plan at the usual effort.', icon: 'barbell' as const, color: MC.hrv },
-  easy: { title: 'Go light or rest today', text: 'Your body is still absorbing recent training. A light session or a rest day pays off.', icon: 'leaf' as const, color: STATUS_COLOR.warn },
+  push: { title: ADVICE_LABEL.push, text: 'You recovered well and your load is under control.', icon: 'flash' as const, color: STATUS_COLOR.ok },
+  normal: { title: ADVICE_LABEL.normal, text: 'Follow your plan at the usual effort.', icon: 'barbell' as const, color: MC.hrv },
+  easy: { title: ADVICE_LABEL.easy, text: 'Your body is still absorbing recent training. A light session or a rest day pays off.', icon: 'leaf' as const, color: STATUS_COLOR.warn },
 };
 
 /**
  * Carga de treino (Rod, 2026-12-09): séries de trabalho dos treinos do próprio Reps, nesta semana vs a média das 4 anteriores.
  * Fica junto da Prontidão: a decisão do dia sai das duas.
  */
+/** Cor da nota 0-100 (a mesma do cartão de cima e do card da grade). */
+const readyColor = (s?: number | null) => (s == null ? colors.muted : s >= 75 ? colors.success : s >= 50 ? colors.warn : colors.danger);
+
+/**
+ * Prontidão (Rod, 2026-12-09): uma só, aberta pelo cartão de cima e pelo card da grade. Nota, de onde ela vem
+ * (sono 45%, VFC 35%, FC em repouso 20%, contra a média dos 14 dias), decisão do dia com a carga e a tendência.
+ */
+function ReadinessMetric() {
+  const h = useHealth();
+  const [range, setRange] = useState<RangeId>('30');
+  const real = useTrainingSessions();
+  const end = new Date(`${h.selDate}T23:59:59`).getTime();
+  const L = trainingLoad(h.isSample ? sampleSessions(end) : real, end);
+  const r = readiness(h.days, h.selDate);
+  const advKey = r ? trainAdvice(r.score, L.state) : null;
+  const adv = advKey ? ADVICE[advKey] : null;
+  const day = h.days.find((d) => d.date === h.selDate);
+  const ss = day ? sleepScore(day) : null;
+  const n = Number(range);
+  const keys = Array.from({ length: n }, (_, i) => shiftKey(h.selDate, -(n - 1 - i)));
+  const series = keys.map((k) => ({ label: shortDate(k), value: readiness(h.days, k)?.score }));
+  const vals = series.map((x) => x.value).filter(isNum);
+  const st = loadState(L.state);
+  const Row = ({ label, weight, value, sub }: { label: string; weight: string; value: string; sub?: string }) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>{label}</Text>
+        {!!sub && <PlainText style={{ fontSize: 12, color: colors.muted }}>{sub}</PlainText>}
+      </View>
+      <PlainText style={{ fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</PlainText>
+      <PlainText style={{ width: 40, textAlign: 'right', fontSize: 12, color: colors.muted }}>{weight}</PlainText>
+    </View>
+  );
+  return (
+    <Screen>
+      <Header title="Readiness" />
+      <ScrollView testID="health-metric-readiness" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {h.isSample && <MockBand />}
+        {h.isSample && <HealthNotice isSample onPress={() => router.push(routes.integrations)} />}
+        <DayNav h={h} />
+
+        <HCard>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="speedometer" size={16} color={readyColor(r?.score)} />
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color: readyColor(r?.score) }}>Readiness</Text>
+            <Text style={{ fontSize: 12, color: colors.muted }}>0–100</Text>
+          </View>
+          <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: readyColor(r?.score) }}>{advKey ? ADVICE_LABEL[advKey] : 'Not enough data'}</Text>
+          <BigNum value={r ? fmtNum(r.score) : '–'} />
+          {adv && <Text style={{ fontSize: 13, lineHeight: 19, color: colors.muted }}>{adv.text}</Text>}
+          {!r && <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Sync a night of sleep, HRV or resting heart rate to get your readiness.</Text>}
+        </HCard>
+
+        {r && (
+          <>
+            <HTitle title="Where it comes from" />
+            <HCard>
+              <Row label={tr('Sleep score')} weight="45%" value={ss != null ? fmtNum(ss) : '–'} sub={day?.sleepMin != null ? fmtSleep(day.sleepMin) : undefined} />
+              <Row label={tr('HRV')} weight="35%" value={day?.hrv != null ? `${fmtNum(day.hrv)} ms` : '–'} sub={r.hrvBase != null ? `${tr('avg')} ${fmtNum(r.hrvBase)} ms` : undefined} />
+              <Row label={tr('Resting HR')} weight="20%" value={day?.restingHr != null ? `${fmtNum(day.restingHr)} bpm` : '–'} sub={r.rhrBase != null ? `${tr('avg')} ${fmtNum(r.rhrBase)} bpm` : undefined} />
+            </HCard>
+          </>
+        )}
+
+        <HTitle title="Training vs recovery" />
+        <Pressable testID="readiness-load" onPress={() => router.push({ pathname: '/health/metric', params: { id: 'load' } } as never)}>
+          <HCard>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Ionicons name="trending-up" size={18} color={MC.exercise} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>Training load</Text>
+                <Text style={{ fontSize: 12, color: st.color }}>{st.label}</Text>
+              </View>
+              <PlainText style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{L.ratio != null ? `${fmtNum(L.ratio, 1)}×` : `${fmtNum(L.acute)} ${tr('sets')}`}</PlainText>
+              <Ionicons name="chevron-forward" size={14} color={colors.faint} />
+            </View>
+          </HCard>
+        </Pressable>
+
+        <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
+        <HCard>
+          <PeriodChart key={`ready-${range}`} data={series} color={MC.hrv} unit="" domain={[0, 100]} ticks={[50, 75]} />
+          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+            <Stat label="Average" value={vals.length ? fmtNum(mean(vals) ?? 0) : undefined} unit="" />
+            <Stat label="Min" value={vals.length ? fmtNum(Math.min(...vals)) : undefined} unit="" />
+            <Stat label="Max" value={vals.length ? fmtNum(Math.max(...vals)) : undefined} unit="" />
+          </View>
+        </HCard>
+
+        <HTitle title="About" />
+        <HCard>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Readiness mixes last night's sleep (45%), your HRV (35%) and resting heart rate (20%), each against your own 14-day average.</Text>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>The advice also looks at your training load: after a big jump in sets it suggests going light even if you slept well.</Text>
+          <Text style={{ fontSize: 11, lineHeight: 16, color: colors.muted }}>Our own estimate, not a medical device.</Text>
+        </HCard>
+      </ScrollView>
+    </Screen>
+  );
+}
+
 function LoadMetric() {
   const h = useHealth();
   const real = useTrainingSessions();

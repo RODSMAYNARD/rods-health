@@ -35,6 +35,9 @@ export function trainAdvice(readiness: number | null | undefined, state: LoadSta
   return 'normal';
 }
 
+/** Rótulo único da decisão do dia (o mesmo da prontidão): usado no cartão de cima, no card da grade e nas telas. */
+export const ADVICE_LABEL = { push: 'Ready to push', normal: 'Train normally', easy: 'Take it easy' } as const;
+
 /** Treinos de exemplo (modo MOCK): 3 a 4 por semana, ~16–22 séries, com a última semana um pouco acima. */
 export function sampleSessions(now: number): Session[] {
   const out: Session[] = [];

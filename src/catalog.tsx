@@ -4,9 +4,9 @@
  */
 import { fmtSleep, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC, STATUS_COLOR } from './kit';
-import { LOAD_HIGH, LOAD_LOW, trainingLoad, type Session } from './core/load';
+import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, trainAdvice, trainingLoad, type Session } from './core/load';
 import { stateOf, STRESS_STATES, stressSummary, stressValue, type StressDay } from './core/stress';
-import { locale, tr, weekdayShort, type BpReading } from './host';
+import { colors, locale, tr, weekdayShort, type BpReading } from './host';
 import type { Series, WSpec, Zone } from './widgets';
 import type { Href } from 'expo-router';
 
@@ -302,12 +302,14 @@ export const METRICS: MetricDef[] = [
       status: v != null ? { text: tr(v >= 45 ? 'Good' : v >= 35 ? 'Fair' : 'Low'), color: '#10B981' } : undefined, sub: dl,
       series: { kind: 'line', data: h.l30((d) => d.vo2max), labels: h.span(), bands: v != null ? [{ from: 38, to: 60, color: '#10B981' }, { from: 30, to: 38, color: '#F6A609' }] : undefined }, stats: [{ v: dl ?? '–', l: tr('Change') }] };
   } },
-  { id: 'readiness', label: 'Training readiness', short: 'Readiness', icon: 'barbell-outline', color: '#2196F3', to: '/health', build: (c) => {
+  { id: 'readiness', label: 'Readiness', short: 'Readiness', icon: 'speedometer', color: MC.hrv, to: '/health/metric?id=readiness', build: (c) => {
+    // Mesma Prontidão do cartão de cima (Rod, 2026-12-09): mesmo rótulo (decisão com a carga), mesmas cores, abre a mesma tela
     const h = helpers(c), r = readiness(c.days, c.sel, c.goals.sleepMin);
-    const zones: Zone[] = [{ to: 0.25, color: G.red }, { to: 0.5, color: G.amber }, { to: 0.75, color: G.green }, { to: 0.92, color: '#2196F3' }, { to: 1, color: '#9333EA' }];
-    const sc = r?.score;
-    return { label: tr('Training readiness'), short: tr('Readiness'), icon: 'barbell-outline', color: '#2196F3', value: n(sc), frac: sc != null ? sc / 100 : undefined, zones, noData: sc == null,
-      status: sc != null ? { text: tr(sc >= 75 ? 'High' : sc >= 50 ? 'Moderate' : 'Low'), color: '#2196F3' } : undefined,
+    const zones: Zone[] = [{ to: 0.5, color: colors.danger }, { to: 0.75, color: colors.warn }, { to: 1, color: colors.success }];
+    const L = trainingLoad(c.sessions ?? [], new Date(`${c.sel}T23:59:59`).getTime());
+    const sc = r?.score, col = sc == null ? colors.muted : sc >= 75 ? colors.success : sc >= 50 ? colors.warn : colors.danger;
+    return { label: tr('Readiness'), short: tr('Readiness'), icon: 'speedometer', color: MC.hrv, value: n(sc), frac: sc != null ? sc / 100 : undefined, zones, noData: sc == null,
+      status: sc != null ? { text: tr(ADVICE_LABEL[trainAdvice(sc, L.state)]), color: col } : undefined,
       series: { kind: 'bars', data: h.week.map((d) => { const x = readiness(c.days, dkey(d), c.goals.sleepMin); return x?.score; }), labels: h.wl },
       legend: [{ c: G.green, l: tr('HRV'), v: `${n(h.day?.hrv)} ms` }, { c: G.green, l: tr('Sleep'), v: n(h.day ? sleepScore(h.day, c.goals.sleepMin) : null) }, { c: '#6B7280', l: tr('Resting HR'), v: `${n(h.day?.restingHr)} bpm` }, { c: '#38BDF8', l: tr('Stress'), v: n(h.day ? stressOf(c.days, h.day) : undefined) }],
       stats: [{ v: n(sc), l: '' }] };
@@ -422,7 +424,7 @@ export const DEFAULT_DASH: { m: string; v: number }[] = [
   ['floors', 2], ['active', 2],
   ['calories', 2], ['activeCal', 2],
   ['weight', 2], ['bodyfat', 2],
-  ['readiness', 2], ['load', 2],
+  ['load', 2],
   ['bodywater', 2], ['bmi', 2],
   ['bmr', 2], ['muscle', 2],
   ['bodyenergy', 2], ['hydration', 2],
