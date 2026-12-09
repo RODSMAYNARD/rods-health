@@ -67,3 +67,10 @@ test('VFC da noite: só leituras dentro do intervalo e plausíveis (5–300 ms);
   assert.deepEqual(r && { avg: r.avg, min: r.min, max: r.max, n: r.points.length }, { avg: 60, min: 50, max: 70, n: 2 });
   assert.equal(summarizeHrv([], BED, WAKE), null);
 });
+
+test('respiração da noite: descarta leituras impossíveis e fora da noite', async () => {
+  const { summarizeResp } = await import('../src/core/night');
+  const s = summarizeResp([{ t: 5, v: 14 }, { t: 6, v: 2 }, { t: 7, v: 16 }, { t: 99, v: 15 }], 0, 10);
+  assert.deepEqual(s && { avg: s.avg, min: s.min, max: s.max, n: s.points.length }, { avg: 15, min: 14, max: 16, n: 2 });
+  assert.equal(summarizeResp([], 0, 10), null);
+});

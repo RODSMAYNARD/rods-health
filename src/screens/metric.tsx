@@ -14,7 +14,7 @@ import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
-import { useNightHrv, useNightSignals } from '../nightData';
+import { useNightHrv, useNightResp, useNightSignals } from '../nightData';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -93,6 +93,8 @@ export const METRICS: Record<string, Metric> = {
     status: (v) => (v >= 12 && v <= 20 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr(v > 20 ? 'Above the typical range' : 'Below the typical range'), color: STATUS_COLOR.warn }),
     about: ['Breaths per minute while you sleep, measured by your watch.', 'At rest most adults breathe 12 to 20 times a minute. A rise of a few breaths over your usual can come with illness, stress or a hard training day.'],
     related: ['spo2', 'hrv', 'rhr'],
+    extraTop: true,
+    extra: ({ h }) => <RespNight h={h} />,
   },
   rhr: {
     title: 'Resting HR', icon: 'heart', color: MC.heart, unit: 'bpm', better: false, band: 0.05,
@@ -150,6 +152,23 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={[85, 100]} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send SpO2 readings for this night, only the daily value.</Text>}
+    </View>
+  );
+}
+
+/** Respiração da noite do dia escolhido (deitar → acordar), com a faixa típica 12–20. */
+function RespNight({ h }: { h: ReturnType<typeof useHealth> }) {
+  const night = [...h.days].reverse().find((d) => d.date <= h.selDate && d.bedtime != null && d.wakeTime != null);
+  const a = night?.bedtime, b = night?.wakeTime;
+  const s = useNightResp(a, b, h.isSample);
+  if (a == null || b == null) return null;
+  const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Last night')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
+      {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
+        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} span={[a, b]} domain={[10, 25]} resetLabel="Show whole night" />
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send breathing readings for this night, only the nightly value.</Text>}
     </View>
   );
 }
