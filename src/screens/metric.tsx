@@ -4,8 +4,8 @@ import { DayNav } from '../dayNav';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
-import { Header, PlainText, Screen, Text } from '../host';
-import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
+import { Btn, Header, PlainText, Screen, Text } from '../host';
+import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
 import { headlineDay, priorBase, usualRange } from '../core/detail';
@@ -184,6 +184,15 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.hydrationL,
     about: ['Water you logged in the day.', 'A common target is about 2 to 3 L a day, more on training days and in heat.'],
     related: ['bodywater', 'calories', 'steps'],
+    // Nenhum relógio mede: a pessoa anota aqui, no dia escolhido (só no aparelho; nunca no modo de exemplo)
+    extraTop: true,
+    extra: ({ h }) => (h.isSample ? null : (
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.25)} testID="water-add" style={{ flex: 1 }} />
+        <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.5)} style={{ flex: 1 }} />
+        <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(h.selDate, -0.25)} style={{ flex: 1 }} />
+      </View>
+    )),
   },
 
   spo2: {
