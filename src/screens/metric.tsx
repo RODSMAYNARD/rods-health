@@ -148,6 +148,8 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.restingHr, status: vsNormal(0.05, false),
     about: ['Your heart rate while fully at rest.', 'A lower trend usually comes with better fitness. A jump of several beats can mean stress, illness or a hard training day.'],
     related: ['hrv', 'hr', 'stress'],
+    extraTop: true,
+    extra: ({ h }) => <RhrNight h={h} />,
   },
   hr: {
     title: 'Heart rate', icon: 'heart', color: MC.heart, unit: 'bpm', avgLabel: true,
@@ -230,6 +232,26 @@ function RespNight({ h }: { h: ReturnType<typeof useHealth> }) {
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} span={[a, b]} domain={[10, 25]} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send breathing readings for this night, only the nightly value.</Text>}
+    </View>
+  );
+}
+
+/** FC da noite do dia escolhido: o sono é quando o coração fica de fato em repouso; o ponto mais baixo é a referência. */
+function RhrNight({ h }: { h: ReturnType<typeof useHealth> }) {
+  const night = [...h.days].reverse().find((d) => d.date <= h.selDate && d.bedtime != null && d.wakeTime != null);
+  const a = night?.bedtime, b = night?.wakeTime;
+  const s = useNightSignals(a, b, h.isSample);
+  if (a == null || b == null) return null;
+  const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{tr('Heart rate while you slept')} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
+      {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
+        : s.hr && s.hr.points.length > 1 ? <DayChart points={s.hr.points} color={MC.heart} unit="bpm" span={[a, b]} resetLabel="Show whole night" />
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send heart rate readings for this night, only the daily value.</Text>}
+      <Pressable testID="rhr-whole-day" onPress={() => router.replace({ pathname: '/health/metric', params: { id: 'hr' } } as never)} hitSlop={8}>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: MC.heart }}>See the whole day</Text>
+      </Pressable>
     </View>
   );
 }
