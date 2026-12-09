@@ -35,6 +35,8 @@ type Metric = {
   extra?: (c: { h: ReturnType<typeof useHealth>; range: RangeId }) => ReactNode;
   /** true = o bloco extra vem logo abaixo do topo (ex.: a curva de hoje na Frequência). */
   extraTop?: boolean;
+  /** true = medida de vez em quando: liga os pontos e abre em 90 dias. */
+  sparse?: boolean;
   /** true = o número grande é a média do dia (escreve "média do dia" ao lado). */
   avgLabel?: boolean;
 };
@@ -91,7 +93,8 @@ export const METRICS: Record<string, Metric> = {
     },
   },
   vo2: {
-    title: 'VO₂ max', icon: 'speedometer', color: MC.vo2, unit: 'ml/kg/min', dec: 1, better: true,
+    title: 'VO₂ max', icon: 'speedometer', color: MC.vo2, unit: 'ml/kg/min', dec: 1, better: true, sparse: true, extraTop: true,
+    extra: ({ h }) => { const d = [...h.days].reverse().find((x) => x.date <= h.selDate && x.vo2max != null); return d?.vo2max != null ? <Vo2Scale v={d.vo2max} /> : null; },
     value: (d) => d.vo2max, status: (v) => ({ text: tr(VO2_BANDS[vo2Band(v)].l), color: VO2_BANDS[vo2Band(v)].c }),
     about: ['VO₂ max is how much oxygen your body can use during hard exercise. It is the usual measure of cardio fitness.', 'The bands are a rough guide and vary by age and sex.'],
     related: ['rhr', 'hr', 'hrv'],
@@ -119,6 +122,26 @@ function HrvNight({ h }: { h: ReturnType<typeof useHealth> }) {
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.hrv} unit="ms" span={[a, b]} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send HRV readings for this night, only the daily value.</Text>}
+    </View>
+  );
+}
+
+/** Escala do VO₂ máx.: 5 faixas com o marcador na posição do valor (guia, muda com idade e sexo). */
+const VO2_CUTS = [30, 35, 42, 50, 55, 62];
+function Vo2Scale({ v }: { v: number }) {
+  const i = vo2Band(v), lo = VO2_CUTS[i], hi = VO2_CUTS[i + 1];
+  const at = (i + Math.max(0, Math.min(1, (v - lo) / (hi - lo)))) / 5;
+  return (
+    <View testID="vo2-scale" style={{ gap: 6, paddingTop: 4 }}>
+      <View style={{ flexDirection: 'row', gap: 3 }}>
+        {VO2_BANDS.map((b, k) => <View key={b.l} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: b.c, opacity: k === i ? 1 : 0.3 }} />)}
+      </View>
+      <View style={{ height: 0 }}>
+        <View style={{ position: 'absolute', left: `${at * 100}%`, top: -17, marginLeft: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.surface, borderWidth: 3, borderColor: VO2_BANDS[i].c }} />
+      </View>
+      <View style={{ height: 14 }}>
+        {VO2_CUTS.slice(1, 5).map((c, k) => <PlainText key={c} style={{ position: 'absolute', left: `${(k + 1) * 20}%`, width: 30, marginLeft: -15, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{c}</PlainText>)}
+      </View>
     </View>
   );
 }
@@ -165,10 +188,11 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
         about: ['Measured by your watch through the day, from 1 to 100. The number here is the daily average.', 'It reads your heart rhythm while you are still: rest, a calm walk or breathing exercises bring it down.'] }
     : base;
   const h = useHealth();
-  const [range, setRange] = useState<RangeId>('30');
+  const [range, setRange] = useState<RangeId>(base.sparse ? '90' : '30');
   const tb = h.today?.hr.map((p) => p.bpm) ?? [];
   const c: Ctx = { days: h.days, watch, today: h.today ? { date: h.today.date, avg: mean(tb) } : undefined };
   const fmt = (v?: number) => (isNum(v) ? fmtNum(v, m.dec ?? 0) : undefined);
+  const rd = (x: number) => { const k = 10 ** (m.dec ?? 0); return Math.round(x * k) / k; };
   const val = (d?: DayHealth) => (d ? m.value(d, c) : undefined);
 
   // Valor do dia escolhido na Hoje (ou a leitura mais recente até ele)
@@ -204,9 +228,9 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           </View>
           {st && <PlainText testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.text}</PlainText>}
           <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? (m.avgLabel ? `${m.unit} · ${tr('daily avg')}` : m.unit) : undefined} />
-          {isNum(v) && avg30 != null && Math.round(v - avg30) !== 0 && (
+          {isNum(v) && avg30 != null && rd(v - avg30) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Delta diff={Math.round(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} />
+              <Delta diff={rd(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} digits={m.dec ?? 0} />
               <Text style={{ fontSize: 12, color: colors.muted }}>vs 30-day avg</Text>
             </View>
           )}
@@ -216,15 +240,15 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
         <HCard>
-          <PeriodChart key={`${id}-${range}`} data={data} color={m.color} band={band} unit={m.unit} dec={m.dec} />
+          <PeriodChart key={`${id}-${range}`} data={data} color={m.color} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
             <Stat label="Min" value={xs.length ? fmt(Math.min(...xs)) : undefined} unit={m.unit} />
             <Stat label="Max" value={xs.length ? fmt(Math.max(...xs)) : undefined} unit={m.unit} />
           </View>
-          {pAvg != null && prevAvg != null && Math.round(pAvg - prevAvg) !== 0 && (
+          {pAvg != null && prevAvg != null && rd(pAvg - prevAvg) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Delta diff={Math.round(pAvg - prevAvg)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} />
+              <Delta diff={rd(pAvg - prevAvg)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} digits={m.dec ?? 0} />
               <Text style={{ fontSize: 12, color: colors.muted }}>vs previous period</Text>
             </View>
           )}

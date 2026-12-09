@@ -673,8 +673,9 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0 }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false }: {
   data: { label: string; value?: number | null }[]; color: string; height?: number; unit?: string; band?: [number, number]; dec?: number;
+  /** true = liga os pontos mesmo com dias sem leitura no meio (métrica medida de vez em quando, como o VO₂ máx.). */ connect?: boolean;
 }) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
@@ -691,7 +692,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
   // Trechos contínuos (um dia sem dado quebra a linha)
   const runs: [number, number][][] = []; let cur: [number, number][] = [];
-  data.forEach((d, i) => { if (d.value != null && isFinite(d.value)) cur.push([X(i), Y(d.value)]); else if (cur.length) { runs.push(cur); cur = []; } });
+  data.forEach((d, i) => { if (d.value != null && isFinite(d.value)) cur.push([X(i), Y(d.value)]); else if (cur.length && !connect) { runs.push(cur); cur = []; } });
   if (cur.length) runs.push(cur);
   // Um ponto por dia: linha reta entre os dias (a curva suave inventava picos entre eles)
   const seg = (r: [number, number][]) => r.map(([x, y], k) => `${k ? 'L' : 'M'}${x},${y}`).join(' ');
@@ -721,7 +722,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
                 {yTicks.map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
                 {band && <Rect x={0} y={Y(band[1])} width={w} height={Math.max(1, Y(band[0]) - Y(band[1]))} fill={color} opacity={0.1} />}
                 {runs.map((r, i) => (r.length > 1
-                  ? <Fragment key={i}><Path d={`${seg(r)} L${r[r.length - 1][0]},${height} L${r[0][0]},${height} Z`} fill="url(#pcFill)" /><Path d={seg(r)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{n <= 31 && r.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={color} />)}</Fragment>
+                  ? <Fragment key={i}><Path d={`${seg(r)} L${r[r.length - 1][0]},${height} L${r[0][0]},${height} Z`} fill="url(#pcFill)" /><Path d={seg(r)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{(n <= 31 || connect) && r.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={color} />)}</Fragment>
                   : <Circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={color} />))}
                 <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />
                 {p?.value != null && <><Line x1={X(pick!)} x2={X(pick!)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={X(pick!)} cy={Y(p.value)} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} /></>}
