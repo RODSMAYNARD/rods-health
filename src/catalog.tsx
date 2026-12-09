@@ -205,11 +205,12 @@ export const METRICS: MetricDef[] = [
       goalText: `${tr('of')} ${n(c.toDist(goalM), c.toDist(goalM) % 1 ? 1 : 0)} ${c.units.distance}`, noData: m == null, series: { kind: 'bars', data: h.w7((d) => d.distanceM), labels: h.wl, goal: goalM },
       stats: [{ v: n(h.day?.steps), l: tr('Steps') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }] };
   } },
-  { id: 'heart', label: 'Heart rate', short: 'Heart rate', icon: 'heart', color: MC.heart, to: '/health/heart', build: (c) => {
+  { id: 'heart', label: 'Heart rate', short: 'Rate', // o coração já diz que é cardíaca (Rod)
+    icon: 'heart', color: MC.heart, to: '/health/heart', build: (c) => {
     const h = helpers(c), v = h.day?.avgHr;
     const line = c.isToday && c.today?.date === c.sel && c.today.hr.length > 3 ? c.today.hr.map((p) => p.bpm) : undefined;
     const zones: Zone[] = [{ to: 0.2, color: '#9CA3AF' }, { to: 0.4, color: G.blue }, { to: 0.6, color: G.green }, { to: 0.8, color: G.amber }, { to: 1, color: G.red }];
-    return { label: tr('Heart rate'), short: tr('Heart rate'), icon: 'heart', color: MC.heart, value: n(v), unit: 'bpm', frac: v != null ? (v - 40) / 140 : undefined, zones,
+    return { label: tr('Heart rate'), short: tr('Rate'), icon: 'heart', color: MC.heart, value: n(v), unit: 'bpm', frac: v != null ? (v - 40) / 140 : undefined, zones,
       status: h.day?.restingHr != null ? { text: `${tr('Resting')} ${n(h.day.restingHr)}`, color: MC.heart } : undefined, noData: v == null,
       series: line ? { kind: 'area', data: line, goal: h.day?.restingHr, labels: ['00', '06', '12', '18', '24'] } : { kind: 'bars', data: h.w7((d) => d.avgHr), labels: h.wl },
       stats: [{ v: `${n(v)} bpm`, l: '' }, { v: `${n(h.day?.restingHr)} bpm`, l: tr('Resting') }, { v: `${n(h.day?.minHr)} bpm`, l: tr('Minimum') }, { v: `${n(h.day?.maxHr)} bpm`, l: tr('Maximum') }] };
@@ -239,7 +240,7 @@ export const METRICS: MetricDef[] = [
     const h = helpers(c), sc = h.day ? sleepScore(h.day, c.goals.sleepMin) : null;
     const bars = h.w7((d) => sleepScore(d, c.goals.sleepMin) ?? undefined);
     const d = h.day;
-    return { label: tr('Sleep score'), short: tr('Sleep score'), icon: 'moon-outline', color: '#1E9BF0', value: n(sc), frac: sc != null ? sc / 100 : undefined, noData: sc == null,
+    return { label: tr('Sleep score'), short: tr('Sleep'), icon: 'moon-outline', color: '#1E9BF0', value: n(sc), frac: sc != null ? sc / 100 : undefined, noData: sc == null,
       status: sc != null ? { text: tr(sc >= 80 ? 'Good' : sc >= 60 ? 'Fair' : 'Low'), color: '#1E9BF0' } : undefined, series: { kind: 'bars', data: bars, labels: h.wl },
       seg: d?.deepMin != null ? [{ v: d.deepMin ?? 0, color: '#0B57A6' }, { v: d.lightMin ?? 0, color: '#1E9BF0' }, { v: d.remMin ?? 0, color: '#E040C8' }, { v: d.awakeMin ?? 0, color: MC.awake }] : undefined,
       legend: [{ c: '#0B57A6', l: tr('Deep'), v: fmtSleep(d?.deepMin ?? 0) }, { c: '#1E9BF0', l: tr('Light'), v: fmtSleep(d?.lightMin ?? 0) }, { c: '#E040C8', l: tr('REM'), v: fmtSleep(d?.remMin ?? 0) }, { c: MC.awake, l: tr('Awake'), v: fmtSleep(d?.awakeMin ?? 0) }],

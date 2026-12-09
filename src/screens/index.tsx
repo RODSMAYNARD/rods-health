@@ -710,7 +710,7 @@ export default function HealthHome() {
 }
 
 /** 3 alturas padrão dos cards médios (pt): baixo, médio e alto. Conteúdo maior que o alto usa a própria altura. */
-const HALF_TIERS = [230, 260, 290];
+const HALF_TIERS = [200, 225, 250];
 /**
  * Altura do card médio `i`: a maior altura natural entre ele e o vizinho da mesma linha, arredondada para cima no
  * próximo tamanho padrão. Enquanto a altura natural não foi medida, 0 (o card mede o próprio conteúdo primeiro).

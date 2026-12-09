@@ -25,7 +25,7 @@ export const isFullWidget = (it: { m: string; v: number }) => {
 /** Grade padrão: todas as métricas, na ordem do Rod (com ou sem dado; a pessoa arruma depois). */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 /** Indicadores calculados por nós: nenhuma marca exporta para o Apple Saúde ou o Health Connect. */
-const ESTIMATED = new Set(['stress', 'sleepScore', 'readiness', 'load']);
+const ESTIMATED = new Set(['sleepScore', 'readiness', 'load']); // Estresse sem selo (Rod): também vem medido da pulseira
 
 /**
  * O widget padrão aparece quando o relógio/pulseira já entregou aquele dado ALGUMA vez (todo o histórico guardado);
@@ -187,14 +187,18 @@ function DualClock({ c, it }: { c: Ctx; it: WItem }) {
 /** 24 horas (4 variações). */
 function DayWidget({ c, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {
   // Só o relógio colorido (Rod, 2026-12-09): painéis salvos com as variações antigas (relógio, faixa, relógio pequeno) caem nele
+  const [info, setInfo] = useState(false); // ⓘ mostra o que cada cor quer dizer
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name="calendar-outline" size={16} color={colors.muted} />
         <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{it.s?.title?.trim() || tr('24 Hours')}</Text>
+        <Pressable onPress={() => setInfo((x) => !x)} hitSlop={10} testID="day24-info">
+          <Ionicons name={info ? 'information-circle' : 'information-circle-outline'} size={18} color={info ? colors.primary : colors.muted} />
+        </Pressable>
       </View>
       <DualClock c={c} it={it} />
-      {isOn(it, 'legend') && <LegendList items={dayLegend()} />}
+      {(info || isOn(it, 'legend')) && <LegendList items={dayLegend()} />}
     </Pressable>
   );
 }

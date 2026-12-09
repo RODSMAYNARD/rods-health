@@ -241,12 +241,13 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
   const wrap = (kids: React.ReactNode, extra?: ViewStyle) => (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[card, extra, style]}>{kids}{extraLegend}</Pressable>
   );
-  const center = (extra?: ViewStyle) => (
+  // k = escala do medidor (1 = padrão; o card médio usa 0,82, mais compacto)
+  const center = (extra?: ViewStyle, k = 1) => (
     <View style={{ alignItems: 'center', ...extra }}>
-      <View style={{ width: 120, height: 100 }}>
-        <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24, alignItems: 'center' }}>
-          <View style={{ maxWidth: 84 }}><Big size={s.value2 ? 24 : 30}>{s.value}</Big>{s.value2 ? <Big size={24}>{s.value2}</Big> : null}</View>
+      <View style={{ width: 120 * k, height: 100 * k }}>
+        <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} size={k} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 24 * k, alignItems: 'center' }}>
+          <View style={{ maxWidth: 84 * k }}><Big size={(s.value2 ? 24 : 30) * k}>{s.value}</Big>{s.value2 ? <Big size={24 * k}>{s.value2}</Big> : null}</View>
           {!!s.unit && <Text style={{ fontSize: 12, color: colors.muted, marginTop: -2 }}>{s.unit}</Text>}
         </View>
       </View>
@@ -301,14 +302,15 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     {ser && <WChart s={ser} color={s.color} height={56} />}
   </>);
   if (variant === 1) return wrap(<>{<Head s={s} short onPress={!!onPress} />}{center()}</>, { minHeight: 168 });
+  // 2 = card médio do painel, compacto (Rod, 2026-12-09): medidor menor, menos espaço e gráfico mais baixo
   if (variant === 2) return wrap(<>
     <Head s={s} short onPress={!!onPress} />
-    {center()}
+    {center(undefined, 0.82)}
     <Status s={s} />
     <VitalLine s={s} />
-    {/* Gráfico preso ao pé do card: com a altura igual em todos, os gráficos ficam alinhados */}
-    {ser && <View style={{ marginTop: 'auto' }}><WChart s={ser} color={s.color} height={44} /></View>}
-  </>);
+    {/* Gráfico preso ao pé do card: com a dupla na mesma altura, os gráficos ficam alinhados */}
+    {ser && <View style={{ marginTop: 'auto' }}><WChart s={ser} color={s.color} height={32} /></View>}
+  </>, { padding: 12, gap: 6 });
   const line = s.valueLine ?? s.value;
   if (variant === 3) return wrap(<>
     <Head s={s} short onPress={!!onPress} />
