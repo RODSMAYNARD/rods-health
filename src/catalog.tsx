@@ -271,7 +271,7 @@ export const METRICS: MetricDef[] = [
       series: { kind: 'bars', data: h.w7((d) => d.activeKcal), labels: h.wl, goal: c.goals.moveKcal },
       stats: [{ v: n(a), l: '' }, { v: `${n(Math.max(0, (h.day?.totalKcal ?? 0) - (a ?? 0)))} kcal`, l: tr('Resting') }, { v: n(Math.max(0, c.goals.moveKcal - (a ?? 0))), l: tr('To goal') }] };
   } },
-  { id: 'resp', label: 'Respiratory rate', short: 'Respiratory', icon: 'cloud-outline', color: '#3B82F6', to: '/health/body', build: (c) => {
+  { id: 'resp', label: 'Respiratory rate', short: 'Respiratory', icon: 'cloud-outline', color: '#3B82F6', to: '/health/metric?id=resp', build: (c) => {
     const h = helpers(c), s = h.stat((d) => d.respRate, 0.1);
     return { label: tr('Respiratory rate'), short: tr('Respiratory'), icon: 'cloud-outline', color: '#3B82F6', value: n(h.day?.respRate, 1), unit: tr('br/min'), frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.respRate == null,
       series: { kind: 'line', data: h.l30((d) => d.respRate), labels: h.span(), band: s.band }, stats: [{ v: n(h.day?.respRate), l: '' }], vital: h.vital((d) => d.respRate, 0.1, false, 1) };

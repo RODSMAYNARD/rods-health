@@ -83,9 +83,16 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.spo2,
     status: (v) => (v >= 95 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr('Below the typical range'), color: STATUS_COLOR.warn }),
     about: ['Blood oxygen (SpO2) is how much of your blood carries oxygen, measured by your watch, mostly while you sleep.', 'Most people stay between 95 and 100%. Short dips at night are common; if it often stays below 90%, talk to a doctor.'],
-    related: ['hr', 'hrv', 'rhr'],
+    related: ['resp', 'hr', 'hrv'],
     extraTop: true,
     extra: ({ h }) => <Spo2Night h={h} />,
+  },
+  resp: {
+    title: 'Respiratory rate', icon: 'leaf', color: MC.resp, unit: 'br/min', dec: 1, fixedBand: [12, 20], better: false,
+    value: (d) => d.respRate,
+    status: (v) => (v >= 12 && v <= 20 ? { text: tr('Within the typical range'), color: STATUS_COLOR.ok } : { text: tr(v > 20 ? 'Above the typical range' : 'Below the typical range'), color: STATUS_COLOR.warn }),
+    about: ['Breaths per minute while you sleep, measured by your watch.', 'At rest most adults breathe 12 to 20 times a minute. A rise of a few breaths over your usual can come with illness, stress or a hard training day.'],
+    related: ['spo2', 'hrv', 'rhr'],
   },
   rhr: {
     title: 'Resting HR', icon: 'heart', color: MC.heart, unit: 'bpm', better: false, band: 0.05,
@@ -382,7 +389,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           <PeriodChart key={`${id}-${range}`} data={data} color={id === 'hr' ? MC.hrAvg : m.color} lines={id === 'hr' ? [
             { label: 'Lowest', color: MC.hrMin, values: keys.map((k) => byDate.get(k)?.minHr) },
             { label: 'Highest', color: MC.hrMax, values: keys.map((k) => byDate.get(k)?.maxHr) },
-          ] : undefined} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} kind={m.bars ? 'bar' : 'line'} ticks={m.bars?.ticks ?? m.ticks} bandNote={m.fixedBand ? null : undefined} />
+          ] : undefined} band={band} unit={m.unit ? tr(m.unit) : m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} kind={m.bars ? 'bar' : 'line'} ticks={m.bars?.ticks ?? m.ticks} bandNote={m.fixedBand ? null : undefined} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
             <Stat label="Min" value={lowHi[0] != null ? fmt(lowHi[0]) : undefined} unit={m.unit} />

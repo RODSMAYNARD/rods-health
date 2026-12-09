@@ -323,19 +323,6 @@ export default function BodyVitals() {
 
 
         <HTitle title="Vitals" />
-        {hasResp && (
-          <MetricCard
-            icon="leaf"
-            color={MC.resp}
-            title="Respiratory rate"
-            stats={[
-              { label: 'Average', value: rAvg != null ? f1(rAvg) : '–', unit: 'br/min' },
-              { label: 'Min – max', value: rVals.length ? `${f1(Math.min(...rVals))}–${f1(Math.max(...rVals))}` : '–' },
-            ]}
-          >
-            <TrendChart kind="line" color={MC.resp} data={series('respRate')} format={upTo1} unit={` ${brMin}`} band={RESP_BAND} />
-          </MetricCard>
-        )}
         {!hasSpo2 && !hasResp && !rhr && !rows.length && (
           <HCard><Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 12 }}>No vitals from your watch yet.</Text></HCard>
         )}
