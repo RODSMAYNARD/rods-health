@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { sampleBp } from './catalog';
 import { bpByDay, rangeKeys } from './core/metrics';
 import { appName, colors, locale, PlainText, readBloodPressure, Text, tr, type BpReading } from './host';
-import { fmtNum, HCard, HTitle, LegendRow, TrendChart, type RangeId } from './kit';
+import { MC, fmtNum, HCard, HTitle, LegendRow, TrendChart, type RangeId } from './kit';
 
 /** Aviso exigido pelas lojas onde a pressão aparece (mesma frase da tela da pulseira). */
 export function BpNotice() {
@@ -11,7 +11,7 @@ export function BpNotice() {
   return <PlainText testID="bp-notice" style={{ fontSize: 13, color: colors.muted }}>{tr(text).replace('Reps', appName())}</PlainText>;
 }
 
-const SYS = '#E5484D', DIA = '#3B82F6';
+const SYS = MC.bpSys, DIA = MC.bpDia;
 const shortDate = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 const when = (at: number) => new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 

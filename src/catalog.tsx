@@ -336,7 +336,7 @@ export const METRICS: MetricDef[] = [
   { id: 'bodyenergy', label: 'Body energy', icon: 'flash-outline', color: G.green, to: '/health/body', build: (c) => simple(c, (d) => d.bodyEnergy, { label: tr('Body energy'), icon: 'flash-outline', color: G.green, unit: '%' }, { lo: 0, hi: 100, kind: 'bars' }) },
   { id: 'hydration', label: 'Hydration', icon: 'beaker-outline', color: '#29B6F6', to: '/health/body', build: (c) => simple(c, (d) => d.hydrationL, { label: tr('Hydration'), icon: 'beaker-outline', color: '#29B6F6', unit: 'L' }, { dec: 1, lo: 0, hi: 3, kind: 'bars' }) },
   { id: 'pai', label: 'PAI', icon: 'walk-outline', color: '#1E6BF0', to: '/health/activity', build: (c) => simple(c, (d) => d.pai, { label: 'PAI', icon: 'walk-outline', color: '#1E6BF0' }, { lo: 0, hi: 100, kind: 'bars', goal: 100 }) },
-  { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/body', kinds: ['Blood pressure'],
+  { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: G.green, to: '/health/metric?id=bp', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },
   { id: 'goals', label: 'Goals', icon: 'checkmark-done', color: G.green, to: '/health', special: 'goals', variants: 3, variantNames: ['Large rings', 'Rings and list', 'Compact'], wide: [1, 2], build: () => NO({ label: tr('Goals'), icon: 'checkmark-done', color: G.green }) },
   { id: 'day24', label: '24 Hours', icon: 'calendar-outline', color: '#1E9BF0', to: '/health', special: 'day24', variants: 1, wide: [1, 2, 3, 4], variantNames: ['Clock'], // só o relógio colorido (Rod, 2026-12-09)
@@ -356,7 +356,7 @@ export const METRIC = (id: string) => METRICS.find((m) => m.id === id);
 
 /** Faixas de pressão (classificação usual de consultório; o app não diagnostica). */
 const BP_ZONES: Zone[] = [{ to: 0.43, color: G.green }, { to: 0.57, color: G.lime }, { to: 0.71, color: G.amber }, { to: 1, color: G.red }];
-const bpClass = (s: number, d: number) => (s >= 140 || d >= 90 ? { t: 'High', c: G.red } : s >= 130 || d >= 80 ? { t: 'Elevated', c: G.amber } : s >= 120 ? { t: 'Slightly elevated', c: G.lime } : { t: 'Normal', c: G.green });
+export const bpClass = (s: number, d: number) => (s >= 140 || d >= 90 ? { t: 'High', c: G.red } : s >= 130 || d >= 80 ? { t: 'Elevated', c: G.amber } : s >= 120 ? { t: 'Slightly elevated', c: G.lime } : { t: 'Normal', c: G.green });
 function bpSpec(c: Ctx): WSpec {
   const base = { label: tr('Blood pressure'), short: tr('Blood pressure'), icon: 'speedometer-outline' as const, color: G.green, unit: 'mmHg' };
   const end = new Date(`${c.sel}T23:59:59`).getTime();
@@ -381,7 +381,7 @@ function bpSpec(c: Ctx): WSpec {
 }
 /** Medições fictícias (2 por dia, 30 dias) para os dados de exemplo; nunca gravadas. */
 export function sampleBp(now = Date.now()): BpReading[] {
-  return Array.from({ length: 60 }, (_, i) => {
+  return Array.from({ length: 360 }, (_, i) => {
     const at = now - i * 12 * 3600e3 - 2 * 3600e3;
     const w = Math.sin(i * 1.7) * 5, z = Math.cos(i * 1.1) * 3;
     return { at, systolic: Math.round(119 + w), diastolic: Math.round(77 + z) };

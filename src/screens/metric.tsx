@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
-import { colors, locale, routes, tr } from '../host';
+import { colors, locale, readBloodPressure, routes, tr, type BpReading } from '../host';
 import { MockBand } from '../mock';
-import { stressCol, stressName, stressOf } from '../catalog';
+import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
+import { BpNotice } from '../bpCard';
+import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
@@ -174,10 +176,90 @@ function Stat({ label, value, unit }: { label: string; value?: string; unit: str
 
 export default function MetricDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  return id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
+  return id === 'bp' ? <BpMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
 }
 
 /** Estresse: a leitura do relógio vence; a nossa estimativa só aparece quando o relógio não mede (Rod, 2026-12-09). */
+/**
+ * Pressão arterial (Rod, 2026-12-09): a tela Corpo tinha tudo junto; agora a pressão tem a sua tela, no mesmo modelo das outras.
+ * Topo = última medição até o dia escolhido + classificação; medições do dia; período com sistólica e diastólica (média de cada dia).
+ */
+function BpMetric() {
+  const h = useHealth();
+  const [range, setRange] = useState<RangeId>('30');
+  const [list, setList] = useState<BpReading[]>([]);
+  useEffect(() => {
+    let on = true;
+    readBloodPressure().then((r) => { if (on) setList(h.isSample && !r.length ? sampleBp() : r); });
+    return () => { on = false; };
+  }, [h.isSample]);
+  const end = new Date(`${h.selDate}T23:59:59`).getTime();
+  const upTo = list.filter((r) => r.at <= end).sort((a, b) => a.at - b.at);
+  const last = upTo[upTo.length - 1];
+  const cls = last ? bpClass(last.systolic, last.diastolic) : undefined;
+  const ofDay = upTo.filter((r) => dayKey(new Date(r.at)) === h.selDate).reverse();
+  const n = Number(range);
+  const keys = Array.from({ length: n }, (_, i) => shiftKey(h.selDate, -(n - 1 - i)));
+  const days = bpByDay(list, keys);
+  const inRange = list.filter((r) => keys.includes(dayKey(new Date(r.at))));
+  const avgS = mean(inRange.map((r) => r.systolic)), avgD = mean(inRange.map((r) => r.diastolic));
+  const hhmm = (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  return (
+    <Screen>
+      <Header title="Blood pressure" />
+      <ScrollView testID="health-metric-bp" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {h.isSample && <MockBand />}
+        {h.isSample && <HealthNotice isSample onPress={() => router.push(routes.integrations)} />}
+        <DayNav h={h} />
+
+        <HCard>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="speedometer-outline" size={16} color={MC.bp} />
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color: MC.bp }}>Blood pressure</Text>
+            {last && <PlainText style={{ fontSize: 12, color: colors.muted }}>{dayLabel(dayKey(new Date(last.at)))} · {hhmm(last.at)}</PlainText>}
+          </View>
+          {cls && <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: cls.c }}>{cls.t}</Text>}
+          <BigNum value={last ? `${fmtNum(last.systolic)}/${fmtNum(last.diastolic)}` : '–'} unit={last ? 'mmHg' : undefined} />
+          {!last && <Text style={{ color: colors.muted }}>Measure your blood pressure in Fitness band to see it here.</Text>}
+          {ofDay.length > 0 && (
+            <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Readings this day</Text>
+              {ofDay.map((r) => {
+                const c = bpClass(r.systolic, r.diastolic);
+                return (
+                  <View key={r.at} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.c }} />
+                    <PlainText style={{ width: 52, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] }}>{hhmm(r.at)}</PlainText>
+                    <PlainText style={{ flex: 1, fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtNum(r.systolic)}/{fmtNum(r.diastolic)} <PlainText style={{ fontSize: 12, fontWeight: '400', color: colors.muted }}>mmHg</PlainText></PlainText>
+                    <Text style={{ fontSize: 12, color: c.c }}>{c.t}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </HCard>
+
+        <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
+        <HCard>
+          <PeriodChart key={`bp-${range}`} data={days.map((d) => ({ label: shortDate(d.date), value: d.systolic }))} color={MC.bpSys} label="Systolic"
+            lines={[{ label: 'Diastolic', color: MC.bpDia, values: days.map((d) => d.diastolic) }]} unit="mmHg" />
+          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+            <Stat label="Average" value={avgS != null && avgD != null ? `${fmtNum(avgS)}/${fmtNum(avgD)}` : undefined} unit="mmHg" />
+            <Stat label="Readings" value={inRange.length ? String(inRange.length) : undefined} unit="" />
+          </View>
+        </HCard>
+
+        <HTitle title="About" />
+        <HCard>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Systolic is the pressure when the heart beats; diastolic, between beats.</Text>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Measure sitting and at rest, at the same times of day, and look at the trend, not one reading.</Text>
+          <BpNotice />
+        </HCard>
+      </ScrollView>
+    </Screen>
+  );
+}
+
 function StressMetric() {
   const h = useHealth();
   const stress = useStress(h.isSample);

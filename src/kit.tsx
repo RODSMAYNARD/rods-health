@@ -19,6 +19,7 @@ export const MC = {
   spo2: '#64D2FF', resp: '#66D4CF', vo2: '#FF6482', weight: '#AC8E68', fat: '#FFD60A',
   // FC do dia em 3 linhas (Rod, 2026-12-09): mínima, média, máxima
   hrMin: '#0A84FF', hrAvg: '#FF9F0A', hrMax: '#FF375F',
+  bpSys: '#E5484D', bpDia: '#3B82F6', bp: '#22C55E',
   stress: '#22C55E', pai: '#1E6BF0', water: '#0EA5E9', bodyGood: '#22C55E', hydration: '#29B6F6', distanceGoal: '#F0A23A', healthApp: '#FF2D55',
 } as const;
 /** Status de uma leitura: dentro do normal / fora no sentido ruim. */
@@ -687,11 +688,12 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average' }: {
   data: { label: string; value?: number | null; color?: string }[]; color: string;
   /** 'bar' = uma barra por dia (cor própria em data[i].color, senão `color`), com o canto arredondado do kit. */ kind?: 'line' | 'bar';
   /** Linhas de grade fixas (ex.: limites dos estados do estresse 30, 60, 80). */ ticks?: number[]; height?: number; unit?: string; band?: [number, number]; dec?: number;
   /** Escala fixa [mín., máx.] em vez da automática. */ domain?: [number, number];
+  /** Nome da linha principal na legenda (padrão: Média). */ label?: string;
   /** Linhas extras no mesmo eixo (ex.: FC mínima e máxima por dia), com legenda; o toque mostra todas. */
   lines?: { label: string; color: string; values: (number | null | undefined)[] }[];
   /** true = liga os pontos mesmo com dias sem leitura no meio (métrica medida de vez em quando, como o VO₂ máx.). */ connect?: boolean;
@@ -781,7 +783,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
       </View>
       {!!lines?.length && (
         <View testID="period-legend" style={{ flexDirection: 'row', justifyContent: 'center', gap: 16 }}>
-          {[lines[0], { label: 'Average', color }, ...lines.slice(1)].map((l) => (
+          {[lines[0], { label, color }, ...lines.slice(1)].map((l) => (
             <View key={l.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.color }} />
               <Text style={{ fontSize: 12, color: colors.text }}>{l.label}</Text>

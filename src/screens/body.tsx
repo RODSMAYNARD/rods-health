@@ -12,7 +12,6 @@ import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
 import { MockBand } from '../mock';
-import { BpCard } from '../bpCard';
 
 /**
  * Corpo e sinais vitais (como Withings / Apple Saúde): peso, gordura corporal, SpO2, frequência respiratória
@@ -174,7 +173,6 @@ export default function BodyVitals() {
           <Btn title="Connect watch" icon="watch-outline" onPress={goIntegrations} testID="body-connect" />
           <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="body-sample" />
           {/* A pressão vem da pulseira, mesmo sem relógio conectado */}
-          <BpCard isSample={false} />
         </ScrollView>
       </Screen>
     );
@@ -323,7 +321,6 @@ export default function BodyVitals() {
           );
         })}
 
-        <BpCard isSample={h.isSample} sel={ref} range={range} />
 
         <HTitle title="Vitals" />
         {hasSpo2 && (
