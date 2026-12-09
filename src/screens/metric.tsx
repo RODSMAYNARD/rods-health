@@ -253,8 +253,8 @@ function BpMetric() {
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
         <HCard>
-          <PeriodChart key={`bp-${range}`} data={days.map((d) => ({ label: shortDate(d.date), value: d.systolic }))} color={MC.bpSys} label="Systolic"
-            lines={[{ label: 'Diastolic', color: MC.bpDia, values: days.map((d) => d.diastolic) }]} unit="mmHg" />
+          <PeriodChart key={`bp-${range}`} data={days.map((d) => ({ label: shortDate(d.date), value: d.diastolic }))} color={MC.bpDia} label="Diastolic"
+            lines={[{ label: 'Systolic', color: MC.bpSys, values: days.map((d) => d.systolic) }]} unit="mmHg" />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={avgS != null && avgD != null ? `${fmtNum(avgS)}/${fmtNum(avgD)}` : undefined} unit="mmHg" />
             <Stat label="Min" value={inRange.length ? `${Math.min(...inRange.map((r) => r.systolic))}/${Math.min(...inRange.map((r) => r.diastolic))}` : undefined} unit="mmHg" />
