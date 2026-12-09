@@ -1,3 +1,4 @@
+import { MC } from '../kit';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
@@ -65,7 +66,7 @@ export default function Integrations() {
           <>
             <View style={{ padding: 16, gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: '#FF2D55', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="heart" size={26} color="#fff" /></View>
+                <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: MC.healthApp, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="heart" size={26} color="#fff" /></View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text }}>{PROVIDER_NAME}</Text>
                   <Text style={{ fontSize: 13, color: h.connected ? colors.success : colors.muted }} testID="health-status">{statusText}</Text>

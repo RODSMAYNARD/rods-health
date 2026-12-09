@@ -19,7 +19,14 @@ export const MC = {
   spo2: '#64D2FF', resp: '#66D4CF', vo2: '#FF6482', weight: '#AC8E68', fat: '#FFD60A',
   // FC do dia em 3 linhas (Rod, 2026-12-09): mínima, média, máxima
   hrMin: '#0A84FF', hrAvg: '#FF9F0A', hrMax: '#FF375F',
+  stress: '#22C55E', pai: '#1E6BF0', water: '#0EA5E9', bodyGood: '#22C55E', hydration: '#29B6F6', distanceGoal: '#F0A23A', healthApp: '#FF2D55',
 } as const;
+/** Status de uma leitura: dentro do normal / fora no sentido ruim. */
+export const STATUS_COLOR = { ok: '#22C55E', warn: '#F59E0B' } as const;
+/** Escala de 5 níveis (Baixo → Excelente), ex.: VO₂ máx. */
+export const LEVEL_COLORS = ['#FF453A', '#FF9F0A', '#FFD60A', '#30D158', '#0A84FF'] as const;
+/** Zonas de FC 1 a 5. */
+export const ZONE_COLORS = ['#5AC8FA', '#30D158', '#FFD60A', '#FF9F0A', '#FF375F'] as const;
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /** Número no formato do idioma do app (1.234 / 1,5 em português). `digits` = casas decimais fixas. */

@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
+import { ZONE_COLORS, LEVEL_COLORS, Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
@@ -18,7 +18,6 @@ import { StressCard } from '../stressCard';
  * FC de repouso e VFC (hoje ao lado da média de 30 dias, com a faixa típica sombreada no gráfico), FC média e VO2 máx.
  */
 
-const ZONE_COLORS = ['#5AC8FA', '#30D158', '#FFD60A', '#FF9F0A', '#FF375F'];
 /** FC máxima usada quando não há ano de nascimento no perfil. */
 const DEFAULT_MAX_HR = 190;
 /** Faixa típica = média de 30 dias ± esta fração (a FC de repouso muda pouco de um dia para o outro; a VFC muda bem mais). */
@@ -29,11 +28,11 @@ const MIN_AVG_DAYS = 2;
 const MIN_BAND_DAYS = 5;
 /** Faixas aproximadas de VO2 máx. (ml/kg/min); variam com idade e sexo, por isso só "guia". */
 const VO2_BANDS = [
-  { label: 'Low', color: '#FF453A' },
-  { label: 'Below average', color: '#FF9F0A' },
-  { label: 'Average', color: '#FFD60A' },
-  { label: 'Good', color: '#30D158' },
-  { label: 'Excellent', color: '#0A84FF' },
+  { label: 'Low', color: LEVEL_COLORS[0] },
+  { label: 'Below average', color: LEVEL_COLORS[1] },
+  { label: 'Average', color: LEVEL_COLORS[2] },
+  { label: 'Good', color: LEVEL_COLORS[3] },
+  { label: 'Excellent', color: LEVEL_COLORS[4] },
 ] as const;
 /** Nomes das zonas nesta tela ('Light' sozinho já é "Claro" no dicionário, por isso 'Easy'). */
 const ZONE_NAMES: Record<number, string> = { 1: 'Very light', 2: 'Easy', 3: 'Moderate', 4: 'Hard', 5: 'Maximum' };

@@ -48,7 +48,7 @@ const GOALS: { key: keyof Goals; label: string; sub: string; icon: IconName; col
   { key: 'sleepMin', label: 'Sleep', sub: 'Per night', icon: 'moon', color: MC.sleep, step: 15, min: 240, max: 720, fmt: sleepTxt, get: (d) => d.sleepMin },
   { key: 'floors', label: 'Floors', sub: 'Per day', icon: 'trending-up', color: MC.floors, step: 1, min: 1, max: 200, fmt: n0, get: (d) => d.floors },
   // Guardada em metros; aparece em km ou mi (`goalView`) e anda de 0,5 em 0,5 na unidade da pessoa
-  { key: 'distanceM', label: 'Distance', sub: 'Per day', icon: 'navigate', color: '#F0A23A', step: 500, min: 500, max: 100000, fmt: n1, get: (d) => d.distanceM, dist: true },
+  { key: 'distanceM', label: 'Distance', sub: 'Per day', icon: 'navigate', color: MC.distanceGoal, step: 500, min: 500, max: 100000, fmt: n1, get: (d) => d.distanceM, dist: true },
 ];
 /** Metros por unidade de distância mostrada. */
 const M_PER = { km: 1000, mi: 1609.344 } as const;

@@ -234,7 +234,7 @@ export default function Activity() {
           <>
             <HTitle title="PAI" right={today?.pai != null ? <TitleRight>{fmtN(today.pai)}</TitleRight> : undefined} />
             <HCard>
-              <TrendChart data={series((d) => d.pai)} kind="bar" color="#1E6BF0" goal={100} format={fmtN} />
+              <TrendChart data={series((d) => d.pai)} kind="bar" color={MC.pai} goal={100} format={fmtN} />
             </HCard>
           </>
         )}

@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Header, PlainText, Screen, Text } from '../host';
 import { dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, routes, tr } from '../host';
@@ -56,11 +56,11 @@ const dayLabel = (k: string) => (k === todayKey() ? tr('Today') : k === shiftKey
 const vsNormal = (frac: number, better?: boolean) => (v: number, avg?: number): Status | undefined => {
   if (avg == null) return undefined;
   const hi = v > avg * (1 + frac), lo = v < avg * (1 - frac);
-  if (!hi && !lo) return { text: tr('Within your normal range'), color: '#22C55E' };
+  if (!hi && !lo) return { text: tr('Within your normal range'), color: STATUS_COLOR.ok };
   const good = better == null ? undefined : hi === better;
-  return { text: tr(hi ? 'Above your normal' : 'Below your normal'), color: good == null ? colors.text : good ? '#22C55E' : '#F59E0B' };
+  return { text: tr(hi ? 'Above your normal' : 'Below your normal'), color: good == null ? colors.text : good ? STATUS_COLOR.ok : STATUS_COLOR.warn };
 };
-const VO2_BANDS = [{ l: 'Low', c: '#FF453A' }, { l: 'Below average', c: '#FF9F0A' }, { l: 'Average', c: '#FFD60A' }, { l: 'Good', c: '#30D158' }, { l: 'Excellent', c: '#0A84FF' }];
+const VO2_BANDS = (['Low', 'Below average', 'Average', 'Good', 'Excellent'] as const).map((l, i) => ({ l, c: LEVEL_COLORS[i] }));
 const vo2Band = (v: number) => (v < 35 ? 0 : v < 42 ? 1 : v < 50 ? 2 : v <= 55 ? 3 : 4);
 
 export const METRICS: Record<string, Metric> = {
@@ -105,7 +105,7 @@ export const METRICS: Record<string, Metric> = {
     related: ['rhr', 'hr', 'hrv'],
   },
   stress: {
-    title: 'Stress', icon: 'happy-outline', color: '#22C55E', unit: '', better: false, domain: [0, 100], bars: { color: (v) => STRESS_STATES[stateOf(v) ?? 0].color, ticks: [30, 60, 80] },
+    title: 'Stress', icon: 'happy-outline', color: MC.stress, unit: '', better: false, domain: [0, 100], bars: { color: (v) => STRESS_STATES[stateOf(v) ?? 0].color, ticks: [30, 60, 80] },
     value: (d, c) => (c.watch ? c.watch.get(d.date) : stressOf(c.days, d)),
     status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
     about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before. Lower HRV and higher resting heart rate push the score up.'],

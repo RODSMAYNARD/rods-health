@@ -33,11 +33,11 @@ const upTo1 = (v: number) => fmtNum(v, Number.isInteger(r1(v)) ? 0 : 1);
 /** Sinal na frente do texto já formatado (sem sinal quando arredonda para zero). */
 /** Cartões das métricas sem fonte real ainda (balança inteligente, relógio compatível). */
 const EXTRA: { f: Field; title: string; icon: IconName; color: string; unit?: string; dec: number; kind: 'line' | 'bar'; weight?: boolean }[] = [
-  { f: 'waterPct', title: 'Body water', icon: 'water-outline', color: '#0EA5E9', unit: '%', dec: 1, kind: 'line' },
-  { f: 'muscleKg', title: 'Muscle', icon: 'barbell-outline', color: '#0EA5E9', dec: 1, kind: 'line', weight: true },
-  { f: 'bmi', title: 'BMI', icon: 'body-outline', color: '#22C55E', dec: 1, kind: 'line' },
-  { f: 'bmr', title: 'BMR', icon: 'flame-outline', color: '#0EA5E9', unit: 'kcal', dec: 0, kind: 'bar' },
-  { f: 'bodyEnergy', title: 'Body energy', icon: 'flash-outline', color: '#22C55E', unit: '%', dec: 0, kind: 'bar' },
+  { f: 'waterPct', title: 'Body water', icon: 'water-outline', color: MC.water, unit: '%', dec: 1, kind: 'line' },
+  { f: 'muscleKg', title: 'Muscle', icon: 'barbell-outline', color: MC.water, dec: 1, kind: 'line', weight: true },
+  { f: 'bmi', title: 'BMI', icon: 'body-outline', color: MC.bodyGood, dec: 1, kind: 'line' },
+  { f: 'bmr', title: 'BMR', icon: 'flame-outline', color: MC.water, unit: 'kcal', dec: 0, kind: 'bar' },
+  { f: 'bodyEnergy', title: 'Body energy', icon: 'flash-outline', color: MC.bodyGood, unit: '%', dec: 0, kind: 'bar' },
 ];
 const signed = (n: number, body: string) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${body}`;
 const avgOf = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
@@ -286,7 +286,7 @@ export default function BodyVitals() {
         )}
 
         {/* Hidratação: nenhum relógio mede; a pessoa anota aqui (só no aparelho). O widget aparece no painel depois da 1ª anotação. */}
-        <MetricCard icon="beaker-outline" color="#29B6F6" title="Hydration"
+        <MetricCard icon="beaker-outline" color={MC.hydration} title="Hydration"
           stats={[
             { label: 'Today', value: fmtNum(byDate.get(todayKey())?.hydrationL ?? 0, 2), unit: 'L' },
             { label: 'Average', value: (() => { const v = avgOf(vals('hydrationL')); return v == null ? '–' : fmtNum(v, 1); })(), unit: 'L', sub: periodLabel },
@@ -299,7 +299,7 @@ export default function BodyVitals() {
               <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(todayKey(), -0.25)} style={{ flex: 1 }} />
             </View>
           )}
-          <TrendChart kind="bar" color="#29B6F6" data={series('hydrationL')} format={(v) => fmtNum(v, 1)} unit=" L" />
+          <TrendChart kind="bar" color={MC.hydration} data={series('hydrationL')} format={(v) => fmtNum(v, 1)} unit=" L" />
         </MetricCard>
 
         {/* Métricas que ainda não têm fonte real (hoje só os dados de exemplo preenchem); sem dado, o cartão não aparece */}

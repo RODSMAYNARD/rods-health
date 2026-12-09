@@ -19,7 +19,7 @@ test('telas não desenham por conta própria (sem react-native-svg em src/screen
 });
 
 // Contagem atual de cores soltas por tela (2026-12-09). Só pode DIMINUIR.
-const HEX_MAX: Record<string, number> = { 'activity.tsx': 1, 'body.tsx': 7, 'heart.tsx': 10, 'index.tsx': 1, 'integrations.tsx': 1, 'metric.tsx': 9 };
+const HEX_MAX: Record<string, number> = {}; // zerado em 2026-12-09: toda cor vem do kit
 test('telas não ganham cor solta nova (use MC / STAGE_COLOR / colors)', () => {
   for (const f of screens) {
     const n = (read(f).match(/['"]#[0-9A-Fa-f]{6}['"]/g) ?? []).length;
