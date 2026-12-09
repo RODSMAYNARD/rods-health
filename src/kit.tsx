@@ -5,7 +5,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Fragment, useState } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { PlainText, Text } from './host';
 import { locale, tr } from './host';
 import type { SleepSeg } from './health';
@@ -269,20 +269,34 @@ export const STAGE_COLOR: Record<SleepSeg['s'], string> = { awake: MC.awake, rem
 
 const STAGE_ROW: Record<SleepSeg['s'], number> = { awake: 0, rem: 1, light: 2, deep: 3 };
 
-/** Hipnograma: estágios da noite ao longo do tempo (uma faixa por estágio). Toque mostra o estágio e o horário. */
-export function Hypnogram({ segs, height = 144, hr, spo2, spo2Pts }: { segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[] }) {
+/** Curva suave (Catmull-Rom → Bézier) pelos pontos. */
+const smooth = (pts: [number, number][]) => {
+  if (pts.length < 2) return '';
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] ?? p2;
+    d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
+  }
+  return d;
+};
+
+/**
+ * Hipnograma: estágios da noite em degraus ligados, com a frequência cardíaca ou o SpO2 por cima (um por vez, escala à
+ * direita, média tracejada, mínima/média/máxima embaixo). Toque mostra o estágio e o horário. Layout pedido pelo Rod (2026-12-09).
+ */
+export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[] }) {
   const [w, setW] = useState(0);
-  // Uma linha por vez sobre o hipnograma (ligar uma desliga a outra), com a escala dela à direita
   const [ov, setOv] = useState<'hr' | 'o2' | null>(null);
-  const showHr = ov === 'hr', showO2 = ov === 'o2';
   const toggle = (k: 'hr' | 'o2') => setOv((x) => (x === k ? null : k));
   const [sel, setSel] = useState<SleepSeg | null>(null);
   if (!segs.length) return null;
   const a = Math.min(...segs.map((s) => s.a)), b = Math.max(...segs.map((s) => s.b));
   const span = Math.max(1, b - a);
   const rowH = height / 4;
-  const barH = rowH; // faixas coladas, sem espaço entre os estágios (Rod, 2026-12-09); gráfico 144 = 180 com faixas 20% mais baixas
-  const hrPts = (hr ?? []).filter((p) => p.t >= a && p.t <= b);
+  const barH = rowH * 0.62;
+  const X = (t: number) => ((t - a) / span) * w;
+  const rowY = (st: SleepSeg['s']) => STAGE_ROW[st] * rowH + (rowH - barH) / 2;
+  const hrPts = (hr ?? []).filter((p) => p.t >= a && p.t <= b).map((p) => ({ t: p.t, v: p.bpm }));
   const o2Pts = (spo2Pts ?? []).filter((p) => p.t >= a && p.t <= b);
   const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
   const pick = (x: number) => {
@@ -291,70 +305,108 @@ export function Hypnogram({ segs, height = 144, hr, spo2, spo2Pts }: { segs: Sle
     const hit = segs.find((s) => t >= s.a && t <= s.b) ?? null;
     setSel(hit && sel && hit.a === sel.a && hit.s === sel.s ? null : hit);
   };
+  // Linha ligada: pontos, escala e cor
+  const line = ov === 'hr' ? { pts: hrPts, lo: 40, hi: 100, ticks: [100, 90, 80, 70, 60, 50, 40], unit: 'bpm', color: '#EF4444' }
+    : ov === 'o2' ? { pts: o2Pts.length > 1 ? o2Pts : spo2 != null ? [{ t: a, v: spo2 }, { t: b, v: spo2 }] : [], lo: 85, hi: 100, ticks: [100, 95, 90, 85], unit: '%', color: '#E57373' } : null;
+  const Y = (v: number) => (line ? height - ((Math.max(line.lo, Math.min(line.hi, v)) - line.lo) / (line.hi - line.lo)) * height : 0);
+  const vals = line?.pts.map((p) => p.v) ?? [];
+  const stat = vals.length ? { min: Math.min(...vals), avg: vals.reduce((x, y) => x + y, 0) / vals.length, max: Math.max(...vals) } : null;
+  const curve = line && w > 0 && line.pts.length > 1 ? smooth(line.pts.map((p) => [X(p.t), Y(p.v)])) : '';
+  // Horas cheias no eixo de baixo (de 2 em 2 se não couber)
+  const hours: number[] = [];
+  { const d0 = new Date(a); d0.setMinutes(0, 0, 0); let t = d0.getTime() + 3600e3; while (t < b) { hours.push(t); t += 3600e3; } }
+  const step = w > 0 && hours.length && w / (hours.length + 1) < 38 ? 2 : 1;
+  const ticks = [a, ...hours.filter((_, i) => i % step === step - 1), b].filter((t, i, arr) => i === 0 || i === arr.length - 1 || (X(t) > 52 && X(t) < w - 52));
+  const chip = (k: 'hr' | 'o2', icon: IconName, label: string, color: string) => (
+    <Pressable onPress={() => toggle(k)} testID={k === 'hr' ? 'hypno-hr' : 'hypno-spo2'} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: ov === k ? color : colors.border, backgroundColor: ov === k ? color : 'transparent' }}>
+      <Ionicons name={icon} size={16} color={ov === k ? '#fff' : color} /><Text style={{ fontSize: 13, fontWeight: '600', color: ov === k ? '#fff' : colors.text }}>{label}</Text>
+    </Pressable>
+  );
+  const AX = line ? 34 : 0;
   return (
-    <View>
-      <View style={{ marginBottom: sel ? 4 : 0 }}>
-        {sel ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: STAGE_COLOR[sel.s] }} />
-            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{STAGE_LABEL[sel.s]}</Text>
-            <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(sel.a)}–{clock(sel.b)} · {Math.round((sel.b - sel.a) / 60000)} min</Text>
-          </View>
-        ) : null}
-      </View>
+    <View style={{ gap: 10 }}>
+      <PlainText style={{ fontSize: 13, color: colors.muted }}>{clock(a)} – {clock(b)} · {Math.floor(span / 3600e3)}h {String(Math.round((span % 3600e3) / 60000)).padStart(2, '0')}m</PlainText>
+      {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1) && (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {hrPts.length > 1 && chip('hr', 'heart-outline', 'Heart rate', MC.heart)}
+          {(spo2 != null || o2Pts.length > 1) && chip('o2', 'water-outline', 'SpO2', MC.spo2)}
+        </View>
+      )}
+      {sel && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: STAGE_COLOR[sel.s] }} />
+          <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{STAGE_LABEL[sel.s]}</Text>
+          <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(sel.a)}–{clock(sel.b)} · {Math.round((sel.b - sel.a) / 60000)} min</Text>
+        </View>
+      )}
       <View style={{ flexDirection: 'row' }}>
         <Pressable style={{ flex: 1, height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={height}>
-                {[0, 1, 2, 3].map((i) => <Rect key={i} x={0} y={i * rowH} width={w} height={rowH} fill={colors.border} opacity={i % 2 ? 0.2 : 0.35} />)}
+                <Defs>
+                  {line && <LinearGradient id="hyFill" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={line.color} stopOpacity={0.22} /><Stop offset="1" stopColor={line.color} stopOpacity={0} /></LinearGradient>}
+                </Defs>
+                {/* Grade: linhas da escala ligada; sem linha ligada, as divisões dos estágios */}
+                {(line ? line.ticks.map((v) => Y(v)) : [0, 1, 2, 3, 4].map((i) => i * rowH)).map((y, i) => <Line key={i} x1={0} x2={w} y1={y} y2={y} stroke={colors.border} strokeWidth={1} />)}
+                {/* Ligações entre um estágio e o seguinte (degraus) */}
+                {segs.slice(1).map((s, i) => {
+                  const p = segs[i];
+                  if (p.s === s.s) return null;
+                  const y1 = rowY(p.s) + barH / 2, y2 = rowY(s.s) + barH / 2;
+                  return <Rect key={`l${i}`} x={X(s.a) - 1.5} y={Math.min(y1, y2)} width={3} height={Math.abs(y2 - y1)} fill={STAGE_COLOR[s.s]} opacity={sel ? 0.15 : 0.45} />;
+                })}
                 {segs.map((s, i) => (
-                  <Rect key={i} x={((s.a - a) / span) * w} y={STAGE_ROW[s.s] * rowH + (rowH - barH) / 2} width={Math.max(1.5, ((s.b - s.a) / span) * w)} height={barH} rx={2} fill={STAGE_COLOR[s.s]} opacity={!sel || (sel.a === s.a && sel.s === s.s) ? 1 : 0.35} />
+                  <Rect key={i} x={X(s.a)} y={rowY(s.s)} width={Math.max(2, X(s.b) - X(s.a))} height={barH} rx={4} fill={STAGE_COLOR[s.s]} opacity={!sel || (sel.a === s.a && sel.s === s.s) ? 1 : 0.3} />
                 ))}
-                {showO2 && o2Pts.length > 1 && <Polyline fill="none" stroke="#E57373" strokeWidth={1.8} strokeLinejoin="round" points={o2Pts.map((p) => `${((p.t - a) / span) * w},${height - ((Math.max(85, Math.min(100, p.v)) - 85) / 15) * height}`).join(' ')} />}
-                {showO2 && o2Pts.length < 2 && spo2 != null && <Line x1={0} x2={w} y1={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} y2={height - ((Math.max(85, Math.min(100, spo2)) - 85) / 15) * height} stroke="#E57373" strokeWidth={2} strokeDasharray="6 4" />}
-                {showHr && hrPts.length > 1 && (() => { const m = hrPts.reduce((t, p) => t + p.bpm, 0) / hrPts.length; const y = height - ((Math.max(30, Math.min(110, m)) - 30) / 80) * height; return <Line x1={0} x2={w} y1={y} y2={y} stroke="#EF4444" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 4" />; })()}
-                {showHr && hrPts.length > 1 && <Polyline fill="none" stroke="#EF4444" strokeWidth={1.8} strokeLinejoin="round" points={hrPts.map((p) => `${((p.t - a) / span) * w},${height - ((Math.max(30, Math.min(110, p.bpm)) - 30) / 80) * height}`).join(' ')} />}
-                {sel && <Line x1={(((sel.a + sel.b) / 2 - a) / span) * w} x2={(((sel.a + sel.b) / 2 - a) / span) * w} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
+                {!!curve && <Path d={`${curve} L${w},${height} L0,${height} Z`} fill="url(#hyFill)" />}
+                {!!curve && <Path d={curve} fill="none" stroke={line!.color} strokeWidth={2.2} strokeLinejoin="round" />}
+                {stat && <Line x1={0} x2={w} y1={Y(stat.avg)} y2={Y(stat.avg)} stroke={colors.muted} strokeWidth={1.2} strokeDasharray="5 4" />}
+                {sel && <Line x1={X((sel.a + sel.b) / 2)} x2={X((sel.a + sel.b) / 2)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
               </Svg>
+              {stat && (
+                <View style={{ position: 'absolute', left: 4, top: Math.max(0, Math.min(height - 18, Y(stat.avg) + 3)), backgroundColor: colors.surface, borderRadius: 4, paddingHorizontal: 4 }}>
+                  <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Average')} ({fmtNum(stat.avg, ov === 'o2' ? 1 : 0)} {line!.unit})</PlainText>
+                </View>
+              )}
             </View>
           )}
         </Pressable>
-        {/* Escala da linha ligada: FC 30–110 bpm, SpO2 85–100% (mesmas contas do desenho) */}
-        {ov && (
-          <View style={{ width: 30, height, justifyContent: 'space-between', alignItems: 'flex-end', paddingLeft: 4 }}>
-            {(ov === 'hr' ? [110, 90, 70, 50, 30] : [100, 95, 90, 85]).map((v) => (
-              <PlainText key={v} style={{ fontSize: 10, lineHeight: 12, marginVertical: -6, color: ov === 'hr' ? '#EF4444' : '#E57373', fontVariant: ['tabular-nums'] }}>{v}</PlainText>
+        {/* Escala da linha ligada, à direita, com a unidade no topo */}
+        {line && (
+          <View style={{ width: AX, height, paddingLeft: 6 }}>
+            {line.ticks.map((v) => (
+              <PlainText key={v} style={{ position: 'absolute', left: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>
             ))}
+            <PlainText style={{ position: 'absolute', left: 6, top: Y(line.ticks[0]) + 7, fontSize: 10, color: colors.faint }}>{line.unit}</PlainText>
           </View>
         )}
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginRight: ov ? 30 : 0 }}>
-        <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a)}</Text>
-        <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(a + span / 2)}</Text>
-        <Text style={{ color: colors.muted, fontSize: 11 }}>{clock(b)}</Text>
+      <View style={{ height: 14, marginTop: -4, marginRight: AX }}>
+        {w > 0 && ticks.map((t, i) => (
+          <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 34, X(t) - 17)), width: 34, textAlign: i === 0 ? 'left' : i === ticks.length - 1 ? 'right' : 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t)}</PlainText>
+        ))}
       </View>
-      {/* Legenda dos estágios embaixo do gráfico (Rod, 2026-12-09), na ordem de cima para baixo */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 14, rowGap: 4, marginTop: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16, rowGap: 4 }}>
         {(['awake', 'rem', 'light', 'deep'] as const).map((k) => (
-          <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: STAGE_COLOR[k] }} />
+          <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: STAGE_COLOR[k] }} />
             <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{STAGE_LABEL[k]}</Text>
           </View>
         ))}
       </View>
-      {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1) && (
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-          {hrPts.length > 1 && (
-            <Pressable onPress={() => toggle('hr')} testID="hypno-hr" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showHr ? '#EF4444' : colors.border, backgroundColor: showHr ? '#EF444422' : 'transparent' }}>
-              <Ionicons name="heart-outline" size={16} color="#EF4444" /><Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>Heart rate</Text>
-            </Pressable>
-          )}
-          {(spo2 != null || o2Pts.length > 1) && (
-            <Pressable onPress={() => toggle('o2')} testID="hypno-spo2" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: showO2 ? '#E57373' : colors.border, backgroundColor: showO2 ? '#E5737322' : 'transparent' }}>
-              <Ionicons name="water-outline" size={16} color="#E57373" /><Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>SpO2</Text>
-            </Pressable>
-          )}
+      {/* Mínima, média e máxima da linha ligada */}
+      {stat && (
+        <View testID="hypno-stats" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
+          {([['arrow-down', 'Lowest', stat.min], ['pulse', 'Average', stat.avg], ['arrow-up', 'Highest', stat.max]] as const).map(([ic, l, v], i) => (
+            <View key={l} style={{ flex: 1, alignItems: 'center', gap: 2, borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.border }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons name={ic} size={12} color={colors.muted} />
+                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{tr(l)}</Text>
+              </View>
+              <PlainText numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{fmtNum(v, ov === 'o2' ? 1 : 0)} {line!.unit}</PlainText>
+            </View>
+          ))}
         </View>
       )}
     </View>
