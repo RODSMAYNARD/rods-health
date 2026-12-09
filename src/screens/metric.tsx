@@ -40,6 +40,8 @@ type Metric = {
   sparse?: boolean;
   /** Escala fixa do gráfico do período (ex.: estresse 0 a 100). */
   domain?: [number, number];
+  /** Barras coloridas por valor (cor de cada dia) e linhas de grade fixas. */
+  bars?: { color: (v: number) => string; ticks: number[] };
   /** true = o número grande é a média do dia (escreve "média do dia" ao lado). */
   avgLabel?: boolean;
 };
@@ -103,7 +105,7 @@ export const METRICS: Record<string, Metric> = {
     related: ['rhr', 'hr', 'hrv'],
   },
   stress: {
-    title: 'Stress', icon: 'happy-outline', color: '#22C55E', unit: '', better: false, domain: [0, 100],
+    title: 'Stress', icon: 'happy-outline', color: '#22C55E', unit: '', better: false, domain: [0, 100], bars: { color: (v) => STRESS_STATES[stateOf(v) ?? 0].color, ticks: [30, 60, 80] },
     value: (d, c) => (c.watch ? c.watch.get(d.date) : stressOf(c.days, d)),
     status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
     about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before. Lower HRV and higher resting heart rate push the score up.'],
@@ -211,7 +213,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const n = Number(range);
   const keys = Array.from({ length: n }, (_, i) => shiftKey(ref, -(n - 1 - i)));
   const byDate = new Map(h.days.map((d) => [d.date, d] as const));
-  const data: TrendPoint[] = keys.map((k) => ({ label: shortDate(k), value: val(byDate.get(k)) }));
+  const data: (TrendPoint & { color?: string })[] = keys.map((k) => { const v = val(byDate.get(k)); return { label: shortDate(k), value: v, color: isNum(v) && m.bars ? m.bars.color(v) : undefined }; });
   const xs = data.map((p) => p.value).filter(isNum);
   // FC: mínima e máxima de verdade do período (dos batimentos do dia), não a menor/maior média diária
   const realMin = id === 'hr' ? keys.map((k) => byDate.get(k)?.minHr).filter(isNum) : [], realMax = id === 'hr' ? keys.map((k) => byDate.get(k)?.maxHr).filter(isNum) : [];
@@ -254,7 +256,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           <PeriodChart key={`${id}-${range}`} data={data} color={id === 'hr' ? MC.hrAvg : m.color} lines={id === 'hr' ? [
             { label: 'Lowest', color: MC.hrMin, values: keys.map((k) => byDate.get(k)?.minHr) },
             { label: 'Highest', color: MC.hrMax, values: keys.map((k) => byDate.get(k)?.maxHr) },
-          ] : undefined} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} />
+          ] : undefined} band={band} unit={m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} kind={m.bars ? 'bar' : 'line'} ticks={m.bars?.ticks} />
           <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
             <Stat label="Min" value={lowHi[0] != null ? fmt(lowHi[0]) : undefined} unit={m.unit} />

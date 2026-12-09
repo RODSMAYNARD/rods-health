@@ -680,8 +680,10 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines }: {
-  data: { label: string; value?: number | null }[]; color: string; height?: number; unit?: string; band?: [number, number]; dec?: number;
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks }: {
+  data: { label: string; value?: number | null; color?: string }[]; color: string;
+  /** 'bar' = uma barra por dia (cor própria em data[i].color, senão `color`), com o canto arredondado do kit. */ kind?: 'line' | 'bar';
+  /** Linhas de grade fixas (ex.: limites dos estados do estresse 30, 60, 80). */ ticks?: number[]; height?: number; unit?: string; band?: [number, number]; dec?: number;
   /** Escala fixa [mín., máx.] em vez da automática. */ domain?: [number, number];
   /** Linhas extras no mesmo eixo (ex.: FC mínima e máxima por dia), com legenda; o toque mostra todas. */
   lines?: { label: string; color: string; values: (number | null | undefined)[] }[];
@@ -699,8 +701,10 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const raw = Math.max(1, (mx - mn) / 4);
   const step = domain ? (domain[1] - domain[0]) / 4 : [1, 2, 5, 10, 20, 50, 100].find((s) => s >= raw) ?? 100;
   const lo = domain ? domain[0] : Math.floor((mn - step * 0.5) / step) * step, hi = domain ? domain[1] : Math.ceil((mx + step * 0.5) / step) * step;
-  const yTicks: number[] = []; for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3));
-  const X = (i: number) => (n <= 1 ? w / 2 : ((i - z.va) / Math.max(1e-6, z.vb - z.va)) * w);
+  const yTicks: number[] = []; if (ticks) yTicks.push(lo, ...ticks.filter((t) => t > lo && t < hi), hi); else for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3));
+  // Em barras cada dia ocupa uma vaga inteira (meio vão de folga nas pontas)
+  const X = (i: number) => (kind === 'bar' ? ((i + 0.5 - z.va) / Math.max(1e-6, z.vb - z.va + 1)) * w : n <= 1 ? w / 2 : ((i - z.va) / Math.max(1e-6, z.vb - z.va)) * w);
+  const bw = kind === 'bar' ? (w / Math.max(1, z.vb - z.va + 1)) * 0.64 : 0;
   const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
   // Trechos contínuos (um dia sem dado quebra a linha)
   const runs: [number, number][][] = []; let cur: [number, number][] = [];
@@ -736,12 +740,13 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
                 <Defs><LinearGradient id="pcFill" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0.2} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
                 {yTicks.map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
                 {band && <Rect x={0} y={Y(band[1])} width={w} height={Math.max(1, Y(band[0]) - Y(band[1]))} fill={color} opacity={0.1} />}
-                {runs.map((r, i) => (r.length > 1
+                {kind === 'bar' && data.map((d, i) => { if (d.value == null || !isFinite(d.value)) return null; const top = Y(d.value), r = Math.min(4, bw / 2); return <Rect key={`b${i}`} x={X(i) - bw / 2} y={top} width={bw} height={Math.max(2, height - top)} rx={r} fill={d.color ?? color} opacity={pick == null || pick === i ? 1 : 0.35} />; })}
+                {kind === 'line' && runs.map((r, i) => (r.length > 1
                   ? <Fragment key={i}><Path d={`${seg(r)} L${r[r.length - 1][0]},${height} L${r[0][0]},${height} Z`} fill="url(#pcFill)" /><Path d={seg(r)} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{(f1 - f0 <= 31 || connect) && r.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={color} />)}</Fragment>
                   : <Circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={color} />))}
                 {lines?.map((l, li) => { const pts = l.values.map((v, i) => (v != null && isFinite(v) ? [X(i), Y(v)] as [number, number] : null)).filter((q): q is [number, number] => q != null); return <Fragment key={`l${li}`}><Path d={seg(pts)} fill="none" stroke={l.color} strokeWidth={2} strokeLinejoin="round" />{f1 - f0 <= 31 && pts.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={l.color} />)}{pick != null && l.values[pick] != null && <Circle cx={X(pick)} cy={Y(l.values[pick]!)} r={4.5} fill={l.color} stroke={colors.surface} strokeWidth={2} />}</Fragment>; })}
-                {!lines?.length && <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />}
-                {p?.value != null && <><Line x1={X(pick!)} x2={X(pick!)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={X(pick!)} cy={Y(p.value)} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} /></>}
+                {!lines?.length && kind === 'line' && <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />}
+                {p?.value != null && kind === 'line' && <><Line x1={X(pick!)} x2={X(pick!)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={X(pick!)} cy={Y(p.value)} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} /></>}
               </Svg>
             </View>
           )}
