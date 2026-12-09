@@ -70,3 +70,13 @@ export function sampleNight(startMs: number, endMs: number): { hr: Point[]; spo2
   for (let t = startMs, i = 0; t <= endMs; t += 30 * 60000, i++) spo2.push({ t, v: Math.round(97.5 + 1.4 * Math.sin(i / 2)) });
   return { hr, spo2, hrv, resp };
 }
+
+/** Métricas de atividade que têm soma por hora no Apple Saúde / Health Connect. */
+export type HourlyKind = 'steps' | 'distance' | 'calories' | 'activeCal' | 'floors';
+
+/** Exemplo: espalha o total do dia pelas horas acordadas (picos de manhã, almoço e fim de tarde); hoje só até a hora atual. */
+export function sampleHourly(total: number, untilHour = 23): number[] {
+  const w: number[] = Array.from({ length: 24 }, (_, h) => (h < 7 || h > untilHour ? 0 : h === 8 || h === 12 || h === 18 ? 3 : h === 7 || h === 13 || h === 19 ? 2 : 1));
+  const sw = w.reduce((a, b) => a + b, 0) || 1;
+  return w.map((x) => Math.round((total * x) / sw));
+}

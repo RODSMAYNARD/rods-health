@@ -1,8 +1,8 @@
 /** FC e SpO2 reais da noite (deitar → acordar), ou de exemplo quando os dados são de exemplo. */
 import { useEffect, useState } from 'react';
 import { summarizeWorkoutHr } from './core/hr';
-import { nightHr, sampleNight, summarizeHrv, summarizeResp, summarizeSpo2, type Series } from './core/night';
-import { intervalHrv, intervalResp, intervalSpo2, workoutHeartRate } from './health';
+import { nightHr, sampleHourly, sampleNight, type HourlyKind, summarizeHrv, summarizeResp, summarizeSpo2, type Series } from './core/night';
+import { hourlyOf, intervalHrv, intervalResp, intervalSpo2, workoutHeartRate } from './health';
 
 export type NightSignals = { hr: Series | null; spo2: Series | null };
 
@@ -56,4 +56,18 @@ export function useNightResp(a: number | undefined, b: number | undefined, isSam
     return () => { alive = false; };
   }, [a, b, isSample, key]);
   return a == null || b == null ? null : state?.key === key ? state.data : undefined;
+}
+
+/** Soma por hora de uma métrica de atividade no dia escolhido (ou exemplo a partir do total do dia). undefined = carregando. */
+export function useHourly(kind: HourlyKind, day: string, isSample: boolean, dayTotal?: number): number[] | null | undefined {
+  const [state, setState] = useState<{ key: string; data: number[] | null }>();
+  const key = `${kind}-${day}-${isSample}-${dayTotal}`;
+  useEffect(() => {
+    let alive = true;
+    const done = (data: number[] | null) => { if (alive) setState({ key, data }); };
+    if (isSample) { const now = new Date(); const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; done(dayTotal ? sampleHourly(dayTotal, day === today ? now.getHours() : 23) : null); }
+    else hourlyOf(kind, day).then(done).catch(() => done(null));
+    return () => { alive = false; };
+  }, [kind, day, isSample, dayTotal, key]);
+  return state?.key === key ? state.data : undefined;
 }

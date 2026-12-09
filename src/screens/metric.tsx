@@ -14,7 +14,8 @@ import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
-import { useNightHrv, useNightResp, useNightSignals } from '../nightData';
+import { useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
+import type { HourlyKind } from '../core/night';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -77,6 +78,52 @@ export const METRICS: Record<string, Metric> = {
     related: ['rhr', 'stress', 'hr'],
     extraTop: true,
     extra: ({ h }) => <HrvNight h={h} />,
+  },
+  steps: {
+    title: 'Steps', icon: 'footsteps', color: MC.steps, unit: 'steps', dec: 0, avgLabel: false,
+    value: (d) => (d.steps != null ? d.steps : undefined),
+    about: ['Steps counted by your phone or watch through the day.', 'Moving a little every hour counts as much as one long walk.'],
+    related: ['distance', 'activeCal', 'floors'],
+    extraTop: true,
+    extra: ({ h }) => <HourlyDay h={h} kind="steps" field="steps" color={MC.steps} unit="steps" div={1} dec={0} />,
+  },
+  distance: {
+    title: 'Distance', icon: 'navigate', color: MC.distance, unit: 'km', dec: 2, avgLabel: false,
+    value: (d) => (d.distanceM != null ? d.distanceM / 1000 : undefined),
+    about: ['Distance walked or run, from your phone or watch.'],
+    related: ['steps', 'activeCal', 'floors'],
+    extraTop: true,
+    extra: ({ h }) => <HourlyDay h={h} kind="distance" field="distanceM" color={MC.distance} unit="km" div={1000} dec={2} />,
+  },
+  calories: {
+    title: 'Calories', icon: 'flame', color: MC.calories, unit: 'kcal', dec: 0, avgLabel: false,
+    value: (d) => (d.totalKcal != null ? d.totalKcal : undefined),
+    about: ['All the energy you burned today: at rest plus moving.'],
+    related: ['activeCal', 'steps', 'distance'],
+    extraTop: true,
+    extra: ({ h }) => <HourlyDay h={h} kind="calories" field="totalKcal" color={MC.calories} unit="kcal" div={1} dec={0} />,
+  },
+  activeCal: {
+    title: 'Active calories', icon: 'flame-outline', color: MC.move, unit: 'kcal', dec: 0, avgLabel: false,
+    value: (d) => (d.activeKcal != null ? d.activeKcal : undefined),
+    about: ['Energy burned by moving and training, on top of what your body uses at rest.'],
+    related: ['calories', 'steps', 'distance'],
+    extraTop: true,
+    extra: ({ h }) => <HourlyDay h={h} kind="activeCal" field="activeKcal" color={MC.move} unit="kcal" div={1} dec={0} />,
+  },
+  floors: {
+    title: 'Floors', icon: 'trending-up', color: MC.floors, unit: 'floors', dec: 0, avgLabel: false,
+    value: (d) => (d.floors != null ? d.floors : undefined),
+    about: ['Floors climbed, counted by the barometer in your phone or watch (about 3 m each).'],
+    related: ['steps', 'distance', 'activeCal'],
+    extraTop: true,
+    extra: ({ h }) => <HourlyDay h={h} kind="floors" field="floors" color={MC.floors} unit="floors" div={1} dec={0} />,
+  },
+  active: {
+    title: 'Active time', icon: 'timer-outline', color: MC.exercise, unit: 'min',
+    value: (d) => d.exerciseMin,
+    about: ['Minutes of brisk movement or exercise recorded by your watch.', 'Health guidelines suggest about 150 minutes a week.'],
+    related: ['steps', 'activeCal', 'distance'],
   },
   spo2: {
     title: 'Blood oxygen', icon: 'water', color: MC.spo2, unit: '%', fixedBand: [95, 100], domain: [85, 100], ticks: [90, 95],
@@ -157,6 +204,20 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
 }
 
 /** Respiração da noite do dia escolhido (deitar → acordar), com a faixa típica 12–20. */
+/** Atividade do dia escolhido hora a hora (00 a 24 h): barras do kit, toque abre o balão, pinça amplia. */
+function HourlyDay({ h, kind, field, color, unit, div, dec }: { h: ReturnType<typeof useHealth>; kind: HourlyKind; field: keyof DayHealth; color: string; unit: string; div: number; dec: number }) {
+  const total = h.days.find((d) => d.date === h.selDate)?.[field] as number | undefined;
+  const hours = useHourly(kind, h.selDate, h.isSample, total);
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
+      {hours === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
+        : hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: v / div }))} color={color} kind="bar" unit={tr(unit)} dec={dec} />
+        : <Text style={{ fontSize: 12, color: colors.muted }}>No hourly data from your phone or watch for this day.</Text>}
+    </View>
+  );
+}
+
 function RespNight({ h }: { h: ReturnType<typeof useHealth> }) {
   const night = [...h.days].reverse().find((d) => d.date <= h.selDate && d.bedtime != null && d.wakeTime != null);
   const a = night?.bedtime, b = night?.wakeTime;

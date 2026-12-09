@@ -190,7 +190,7 @@ export const METRICS: MetricDef[] = [
     return { label: tr('HRV'), icon: 'pulse', color: G.green, value: n(h.day?.hrv), unit: 'ms', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.hrv == null,
       series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }], vital: h.vital((d) => d.hrv, 0.2) };
   } },
-  { id: 'steps', label: 'Steps', icon: 'footsteps', color: G.green, to: '/health/activity', build: (c) => {
+  { id: 'steps', label: 'Steps', icon: 'footsteps', color: G.green, to: '/health/metric?id=steps', build: (c) => {
     const h = helpers(c), v = h.day?.steps;
     let cum: number[] | undefined;
     if (c.isToday && c.today?.date === c.sel) { let t = 0; cum = c.today.stepsByHour.map((x) => (t += x)); }
@@ -198,7 +198,7 @@ export const METRICS: MetricDef[] = [
     return { label: tr('Steps'), icon: 'footsteps', color: G.green, value: n(v), ...goalSpec(v, c.goals.steps, (x) => n(x)), noData: v == null, series,
       stats: [{ v: `${n(v)}`, l: tr('Steps') }, { v: `${n(c.toDist(h.day?.distanceM ?? 0), 1)} ${c.units.distance}`, l: tr('Distance') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }, { v: n(Math.max(0, c.goals.steps - (v ?? 0))), l: tr('To goal') }] };
   } },
-  { id: 'distance', label: 'Distance', icon: 'navigate', color: '#F0A23A', to: '/health/activity', build: (c) => {
+  { id: 'distance', label: 'Distance', icon: 'navigate', color: '#F0A23A', to: '/health/metric?id=distance', build: (c) => {
     const h = helpers(c), m = h.day?.distanceM, goalM = c.goals.distanceM;
     const km = m != null ? c.toDist(m) : undefined;
     return { label: tr('Distance'), icon: 'navigate', color: '#F0A23A', value: n(km, 2), unit: c.units.distance, frac: m != null ? m / goalM : undefined,
@@ -220,7 +220,7 @@ export const METRICS: MetricDef[] = [
     return { label: tr('Resting HR'), icon: 'heart', color: MC.heart, value: n(h.day?.restingHr), unit: 'bpm', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.restingHr == null,
       series: { kind: 'bars', data: h.w7((d) => d.restingHr), labels: h.wl, band: s.band }, stats: [{ v: `${n(h.day?.restingHr)} bpm`, l: '' }], vital: h.vital((d) => d.restingHr, 0.1) };
   } },
-  { id: 'floors', label: 'Floors', icon: 'trending-up', color: MC.floors, to: '/health/activity', build: (c) => {
+  { id: 'floors', label: 'Floors', icon: 'trending-up', color: MC.floors, to: '/health/metric?id=floors', build: (c) => {
     const h = helpers(c), v = h.day?.floors;
     return { label: tr('Floors'), icon: 'trending-up', color: MC.floors, value: n(v), ...goalSpec(v, c.goals.floors, (x) => n(x)), noData: v == null,
       series: { kind: 'bars', data: h.w7((d) => d.floors), labels: h.wl, goal: c.goals.floors }, stats: [{ v: n(v), l: '' }] };
@@ -251,13 +251,13 @@ export const METRICS: MetricDef[] = [
     return { label: 'SpO2', icon: 'water', color: G.green, value: n(v, 0), unit: '%', frac: v != null ? (v - 85) / 15 : undefined, noData: v == null, status: v != null ? { text: tr(v >= 95 ? 'Normal' : 'Low'), color: v >= 95 ? G.green : G.amber } : undefined,
       series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, colors: h.w7((d) => d.spo2).map((x) => (x == null ? undefined : x >= 95 ? G.green : G.amber)) }, stats: [{ v: `${n(v)}%`, l: '' }], vital: h.vital((d) => d.spo2, 2, true, 1, 1, 100) };
   } },
-  { id: 'active', label: 'Active time', icon: 'stopwatch', color: MC.exercise, to: '/health/activity', build: (c) => {
+  { id: 'active', label: 'Active time', icon: 'stopwatch', color: MC.exercise, to: '/health/metric?id=active', build: (c) => {
     const h = helpers(c), v = h.day?.exerciseMin;
     return { label: tr('Active time'), icon: 'stopwatch', color: MC.exercise, value: v != null ? `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}` : '–', ...goalSpec(v, c.goals.exerciseMin, (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`),
       noData: v == null, series: { kind: 'bars', data: h.w7((d) => d.exerciseMin), labels: h.wl, goal: c.goals.exerciseMin },
       stats: [{ v: n(h.day?.steps), l: tr('Steps') }, { v: `${n(c.toDist(h.day?.distanceM ?? 0), 1)} ${c.units.distance}`, l: tr('Distance') }, { v: `${n(Math.max(0, c.goals.exerciseMin - (v ?? 0)))} min`, l: tr('To goal') }] };
   } },
-  { id: 'calories', label: 'Calories', icon: 'flame-outline', color: '#3B82F6', to: '/health/activity', build: (c) => {
+  { id: 'calories', label: 'Calories', icon: 'flame-outline', color: '#3B82F6', to: '/health/metric?id=calories', build: (c) => {
     const h = helpers(c), t = h.day?.totalKcal, a = h.day?.activeKcal;
     const rest = t != null && a != null ? Math.max(0, t - a) : undefined;
     return { label: tr('Calories'), icon: 'flame-outline', color: '#3B82F6', value: n(t), noData: t == null, sub: a != null ? `${n(a)} ${tr('active')}` : undefined, frac: t != null && a != null ? 1 - a / Math.max(1, t) : undefined,
@@ -265,7 +265,7 @@ export const METRICS: MetricDef[] = [
       series: { kind: 'stack', data: h.week.map((d) => { const x = h.byDate.get(dkey(d)); return { a: Math.max(0, (x?.totalKcal ?? 0) - (x?.activeKcal ?? 0)), b: x?.activeKcal ?? 0 }; }), colorA: '#3B82F6', colorB: '#DC3A32', labels: h.wl },
       stats: [{ v: `${n(rest)} kcal`, l: tr('Resting') }, { v: `${n(a)} kcal`, l: tr('Active') }] };
   } },
-  { id: 'activeCal', label: 'Active calories', icon: 'flame', color: '#DC3A32', to: '/health/activity', build: (c) => {
+  { id: 'activeCal', label: 'Active calories', icon: 'flame', color: '#DC3A32', to: '/health/metric?id=activeCal', build: (c) => {
     const h = helpers(c), a = h.day?.activeKcal;
     return { label: tr('Active calories'), icon: 'flame', color: '#DC3A32', value: n(a), ...goalSpec(a, c.goals.moveKcal, (x) => n(x)), noData: a == null,
       series: { kind: 'bars', data: h.w7((d) => d.activeKcal), labels: h.wl, goal: c.goals.moveKcal },

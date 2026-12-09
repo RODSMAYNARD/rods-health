@@ -17,7 +17,7 @@ import { Linking, Platform } from 'react-native';
 import { downsample, eachHcHrSample, eachPoint, summarizeWorkoutHr } from './core/hr';
 import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS, visibleDays } from './core/merge';
 import type { FetchResult, GroupRead } from './core/merge';
-import { summarizeHrv, summarizeResp, summarizeSpo2, type Point, type Series } from './core/night';
+import { summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { addDays, avg, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
@@ -478,6 +478,37 @@ export async function intervalResp(startMs: number, endMs: number): Promise<Seri
     }
   } catch { return null; }
   return summarizeResp(points, startMs, endMs);
+}
+
+/** Soma por hora (24 valores) de uma métrica de atividade num dia, lida na hora; null se não conectado ou se falhar. */
+export async function hourlyOf(kind: HourlyKind, day: string): Promise<number[] | null> {
+  await store.ready();
+  if (!store.get().connected || (await getStatus()) !== 'ready') return null;
+  const start = new Date(`${day}T00:00:00`), end = new Date(Math.min(Date.now(), start.getTime() + 86400000));
+  const out = new Array<number>(24).fill(0);
+  try {
+    if (PROVIDER === 'apple') {
+      const ids: Record<HourlyKind, [string, string][]> = {
+        steps: [['HKQuantityTypeIdentifierStepCount', 'count']], distance: [['HKQuantityTypeIdentifierDistanceWalkingRunning', 'm']],
+        activeCal: [['HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal']], floors: [['HKQuantityTypeIdentifierFlightsClimbed', 'count']],
+        calories: [['HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal'], ['HKQuantityTypeIdentifierBasalEnergyBurned', 'kcal']],
+      };
+      for (const [id, unit] of ids[kind]) {
+        const rows = (await HK!.queryStatisticsCollectionForQuantity(id as any, ['cumulativeSum'] as any, start, { hour: 1 } as any, { filter: { date: { startDate: start, endDate: end } }, unit } as any)) as any[];
+        rows.forEach((r) => { if (r.startDate && r.sumQuantity) out[new Date(r.startDate).getHours()] += r.sumQuantity.quantity; });
+      }
+    } else {
+      const map: Record<HourlyKind, [string, (x: any) => number | undefined]> = {
+        steps: ['Steps', (x) => x.COUNT_TOTAL], distance: ['Distance', (x) => x.DISTANCE?.inMeters],
+        activeCal: ['ActiveCaloriesBurned', (x) => x.ACTIVE_CALORIES_TOTAL?.inKilocalories], calories: ['TotalCaloriesBurned', (x) => x.ENERGY_TOTAL?.inKilocalories],
+        floors: ['FloorsClimbed', (x) => x.FLOORS_CLIMBED_TOTAL],
+      };
+      const [type, get] = map[kind];
+      const rows: any[] = await HC!.aggregateGroupByDuration({ recordType: type, timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() }, timeRangeSlicer: { duration: 'HOURS', length: 1 } } as any);
+      rows.forEach((r) => { out[new Date(r.startTime).getHours()] = get(r.result ?? {}) ?? 0; });
+    }
+  } catch { return null; }
+  return out.map((v) => Math.round(v));
 }
 
 /** Grava o treino terminado no Apple Saúde / Health Connect (musculação). Falha em silêncio. */
