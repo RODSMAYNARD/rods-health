@@ -20,7 +20,8 @@ export function trainingLoad(sessions: readonly Session[], now: number, nWeeks =
   const first = ss[0]?.at;
   // Base: precisa de ao menos 2 semanas de histórico antes desta para comparar
   const enough = first != null && first <= now - 3 * WEEK;
-  const span = enough ? Math.min(4, Math.max(2, Math.floor((now - WEEK - first!) / WEEK) + 1)) : 0;
+  // Só semanas CHEIAS de histórico: a semana do 1º treino quase sempre está pela metade e baixaria a média
+  const span = enough ? Math.min(4, Math.max(2, Math.floor((now - WEEK - first!) / WEEK))) : 0;
   const chronic = enough ? prior.slice(0, span).reduce((a, b) => a + b, 0) / span : null;
   const ratio = chronic ? acute / chronic : null;
   const state: LoadState = ratio == null ? 'base' : ratio < LOAD_LOW ? 'low' : ratio > LOAD_HIGH ? 'high' : 'ok';
