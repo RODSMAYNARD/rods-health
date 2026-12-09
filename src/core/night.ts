@@ -82,19 +82,15 @@ export function sampleHourly(total: number, untilHour = 23): number[] {
 }
 
 /**
- * Mínimo da FC na noite e quando ele aconteceu (o trecho de 3 leituras mais baixo, para uma leitura solta não virar o mínimo).
+ * Mínimo da FC na noite e quando ele aconteceu: a leitura real mais baixa (o mesmo "Mais baixo" do gráfico,
+ * e a bolinha fica em cima da linha). Precisa de ao menos 3 leituras.
  * `phase`: early = na 1ª metade da noite (recuperação boa); mid = até 2/3; late = no último terço
  * (comum com álcool, refeição ou treino tarde, estresse). Indicador nosso, não diagnóstico.
  */
 export function nightLow(points: readonly Point[], startMs: number, endMs: number): { t: number; v: number; phase: 'early' | 'mid' | 'late' } | null {
   const ps = points.filter((p) => p.t >= startMs && p.t <= endMs).sort((a, b) => a.t - b.t);
   if (ps.length < 3 || endMs <= startMs) return null;
-  let best = { t: ps[1].t, v: Infinity, raw: ps[1].v };
-  for (let i = 1; i < ps.length - 1; i++) {
-    const v = (ps[i - 1].v + ps[i].v + ps[i + 1].v) / 3;
-    if (v < best.v) best = { t: ps[i].t, v, raw: Math.min(ps[i - 1].v, ps[i].v, ps[i + 1].v) };
-  }
+  const best = ps.reduce((m, p) => (p.v < m.v ? p : m), ps[0]);
   const f = (best.t - startMs) / (endMs - startMs);
-  // O número mostrado é a leitura real mais baixa desse trecho (bate com o "Mais baixo" do gráfico)
-  return { t: best.t, v: Math.round(best.raw), phase: f <= 0.5 ? 'early' : f <= 2 / 3 ? 'mid' : 'late' };
+  return { t: best.t, v: Math.round(best.v), phase: f <= 0.5 ? 'early' : f <= 2 / 3 ? 'mid' : 'late' };
 }

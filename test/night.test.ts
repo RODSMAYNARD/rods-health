@@ -79,7 +79,7 @@ test('mínimo da noite: média de 3 leituras e fase da noite', async () => {
   const { nightLow } = await import('../src/core/night');
   const pts = [60, 58, 54, 52, 53, 57, 50, 59, 62, 63].map((v, i) => ({ t: i * 10, v }));
   const lo = nightLow(pts, 0, 90);
-  assert.equal(lo?.t, 30); assert.equal(lo?.v, 52); assert.equal(lo?.phase, 'early');
+  assert.equal(lo?.t, 60); assert.equal(lo?.v, 50); assert.equal(lo?.phase, 'mid'); // a leitura mais baixa de verdade, igual ao gráfico
   const late = nightLow([70, 69, 68, 66, 64, 62, 60, 56, 55, 58].map((v, i) => ({ t: i * 10, v })), 0, 90);
   assert.equal(late?.phase, 'late');
   assert.equal(nightLow([{ t: 1, v: 50 }], 0, 10), null);
