@@ -32,6 +32,10 @@ type Metric = {
   about: string[];
   related: string[];
   extra?: (c: { h: ReturnType<typeof useHealth>; range: RangeId }) => ReactNode;
+  /** true = o bloco extra vem logo abaixo do topo (ex.: a curva de hoje na Frequência). */
+  extraTop?: boolean;
+  /** true = o número grande é a média do dia (escreve "média do dia" ao lado). */
+  avgLabel?: boolean;
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
@@ -65,18 +69,19 @@ export const METRICS: Record<string, Metric> = {
     related: ['hrv', 'hr', 'stress'],
   },
   hr: {
-    title: 'Heart rate', icon: 'heart', color: MC.heart, unit: 'bpm',
+    title: 'Heart rate', icon: 'heart', color: MC.heart, unit: 'bpm', avgLabel: true,
     value: (d) => d.avgHr,
     about: ['Your average heart rate across the day.', 'It rises with activity, heat, caffeine and stress, so look at the trend, not one day.'],
     related: ['rhr', 'hrv', 'vo2'],
+    extraTop: true,
     extra: ({ h }) => {
       const pts = h.selDate === todayKey() && h.today?.date === todayKey() ? h.today.hr : [];
       if (pts.length < 2) return null;
       const last = pts[pts.length - 1];
       return (
         <>
-          <HTitle title="Today" right={<PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}</PlainText>} />
-          <HCard><DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" /></HCard>
+          <DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" />
+          <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}</PlainText>
         </>
       );
     },
@@ -176,7 +181,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
             {latest && <PlainText style={{ fontSize: 12, color: colors.muted }}>{id === 'stress' ? `${tr(watch ? 'From your watch' : 'Our estimate')} · ` : ''}{dayLabel(latest.date)}</PlainText>}
           </View>
           {st && <PlainText testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.text}</PlainText>}
-          <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? m.unit : undefined} />
+          <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? (m.avgLabel ? `${m.unit} · ${tr('daily avg')}` : m.unit) : undefined} />
           {isNum(v) && avg30 != null && Math.round(v - avg30) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Delta diff={Math.round(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.better ?? true} />
@@ -184,6 +189,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
             </View>
           )}
           {!isNum(v) && <Text style={{ color: colors.muted }}>No data from your watch yet.</Text>}
+          {m.extraTop && m.extra?.({ h, range })}
         </HCard>
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
@@ -203,7 +209,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           )}
         </HCard>
 
-        {m.extra?.({ h, range })}
+        {!m.extraTop && m.extra?.({ h, range })}
 
         <HTitle title="About" />
         <HCard>
