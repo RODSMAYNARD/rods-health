@@ -195,7 +195,7 @@ function DayWidget({ c, it, onPress, onLongPress, style }: { c: Ctx; v: number; 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name="calendar-outline" size={16} color={colors.muted} />
         <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{it.s?.title?.trim() || tr('24 Hours')}</Text>
-        <Pressable onPress={() => setInfo((x) => !x)} hitSlop={10} testID="day24-info" accessibilityRole="button" accessibilityLabel={tr('More info')}>
+        <Pressable onPress={() => setInfo((x) => !x)} hitSlop={10} testID="day24-info">
           <Ionicons name={info ? 'information-circle' : 'information-circle-outline'} size={18} color={info ? colors.primary : colors.muted} />
         </Pressable>
       </View>

@@ -19,7 +19,7 @@ Regra única: **tela monta peças do `src/kit.tsx`**. Peça nova ou variação v
 - Por métrica: `MC` (sono, estágios, coração, VFC, passos, FC mín/média/máx, estresse…).
 - Estágios do sono: `STAGE_COLOR` (profundo, leve, REM, acordado).
 - Estados do estresse: `STRESS_STATES` (Relaxado, Suave, Moderado, Alto).
-- Status de leitura: `STATUS_COLOR.ok` / `.warn` / `.bad` = `colors.success` / `.warn` / `.danger` do tema (fonte única, igual ao `Delta`). Escala de 5 níveis: `LEVEL_COLORS`. Zonas de FC: `ZONE_COLORS`.
+- Status de leitura: `STATUS_COLOR.ok` / `.warn`. Escala de 5 níveis: `LEVEL_COLORS`. Zonas de FC: `ZONE_COLORS`.
 - Interface: `colors.text`, `colors.muted`, `colors.border`, `colors.surface`, `colors.primary` (tema claro/escuro).
 
 ## Gráficos

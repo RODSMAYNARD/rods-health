@@ -4,7 +4,7 @@ import { rangeKeys } from './core/metrics';
 import { rangeSummary, SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from './core/stress';
 import { useHealth } from './health';
 import { colors, hasStress, locale, Text, tr } from './host';
-import { BigNum, DayChart, fmtNum, HCard, HTitle, LegendRow, MC, PeriodChart, type RangeId } from './kit';
+import { BigNum, DayChart, fmtNum, HCard, HTitle, LegendRow, PeriodChart, type RangeId } from './kit';
 import { useStress } from './stressData';
 
 const dur = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
@@ -37,11 +37,11 @@ export function StressCard({ range }: { range: RangeId }) {
             {s.avg != null && <Text style={{ fontSize: 13, color: colors.muted }}>{`${tr('Daily avg')} ${fmtNum(s.avg)}`}</Text>}
           </View>
         )}
-        {points.length > 1 && <DayChart points={points} color={MC.stress} domain={[0, 100]} />}
+        {points.length > 1 && <DayChart points={points} color={st != null ? STRESS_STATES[st].color : colors.primary} domain={[0, 100]} />}
         {!!s?.count && STRESS_STATES.map((x, i) => (
           <LegendRow key={x.label} color={x.color} label={tr(x.label)} value={dur(s.minutes[i])} frac={total ? s.minutes[i] / total : 0} />
         ))}
-        <PeriodChart key={range} data={per.days.map((d) => ({ label: shortDate(d.date), value: d.avg, color: d.avg != null ? STRESS_STATES[stateOf(d.avg) ?? 0].color : undefined }))} kind="bar" color={MC.stress} domain={[0, 100]} ticks={[30, 60, 80]} />
+        <PeriodChart key={range} data={per.days.map((d) => ({ label: shortDate(d.date), value: d.avg }))} kind="bar" color={colors.primary} domain={[0, 100]} ticks={[30, 60, 80]} />
         <Text style={{ fontSize: 12, lineHeight: 17, color: colors.muted }}>Daily average stress from your watch, 0 to 100.</Text>
       </HCard>
     </>

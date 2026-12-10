@@ -24,8 +24,7 @@ export const MC = {
   stress: '#22C55E', pai: '#1E6BF0', water: '#0EA5E9', bodyGood: '#22C55E', hydration: '#29B6F6', distanceGoal: '#F0A23A', healthApp: '#FF2D55',
 } as const;
 /** Status de uma leitura: dentro do normal / fora no sentido ruim. */
-/** Cor de status ÚNICA (Rod, 2026-12-09): ok / atenção / ruim vêm do tema, as mesmas do Delta, da Prontidão e dos widgets. Lidas na hora (tema claro/escuro). */
-export const STATUS_COLOR = { get ok() { return colors.success; }, get warn() { return colors.warn; }, get bad() { return colors.danger; } };
+export const STATUS_COLOR = { ok: '#22C55E', warn: '#F59E0B' } as const;
 /** Escala de 5 níveis (Baixo → Excelente), ex.: VO₂ máx. */
 export const LEVEL_COLORS = ['#FF453A', '#FF9F0A', '#FFD60A', '#30D158', '#0A84FF'] as const;
 /** Zonas de FC 1 a 5. */
@@ -143,7 +142,7 @@ export function KpiTile({ icon, color, label, value, unit, sub, delta, onPress, 
   fill?: boolean; icon: IconName; color: string; label: string; value: string; unit?: string; sub?: string; delta?: React.ReactNode; onPress?: () => void; onLongPress?: () => void; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} accessibilityRole={onPress ? 'button' : undefined} style={[fill ? { flex: 1 } : null, { minWidth: 0, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 6 }, style]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[fill ? { flex: 1 } : null, { minWidth: 0, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 6 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name={icon} size={16} color={color} />
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flex: 1, fontSize: 13, fontWeight: '600', color }}>{label}</Text>
@@ -185,7 +184,7 @@ export function RangeTabs<T extends string>({ value, onChange, options }: { valu
   return (
     <View style={{ flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, padding: 3, gap: 3 }}>
       {options.map((o) => (
-        <Pressable key={o.id} onPress={() => onChange(o.id)} hitSlop={{ top: 7, bottom: 7 }} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: radius.sm, backgroundColor: o.id === value ? colors.bg : 'transparent' }}>
+        <Pressable key={o.id} onPress={() => onChange(o.id)} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: radius.sm, backgroundColor: o.id === value ? colors.bg : 'transparent' }}>
           <Text style={{ fontSize: 13, fontWeight: o.id === value ? '700' : '500', color: o.id === value ? colors.text : colors.muted }}>{o.label}</Text>
         </Pressable>
       ))}
@@ -223,7 +222,7 @@ export function LabeledValue({ label, value, unit }: { label: string; value?: st
 export function MinAvgMax({ min, avg, max, unit = '', testID }: { min?: string; avg?: string; max?: string; unit?: string; testID?: string }) {
   return (
     <View testID={testID} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
-      {([['arrow-down', 'Min', min], ['pulse', 'Average', avg], ['arrow-up', 'Max', max]] as const).map(([ic, l, v], i) => (
+      {([['arrow-down', 'Lowest', min], ['pulse', 'Average', avg], ['arrow-up', 'Highest', max]] as const).map(([ic, l, v], i) => (
         <View key={l} style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 2, borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.border }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Ionicons name={ic} size={12} color={colors.muted} />
@@ -236,36 +235,6 @@ export function MinAvgMax({ min, avg, max, unit = '', testID }: { min?: string; 
   );
 }
 
-/** Bloco "Sobre" do fim de toda tela de métrica: textos 13/19 e aviso 11/16 em cinza (padrão: não é dispositivo médico). */
-export function AboutCard({ texts, note = 'Not a medical device. Talk to a doctor about concerns.', footer }: { texts: string[]; note?: string | null; footer?: React.ReactNode }) {
-  return (
-    <>
-      <HTitle title="About" />
-      <HCard>
-        {texts.map((t) => <Text key={t} style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>{t}</Text>)}
-        {footer}
-        {!!note && <Text style={{ fontSize: 11, lineHeight: 16, color: colors.muted }}>{note}</Text>}
-      </HCard>
-    </>
-  );
-}
-
-/** Estado vazio da Saúde (peça única): ícone na cor da métrica, título, texto e ações. `bare` = sem o cartão (dentro de outro cartão). */
-export function EmptyCard({ icon, color, title, text, children, bare, testID }: { icon: IconName; color?: string; title?: string; text: string; children?: React.ReactNode; bare?: boolean; testID?: string }) {
-  const c = color ?? colors.muted;
-  const body = (
-    <View testID={testID} style={{ alignItems: 'center', gap: 10, paddingVertical: bare ? 8 : 24 }}>
-      <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={28} color={c} />
-      </View>
-      {!!title && <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, textAlign: 'center' }}>{title}</Text>}
-      <Text style={{ fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' }}>{text}</Text>
-      {!!children && <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 4 }}>{children}</View>}
-    </View>
-  );
-  return bare ? body : <HCard>{body}</HCard>;
-}
-
 /** Chips "Relacionados" do fim das telas de métrica: fundo de superfície, 44 de altura (toque), seta ›. */
 export function RelatedChips({ items, onPick }: { items: { id: string; title: string; icon: IconName; color: string }[]; onPick: (id: string) => void }) {
   if (!items.length) return null;
@@ -274,7 +243,7 @@ export function RelatedChips({ items, onPick }: { items: { id: string; title: st
       <HTitle title="Related" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {items.map((r) => (
-          <Pressable key={r.id} testID={`metric-related-${r.id}`} onPress={() => onPick(r.id)} accessibilityRole="button"
+          <Pressable key={r.id} testID={`metric-related-${r.id}`} onPress={() => onPick(r.id)}
             style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.surface }}>
             <Ionicons name={r.icon} size={16} color={r.color} />
             <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>{r.title}</Text>
@@ -788,9 +757,8 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average', bandNote = 'your 30-day average', goal, format }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average', bandNote = 'your 30-day average', goal }: {
   /** Meta diária: linha tracejada (texto 50%) com legenda "Meta". */ goal?: number;
-  /** Formato do valor no balão e na legenda da meta (padrão: número com `dec` casas). */ format?: (v: number) => string;
   data: { label: string; value?: number | null; color?: string }[]; color: string;
   /** 'bar' = uma barra por dia (cor própria em data[i].color, senão `color`), com o canto arredondado do kit. */ kind?: 'line' | 'bar';
   /** Linhas de grade fixas (ex.: limites dos estados do estresse 30, 60, 80). */ ticks?: number[]; height?: number; unit?: string; band?: [number, number]; dec?: number;
@@ -810,7 +778,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
   const ex = (lines ?? []).flatMap((l) => l.values).filter((v): v is number => v != null && isFinite(v));
   const mn = Math.min(...vs, ...ex, band?.[0] ?? Infinity), mx = Math.max(...vs, ...ex, band?.[1] ?? -Infinity, goal ?? -Infinity);
-  const fv = (v: number) => (format ? format(v) : `${fmtNum(v, dec)}${unit ? ` ${unit}` : ''}`);
+  const fv = (v: number) => `${fmtNum(v, dec)}${unit ? ` ${unit}` : ''}`;
   // Passo "redondo" (core/axis); escala fixa quando a métrica pede
   const sc = niceScale(mn, mx, { bar: kind === 'bar' });
   const step = domain ? (domain[1] - domain[0]) / 4 : sc.step;
@@ -1057,9 +1025,9 @@ export function VitalRanges({ items, onPick }: { items: VitalRow[]; onPick?: (id
   );
 }
 
-function NavArrow({ icon, onPress, testID, label }: { icon: IconName; onPress?: () => void; testID: string; label: string }) {
+function NavArrow({ icon, onPress, testID }: { icon: IconName; onPress?: () => void; testID: string }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} hitSlop={10} testID={testID} accessibilityRole="button" accessibilityLabel={tr(label)} accessibilityState={{ disabled: !onPress }}
+    <Pressable onPress={onPress} disabled={!onPress} hitSlop={10} testID={testID}
       style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, opacity: onPress ? 1 : 0.35 }}>
       <Ionicons name={icon} size={20} color={colors.text} />
     </Pressable>
@@ -1071,12 +1039,12 @@ export function DayBar({ date, sub, onPrev, onNext, testID = 'day' }: { date: st
   const label = new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} testID={`${testID}-bar`}>
-      <NavArrow icon="chevron-back" label="Previous day" testID={`${testID}-prev`} onPress={onPrev} />
+      <NavArrow icon="chevron-back" testID={`${testID}-prev`} onPress={onPrev} />
       <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
         <PlainText numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{label}</PlainText>
         <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted, minHeight: 16 }}>{sub ?? ''}</Text>
       </View>
-      <NavArrow icon="chevron-forward" label="Next day" testID={`${testID}-next`} onPress={onNext} />
+      <NavArrow icon="chevron-forward" testID={`${testID}-next`} onPress={onNext} />
     </View>
   );
 }

@@ -3,11 +3,9 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { AboutCard, BigNum, EmptyCard, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, DayChart, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, PeriodChart, RangeTabs, type RangeId, type TrendPoint } from '../kit';
-import { Related } from './metric';
+import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, Delta, DayChart, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, PeriodChart, RANGE_OPTIONS, RangeTabs, type RangeId, type TrendPoint } from '../kit';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
-import { useDayHr } from '../nightData';
 import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
@@ -150,8 +148,6 @@ function Muted({ children }: { children: React.ReactNode }) {
 
 export default function Heart() {
   const h = useHealth();
-  // Curva do dia escolhido (qualquer dia; hoje = a que o app já guarda). Antes do retorno sem dados (regra dos hooks).
-  const dayHr = useDayHr(h.selDate, h.isSample, h.selDate === todayKey() && h.today?.date === todayKey() ? h.today.hr : undefined, h.days.find((d) => d.date === h.selDate)?.avgHr);
   const { profile } = useHealthProfile();
   const [range, setRange] = useState<Range>('7');
   const openConnect = () => router.push(routes.integrations);
@@ -162,10 +158,15 @@ export default function Heart() {
         <Header title="Heart" />
         <ScrollView testID="health-heart" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
           <HealthNotice isSample={false} onPress={openConnect} />
-          <EmptyCard icon="heart" color={MC.heart} title="No heart data yet" text="See your heart rate through the day, resting heart rate, HRV, heart rate zones and cardio fitness from your watch or band.">
-            <Btn title="Connect watch" icon="watch-outline" onPress={openConnect} testID="health-heart-connect" />
-            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} testID="health-heart-sample" />
-          </EmptyCard>
+          <HCard style={{ alignItems: 'center', paddingVertical: 28, gap: 12 }}>
+            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: MC.heart + '22', alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="heart" size={32} color={MC.heart} />
+            </View>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, textAlign: 'center' }}>No heart data yet</Text>
+            <Text style={{ color: colors.muted, textAlign: 'center', lineHeight: 20 }}>See your heart rate through the day, resting heart rate, HRV, heart rate zones and cardio fitness from your watch or band.</Text>
+            <Btn title="Connect watch" icon="watch-outline" onPress={openConnect} style={{ alignSelf: 'stretch' }} testID="health-heart-connect" />
+            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="health-heart-sample" />
+          </HCard>
         </ScrollView>
       </Screen>
     );
@@ -176,7 +177,7 @@ export default function Heart() {
   const ref = h.selDate; // o dia escolhido na tela Hoje
   const isToday = ref === todayK;
   const dayRec = h.days.find((d) => d.date === ref);
-  const pts = (dayHr ?? []).map((p) => ({ t: p.t, bpm: p.v }));
+  const pts = isToday && h.today?.date === todayK ? h.today.hr : [];
   const bpms = pts.map((p) => p.bpm);
   const minHr = dayRec?.minHr ?? (bpms.length ? Math.min(...bpms) : undefined);
   const maxHrToday = dayRec?.maxHr ?? (bpms.length ? Math.max(...bpms) : undefined);
@@ -221,6 +222,7 @@ export default function Heart() {
 
         {(pts.length > 0 || (!isToday && dayRec?.avgHr != null)) && (
           <>
+            <HTitle title={isToday ? 'Today' : dayLabel(ref)} />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
@@ -233,7 +235,7 @@ export default function Heart() {
                   </Text>
                 )}
               </View>
-              {pts.length > 0 ? <DayChart key={ref} points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
+              {pts.length > 0 ? <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
               : <MinAvgMax min={isNum(minHr) ? fmtNum(minHr) : undefined} avg={isNum(avgHrToday) ? fmtNum(avgHrToday) : undefined} max={isNum(maxHrToday) ? fmtNum(maxHrToday) : undefined} unit="bpm" />}
             </HCard>
 
@@ -242,7 +244,7 @@ export default function Heart() {
             <HTitle title="Heart rate zones" />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>{isToday ? 'Time in each zone today' : 'Time in each zone this day'}</Text>
+                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>Time in each zone today</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>
                   {fmtMin(zoneTotal)} {tr('total')}
                 </Text>
@@ -285,6 +287,7 @@ export default function Heart() {
               <TodayVsAvg date={rhr.date} value={rhr.value} avg={rhrAvg?.avg} unit="bpm" higherIsBetter={false} testID="health-heart-rhr-vs-avg" />
               <PeriodChart key={range} data={series((d) => d.restingHr)} color={MC.heart} band={rhrBand} unit="bpm" />
               <Muted>Your heart rate while fully at rest. A lower trend usually comes with better fitness.</Muted>
+              {rhrBand && <Muted>{tr('Typical range: your 30-day average')} ±{Math.round(RHR_BAND * 100)}%.</Muted>}
             </HCard>
           </>
         )}
@@ -296,6 +299,7 @@ export default function Heart() {
               <TodayVsAvg date={hrv.date} value={hrv.value} avg={hrvAvg?.avg} unit="ms" higherIsBetter testID="health-heart-hrv-vs-avg" />
               <PeriodChart key={range} data={series((d) => d.hrv)} color={MC.hrv} band={hrvBand} unit="ms" />
               <Muted>Higher than your usual often means you recovered well.</Muted>
+              {hrvBand && <Muted>{tr('Typical range: your 30-day average')} ±{Math.round(HRV_BAND * 100)}%.</Muted>}
               <Muted>iPhone measures HRV as SDNN and Android as RMSSD, so numbers differ between devices. Compare only with yourself.</Muted>
             </HCard>
           </>
@@ -330,14 +334,13 @@ export default function Heart() {
         )}
 
         {!pts.length && !hasTrends && (
-          <EmptyCard icon="heart-outline" color={MC.heart} text="No heart data from your watch yet." />
+          <HCard style={{ alignItems: 'center', paddingVertical: 24 }}>
+            <Ionicons name="heart-outline" size={28} color={colors.muted} />
+            <Text style={{ color: colors.muted, textAlign: 'center' }}>No heart data from your watch yet.</Text>
+          </HCard>
         )}
 
-        <AboutCard texts={[
-          'Resting heart rate and HRV say the most about recovery: compare them with your own average, not with other people.',
-          'Heart rate zones use 220 minus your age.',
-        ]} />
-        <Related ids={['hr', 'rhr', 'hrv', 'vo2', 'stress', 'readiness']} />
+        <Text style={{ fontSize: 11, color: colors.muted, textAlign: 'center', marginTop: 4 }}>Not a medical device. Talk to a doctor about concerns.</Text>
       </ScrollView>
     </Screen>
   );

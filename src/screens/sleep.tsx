@@ -2,8 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { AboutCard, BigNum, DayBar, EmptyCard, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, PeriodChart, TrendChart, type IconName, type RangeId } from '../kit';
-import { Related } from './metric';
+import { BigNum, DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, PeriodChart, TrendChart, type IconName, type RangeId } from '../kit';
 import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
@@ -122,10 +121,13 @@ export default function SleepScreen() {
         <Header title="Sleep" />
         <ScrollView testID="health-sleep" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
           <HealthNotice isSample={false} onPress={goConnect} />
-          <EmptyCard icon="moon" color={MC.sleep} title="No sleep data yet" text="Wear your watch or band to bed to see your sleep score, stages and trends.">
-            <Btn title="Connect watch" icon="watch-outline" onPress={goConnect} testID="sleep-connect" />
-            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} testID="sleep-sample" />
-          </EmptyCard>
+          <HCard style={{ alignItems: 'center', paddingVertical: 28, gap: 12 }}>
+            <Ionicons name="moon" size={44} color={MC.sleep} />
+            <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text, textAlign: 'center' }}>No sleep data yet</Text>
+            <Text style={{ color: colors.muted, textAlign: 'center' }}>Wear your watch or band to bed to see your sleep score, stages and trends.</Text>
+            <Btn title="Connect watch" icon="watch-outline" onPress={goConnect} style={{ alignSelf: 'stretch' }} testID="sleep-connect" />
+            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="sleep-sample" />
+          </HCard>
         </ScrollView>
       </Screen>
     );
@@ -185,7 +187,7 @@ export default function SleepScreen() {
         ) : (
           <>
             {/* Seletor de noite */}
-            <DayBar testID="sleep" date={night.date} sub={night.date === todayKey() ? 'Last night' : 'Night before this day'} onPrev={prev ? () => setSel(prev.date) : undefined} onNext={next ? () => setSel(next.date) : undefined} />
+            <DayBar testID="sleep" date={night.date} sub={night.date === todayKey() ? 'Last night' : undefined} onPrev={prev ? () => setSel(prev.date) : undefined} onNext={next ? () => setSel(next.date) : undefined} />
 
             <NightHero night={night} goal={goal} days={h.days} />
 
@@ -283,13 +285,8 @@ export default function SleepScreen() {
               </View>
             </View>
           ))}
+          <Text style={{ fontSize: 12, color: colors.muted }}>Not a medical device. Talk to a doctor about concerns.</Text>
         </HCard>
-
-        <AboutCard texts={[
-          'Sleep score: time asleep against your goal (60%), deep + REM share of the night (25%) and time asleep vs awake in bed (15%).',
-          'Look at the trend over a week, not one night.',
-        ]} />
-        <Related ids={['readiness', 'hrv', 'rhr', 'resp', 'spo2']} />
       </ScrollView>
     </Screen>
   );

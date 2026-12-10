@@ -3,10 +3,9 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { AboutCard, ActivityPanel, BigNum, EmptyCard, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, PeriodChart, type IconName, type RangeId } from '../kit';
-import { Related } from './metric';
-import { PlainText, Text } from '../host';
-import { Btn, Header, Screen } from '../host';
+import { ActivityPanel, BigNum, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, PeriodChart, type IconName, type RangeId } from '../kit';
+import { Text } from '../host';
+import { Btn, Empty, Header, Screen } from '../host';
 import { toDisplayDist } from '../host';
 import { dayKey, setSample, sync, todayKey, useHealth, type DayHealth } from '../health';
 import { locale, tr } from '../host';
@@ -103,10 +102,16 @@ export default function Activity() {
         <Header title="Activity" />
         <ScrollView testID="health-activity" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
           <HealthNotice isSample={false} onPress={openIntegrations} />
-          <EmptyCard icon="walk-outline" color={MC.steps} title="No activity data yet" text="See your steps, calories and activity rings from your watch or band.">
-            <Btn title="Connect watch" icon="watch-outline" onPress={openIntegrations} testID="activity-connect" />
-            <Btn title="Try with sample data" icon="flask-outline" variant="outline" onPress={() => setSample(true)} testID="activity-sample" />
-          </EmptyCard>
+          <Empty
+            icon="walk-outline"
+            text="See your steps, calories and activity rings from your watch or band."
+            action={(
+              <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 4 }}>
+                <Btn title="Connect watch" icon="watch-outline" onPress={openIntegrations} testID="activity-connect" />
+                <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="activity-sample" />
+              </View>
+            )}
+          />
         </ScrollView>
       </Screen>
     );
@@ -177,6 +182,10 @@ export default function Activity() {
         {h.isSample && <HealthNotice isSample onPress={openIntegrations} />}
         <DayNav h={h} />
 
+        <HTitle
+          title={isToday ? 'Today' : fmtDay(ref)}
+          right={isToday ? <TitleRight>{fmtDay(ref)}</TitleRight> : undefined}
+        />
         <HCard style={{ gap: 14 }}>
           {hasToday && today ? (
             <ActivityPanel items={[
@@ -185,7 +194,10 @@ export default function Activity() {
               { id: 'steps', label: 'Steps', color: MC.steps, icon: 'footsteps', value: today.steps, goal: goals.steps },
             ]} />
           ) : (
-            <EmptyCard bare icon="walk-outline" color={MC.steps} text={isToday ? 'No activity data for today yet.' : 'No activity data for this day.'} />
+            <View style={{ alignItems: 'center', gap: 10, paddingVertical: 10 }}>
+              <Ionicons name="walk-outline" size={32} color={colors.faint} />
+              <Text style={{ color: colors.muted, textAlign: 'center' }}>{isToday ? tr('No activity data for today yet.') : tr('No activity data for this day.')}</Text>
+            </View>
           )}
         </HCard>
 
@@ -196,7 +208,7 @@ export default function Activity() {
               <View testID="activity-steps-day" style={{ gap: 2 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-                    <BigNum size="summary" value={fmtN(stepsNow)} unit={tr('steps')} />
+                    <BigNum size="summary" value={fmtN(stepsNow)} unit="steps" />
                   </View>
                   {stepsPct != null && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -212,15 +224,19 @@ export default function Activity() {
                 </Text>
               </View>
               <CumulativeLine byHour={hourly} goal={goals.steps} color={MC.steps} untilHour={nowH} />
-              {hourData && (
-                <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Steps by hour</Text>
-                    {peak != null && (hourData[peak].value ?? 0) > 0 && <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Peak')} {hh(peak)}</PlainText>}
-                  </View>
-                  <PeriodChart data={hourData} kind="bar" color={MC.steps} height={110} unit={tr('steps')} />
-                </View>
-              )}
+            </HCard>
+          </>
+        )}
+
+
+        {hourData && (
+          <>
+            <HTitle
+              title="Steps by hour"
+              right={peak != null && (hourData[peak].value ?? 0) > 0 ? <TitleRight>{tr('Peak')} {hh(peak)}</TitleRight> : undefined}
+            />
+            <HCard>
+              <PeriodChart data={hourData} kind="bar" color={MC.steps} height={110} unit={tr('steps')} />
             </HCard>
           </>
         )}
@@ -267,12 +283,6 @@ export default function Activity() {
           <AchRow icon="checkmark-done-circle" color={MC.move} title="Move goal closed" detail={`${tr('Daily goal')} ${fmtN(goals.moveKcal)} kcal`} value={moveClosed == null ? '–' : `${fmtNum(moveClosed)} ${tr('of')} ${fmtNum(n)}`} />
           <AchRow icon="map-outline" color={MC.distance} title="Total distance" value={totalDist != null ? fmtDistU(totalDist, units) : '–'} />
         </HCard>
-
-        <AboutCard texts={[
-          'Move, Exercise and Steps close when you reach the daily goals you set in Goals.',
-          'Calories and distance come from your phone or watch, as they recorded them.',
-        ]} />
-        <Related ids={['steps', 'distance', 'activeCal', 'calories', 'floors', 'active']} />
 
         {h.connected && !!h.syncedAt && (
           <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>

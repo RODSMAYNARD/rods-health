@@ -43,11 +43,6 @@ test('número grande e Mín./Média/Máx. vêm do kit (BigNum, MinAvgMax), nunca
   }
 });
 
-test('cor de status vem do tema (STATUS_COLOR = colors.success/warn/danger)', () => {
-  const kit = readFileSync(join(SRC, 'kit.tsx'), 'utf8');
-  assert.match(kit, /STATUS_COLOR = \{ get ok\(\) \{ return colors\.success; \}/);
-});
-
 test('texto pequeno nunca em colors.faint (contraste abaixo de 4,5)', () => {
   for (const f of ['kit.tsx', 'widgets.tsx', 'grid.tsx', 'editor.tsx', ...screens.map((s) => join('screens', s))]) {
     const src = readFileSync(join(SRC, f), 'utf8');
@@ -63,15 +58,4 @@ test('gráficos das telas: PeriodChart/DayChart; TrendChart só nas barras empil
     const trend = (src.match(/<TrendChart/g) ?? []).length;
     assert.ok(trend <= (f === 'sleep.tsx' ? 1 : 0), `${f}: ${trend} TrendChart; use PeriodChart`);
   }
-});
-
-test('telas de métrica fecham com AboutCard + Related e vazio com EmptyCard (peças do kit)', () => {
-  for (const f of ['sleep.tsx', 'heart.tsx', 'activity.tsx']) {
-    const src = read(f);
-    assert.ok(src.includes('<AboutCard') && src.includes('<Related '), `${f}: sem Sobre/Relacionados`);
-    assert.ok(src.includes('<EmptyCard'), `${f}: vazio sem EmptyCard`);
-  }
-  const metric = read('metric.tsx');
-  assert.equal((metric.match(/<HTitle title="About"/g) ?? []).length, 0, 'metric.tsx: Sobre montado à mão; use AboutCard');
-  assert.ok((metric.match(/<Related ids=/g) ?? []).length >= 4, 'metric.tsx: Prontidão, Carga, Pressão e detalhe precisam de Relacionados');
 });

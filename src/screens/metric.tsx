@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { AboutCard, BigNum, EmptyCard, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { BigNum, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Btn, Header, PlainText, Screen, Text } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
@@ -18,10 +18,8 @@ import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
-import { useDayHr, useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
-import { nightLow, sampleHourly, type HourlyKind } from '../core/night';
-import { waterHours } from '../core/water';
-import { dayBounds } from '../core/time';
+import { useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
+import { nightLow, type HourlyKind } from '../core/night';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -140,8 +138,6 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.exerciseMin,
     about: ['Minutes of brisk movement or exercise recorded by your watch.', 'Health guidelines suggest about 150 minutes a week.'],
     related: ['steps', 'activeCal', 'distance'],
-    extraTop: true,
-    extra: ({ h }) => <HourlyDay h={h} kind="exercise" field="exerciseMin" color={MC.exercise} unit="min" div={1} dec={0} />,
   },
   weight: {
     title: 'Weight', icon: 'scale-outline', color: MC.weight, unit: 'kg', dec: 1, sparse: true, weight: true, neutral: true,
@@ -194,18 +190,13 @@ export const METRICS: Record<string, Metric> = {
     related: ['bodywater', 'calories', 'steps'],
     // Nenhum relógio mede: a pessoa anota aqui, no dia escolhido (só no aparelho; nunca no modo de exemplo)
     extraTop: true,
-    extra: ({ h }) => (
-      <>
-        {!h.isSample && (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.25)} testID="water-add" style={{ flex: 1 }} />
-            <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.5)} style={{ flex: 1 }} />
-            <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(h.selDate, -0.25)} style={{ flex: 1 }} />
-          </View>
-        )}
-        <WaterDay h={h} />
-      </>
-    ),
+    extra: ({ h }) => (h.isSample ? null : (
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.25)} testID="water-add" style={{ flex: 1 }} />
+        <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.5)} style={{ flex: 1 }} />
+        <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(h.selDate, -0.25)} style={{ flex: 1 }} />
+      </View>
+    )),
   },
 
   spo2: {
@@ -241,7 +232,17 @@ export const METRICS: Record<string, Metric> = {
     about: ['Your average heart rate across the day.', 'It rises with activity, heat, caffeine and stress, so look at the trend, not one day.'],
     related: ['rhr', 'hrv', 'vo2'],
     extraTop: true,
-    extra: ({ h }) => <HrDay h={h} />,
+    extra: ({ h }) => {
+      const pts = h.selDate === todayKey() && h.today?.date === todayKey() ? h.today.hr : [];
+      if (pts.length < 2) return null;
+      const last = pts[pts.length - 1];
+      return (
+        <>
+          <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
+          <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}</PlainText>
+        </>
+      );
+    },
   },
   vo2: {
     title: 'VO₂ max', icon: 'speedometer', color: MC.vo2, unit: 'ml/kg/min', dec: 1, better: true, sparse: true, extraTop: true,
@@ -293,36 +294,6 @@ function HourlyDay({ h, kind, field, color, unit: unit0, div, dec, dist }: { h: 
         : hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: conv(v) }))} color={color} kind="bar" unit={tr(unit)} dec={dec} />
         : <Text style={{ fontSize: 12, color: colors.muted }}>No hourly data from your phone or watch for this day.</Text>}
     </View>
-  );
-}
-
-/** Hidratação ao longo do dia: ml por hora das anotações (exemplo: o total do dia espalhado pelas horas). */
-function WaterDay({ h }: { h: ReturnType<typeof useHealth> }) {
-  const total = h.days.find((d) => d.date === h.selDate)?.hydrationL;
-  const [s0, s1] = dayBounds(h.selDate);
-  const now = new Date();
-  const hours = h.isSample ? (total ? sampleHourly(total * 1000, h.selDate === todayKey() ? now.getHours() : 23) : null) : waterHours(h.waterLog?.[h.selDate], s0, s1);
-  return (
-    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
-      {hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: v }))} color={MC.hydration} kind="bar" unit="ml" />
-        : <Text style={{ fontSize: 12, color: colors.muted }}>{h.isSample ? 'No water logged this day.' : 'Log water with the buttons above to see it through the day.'}</Text>}
-    </View>
-  );
-}
-
-/** FC ao longo do dia escolhido (qualquer dia, não só hoje). */
-function HrDay({ h }: { h: ReturnType<typeof useHealth> }) {
-  const isToday = h.selDate === todayKey();
-  const pts = useDayHr(h.selDate, h.isSample, isToday && h.today?.date === todayKey() ? h.today.hr : undefined, h.days.find((d) => d.date === h.selDate)?.avgHr);
-  if (pts === undefined) return <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>;
-  if (!pts || pts.length < 2) return <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send heart rate readings for this day.</Text>;
-  const last = pts[pts.length - 1];
-  return (
-    <>
-      <DayChart key={h.selDate} points={pts} color={MC.heart} unit="bpm" />
-      <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr(isToday ? 'Latest' : 'Last reading')} {fmtNum(last.v)} bpm · {fmtClock(last.t)}</PlainText>
-    </>
   );
 }
 
@@ -409,20 +380,6 @@ function Vo2Scale({ v }: { v: number }) {
   );
 }
 
-/** Métricas com tela própria (fora do METRICS) que aparecem em "Relacionados". */
-const SPECIAL: Record<string, { title: string; icon: Metric['icon']; color: string; to: string }> = {
-  readiness: { title: 'Readiness', icon: 'speedometer', color: MC.hrv, to: '/health/metric?id=readiness' },
-  load: { title: 'Training load', icon: 'trending-up', color: MC.exercise, to: '/health/metric?id=load' },
-  bp: { title: 'Blood pressure', icon: 'speedometer-outline', color: MC.bpSys, to: '/health/metric?id=bp' },
-  sleep: { title: 'Sleep', icon: 'moon', color: MC.sleep, to: '/health/sleep' },
-};
-/** "Relacionados" de qualquer tela da Saúde (peça única). `replace` = dentro de uma tela de métrica (não empilha). */
-export function Related({ ids, replace }: { ids: string[]; replace?: boolean }) {
-  const items = ids.flatMap((id) => { const m = METRICS[id] ?? SPECIAL[id]; return m ? [{ id, title: tr(m.title), icon: m.icon, color: m.color }] : []; });
-  const open = (id: string) => { const to = (SPECIAL[id]?.to ?? { pathname: '/health/metric', params: { id } }) as never; if (replace) router.replace(to); else router.push(to); };
-  return <RelatedChips items={items} onPick={open} />;
-}
-
 export default function MetricDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   return id === 'bp' ? <BpMetric /> : id === 'load' ? <LoadMetric /> : id === 'readiness' ? <ReadinessMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
@@ -469,16 +426,15 @@ function ReadinessMetric() {
   const series = keys.map((k) => ({ label: shortDate(k), value: readiness(h.days, k, h.goals.sleepMin)?.score }));
   const vals = series.map((x) => x.value).filter(isNum);
   const st = loadState(L.state);
-  const Row = ({ label, weight, value, sub, to, testID }: { label: string; weight: string; value: string; sub?: string; to: string; testID: string }) => (
-    <Pressable testID={testID} accessibilityRole="button" onPress={() => router.push(to as never)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+  const Row = ({ label, weight, value, sub }: { label: string; weight: string; value: string; sub?: string }) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <View style={{ flex: 1 }}>
         <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>{label}</Text>
         {!!sub && <PlainText style={{ fontSize: 12, color: colors.muted }}>{sub}</PlainText>}
       </View>
       <PlainText style={{ fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</PlainText>
       <PlainText style={{ width: 40, textAlign: 'right', fontSize: 12, color: colors.muted }}>{weight}</PlainText>
-      <Ionicons name="chevron-forward" size={14} color={colors.muted} />
-    </Pressable>
+    </View>
   );
   return (
     <Screen>
@@ -500,19 +456,13 @@ function ReadinessMetric() {
           {!r && <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Sync a night of sleep, HRV or resting heart rate to get your readiness.</Text>}
         </HCard>
 
-        <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
-        <HCard>
-          <PeriodChart key={`ready-${range}`} data={series} color={MC.hrv} unit="" domain={[0, 100]} ticks={[50, 75]} />
-          <MinAvgMax min={vals.length ? fmtNum(Math.min(...vals)) : undefined} avg={vals.length ? fmtNum(mean(vals) ?? 0) : undefined} max={vals.length ? fmtNum(Math.max(...vals)) : undefined} />
-        </HCard>
-
         {r && (
           <>
             <HTitle title="Where it comes from" />
             <HCard>
-              <Row testID="ready-from-sleep" to="/health/sleep" label={tr('Sleep score')} weight="45%" value={ss != null ? fmtNum(ss) : '–'} sub={day?.sleepMin != null ? fmtSleep(day.sleepMin) : undefined} />
-              <Row testID="ready-from-hrv" to="/health/metric?id=hrv" label={tr('HRV')} weight="35%" value={day?.hrv != null ? `${fmtNum(day.hrv)} ms` : '–'} sub={r.hrvBase != null ? `${tr('avg')} ${fmtNum(r.hrvBase)} ms` : undefined} />
-              <Row testID="ready-from-rhr" to="/health/metric?id=rhr" label={tr('Resting HR')} weight="20%" value={day?.restingHr != null ? `${fmtNum(day.restingHr)} bpm` : '–'} sub={r.rhrBase != null ? `${tr('avg')} ${fmtNum(r.rhrBase)} bpm` : undefined} />
+              <Row label={tr('Sleep score')} weight="45%" value={ss != null ? fmtNum(ss) : '–'} sub={day?.sleepMin != null ? fmtSleep(day.sleepMin) : undefined} />
+              <Row label={tr('HRV')} weight="35%" value={day?.hrv != null ? `${fmtNum(day.hrv)} ms` : '–'} sub={r.hrvBase != null ? `${tr('avg')} ${fmtNum(r.hrvBase)} ms` : undefined} />
+              <Row label={tr('Resting HR')} weight="20%" value={day?.restingHr != null ? `${fmtNum(day.restingHr)} bpm` : '–'} sub={r.rhrBase != null ? `${tr('avg')} ${fmtNum(r.rhrBase)} bpm` : undefined} />
             </HCard>
           </>
         )}
@@ -527,16 +477,23 @@ function ReadinessMetric() {
                 <Text style={{ fontSize: 12, color: st.color }}>{st.label}</Text>
               </View>
               <PlainText style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{L.ratio != null ? `${fmtNum(L.ratio, 1)}×` : `${fmtNum(L.acute)} ${tr('sets')}`}</PlainText>
-              <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+              <Ionicons name="chevron-forward" size={14} color={colors.faint} />
             </View>
           </HCard>
         </Pressable>
 
-        <AboutCard note="Our own estimate, not a medical device." texts={[
-          "Readiness mixes last night's sleep (45%), your HRV (35%) and resting heart rate (20%), each against your own 14-day average.",
-          'The advice also looks at your training load: after a big jump in sets it suggests going light even if you slept well.',
-        ]} />
-        <Related ids={['hrv', 'rhr', 'sleep', 'load']} replace />
+        <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
+        <HCard>
+          <PeriodChart key={`ready-${range}`} data={series} color={MC.hrv} unit="" domain={[0, 100]} ticks={[50, 75]} />
+          <MinAvgMax min={vals.length ? fmtNum(Math.min(...vals)) : undefined} avg={vals.length ? fmtNum(mean(vals) ?? 0) : undefined} max={vals.length ? fmtNum(Math.max(...vals)) : undefined} />
+        </HCard>
+
+        <HTitle title="About" />
+        <HCard>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Readiness mixes last night's sleep (45%), your HRV (35%) and resting heart rate (20%), each against your own 14-day average.</Text>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>The advice also looks at your training load: after a big jump in sets it suggests going light even if you slept well.</Text>
+          <Text style={{ fontSize: 11, lineHeight: 16, color: colors.muted }}>Our own estimate, not a medical device.</Text>
+        </HCard>
       </ScrollView>
     </Screen>
   );
@@ -616,11 +573,12 @@ function LoadMetric() {
           </>
         )}
 
-        <AboutCard note="Our own estimate, not a medical device." texts={[
-          "Load counts the working sets of the workouts you log in Reps (warm-ups don't count), this week against the average of the 4 weeks before.",
-          'Between 0.8× and 1.3× your normal is where you get stronger. A jump above that is when injuries and fatigue pile up: raise the load gradually.',
-        ]} />
-        <Related ids={['readiness', 'activeCal', 'active']} replace />
+        <HTitle title="About" />
+        <HCard>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Load counts the working sets of the workouts you log in Reps (warm-ups don't count), this week against the average of the 4 weeks before.</Text>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Between 0.8× and 1.3× your normal is where you get stronger. A jump above that is when injuries and fatigue pile up: raise the load gradually.</Text>
+          <Text style={{ fontSize: 11, lineHeight: 16, color: colors.muted }}>Our own estimate, not a medical device.</Text>
+        </HCard>
       </ScrollView>
     </Screen>
   );
@@ -708,11 +666,12 @@ function BpMetric() {
           {inRange.length > 0 && <PlainText style={{ fontSize: 12, color: colors.muted }}>{inRange.length} {tr('Readings').toLowerCase()}</PlainText>}
         </HCard>
 
-        <AboutCard note={null} footer={<BpNotice />} texts={[
-          'Systolic is the pressure when the heart beats; diastolic, between beats.',
-          'Measure sitting and at rest, at the same times of day, and look at the trend, not one reading.',
-        ]} />
-        <Related ids={['rhr', 'hr', 'stress']} replace />
+        <HTitle title="About" />
+        <HCard>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Systolic is the pressure when the heart beats; diastolic, between beats.</Text>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Measure sitting and at rest, at the same times of day, and look at the trend, not one reading.</Text>
+          <BpNotice />
+        </HCard>
       </ScrollView>
     </Screen>
   );
@@ -794,7 +753,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
               <Text style={{ fontSize: 12, color: colors.muted }}>vs 30-day avg</Text>
             </View>
           )}
-          {!isNum(v) && <EmptyCard bare icon={m.icon} color={m.color} text="No data from your watch yet." />}
+          {!isNum(v) && <Text style={{ color: colors.muted }}>No data from your watch yet.</Text>}
           {m.extraTop && m.extra?.({ h, range })}
         </HCard>
 
@@ -815,8 +774,14 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
 
         {!m.extraTop && m.extra?.({ h, range })}
 
-        <AboutCard texts={m.about} />
-        <Related ids={m.related} replace />
+        <HTitle title="About" />
+        <HCard>
+          {m.about.map((t) => <Text key={t} style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>{t}</Text>)}
+          <Text style={{ fontSize: 11, color: colors.muted }}>Not a medical device. Talk to a doctor about concerns.</Text>
+        </HCard>
+
+        <RelatedChips items={m.related.map((r) => ({ id: r, title: tr(METRICS[r].title), icon: METRICS[r].icon, color: METRICS[r].color }))}
+          onPick={(r) => router.replace({ pathname: '/health/metric', params: { id: r } } as never)} />
       </ScrollView>
     </Screen>
   );
