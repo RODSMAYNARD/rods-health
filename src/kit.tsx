@@ -693,7 +693,13 @@ export function ZoomReset({ text, onPress }: { text: string; onPress: () => void
 
 /** Curva do dia inteiro (00:00 a 24:00), ex.: batimentos de hoje: eixo de valores à esquerda, área suave com degradê,
  * média tracejada com rótulo, toque mostra o valor e a hora, pinça amplia (como no Sono). Abaixo: menor, média e maior. */
-export function DayChart({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain, mark }: {
+/** Gráfico do dia: recomeça (zoom, toque) quando muda o dia ou a janela, senão ficava preso na janela do dia anterior. */
+export function DayChart(props: Parameters<typeof DayChartBody>[0]) {
+  const d0 = new Date(props.points[0]?.t ?? Date.now()); d0.setHours(0, 0, 0, 0);
+  return <DayChartBody key={`${props.span?.[0] ?? d0.getTime()}-${props.span?.[1] ?? ''}`} {...props} />;
+}
+
+function DayChartBody({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain, mark }: {
   points: { t: number; v: number }[]; color: string; height?: number; unit?: string;
   /** Janela do eixo [início, fim] (padrão: o dia todo, 00 a 24 h). Ex.: a noite, deitar → acordar. */ span?: [number, number]; resetLabel?: string;
   /** false = sem a faixa Mais baixo / Média / Mais alto embaixo. */ stats?: boolean;

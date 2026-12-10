@@ -233,7 +233,7 @@ export default function Heart() {
                   </Text>
                 )}
               </View>
-              {pts.length > 0 ? <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
+              {pts.length > 0 ? <DayChart key={ref} points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
               : <MinAvgMax min={isNum(minHr) ? fmtNum(minHr) : undefined} avg={isNum(avgHrToday) ? fmtNum(avgHrToday) : undefined} max={isNum(maxHrToday) ? fmtNum(maxHrToday) : undefined} unit="bpm" />}
             </HCard>
 
@@ -242,7 +242,7 @@ export default function Heart() {
             <HTitle title="Heart rate zones" />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>Time in each zone today</Text>
+                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>{isToday ? 'Time in each zone today' : 'Time in each zone this day'}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>
                   {fmtMin(zoneTotal)} {tr('total')}
                 </Text>
