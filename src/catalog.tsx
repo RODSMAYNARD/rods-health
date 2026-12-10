@@ -420,8 +420,8 @@ export const hasDataFor = (m: MetricDef, c: Ctx) => !m.build(c).noData || m.spec
  */
 export const DEFAULT_DASH: { m: string; v: number }[] = [
   ['sleep', 2], ['stress', 2],
-  ['hrv', 2], ['rhr', 2],
-  ['heart', 2], ['spo2', 2],
+  ['heart', 2], ['hrv', 2],
+  ['rhr', 2], ['spo2', 2],
   ['load', 2], ['vo2', 2],
   ['bp', 2],
 ].map(([m, v]) => ({ m: m as string, v: v as number }));

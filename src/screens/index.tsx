@@ -159,11 +159,11 @@ export default function HealthHome() {
   // Dado novo que chegar depois não entra sozinho (os cards não mudam de lugar); a pessoa adiciona em Adicionar widget.
   // Espera 8 s para o estresse da pulseira e a pressão chegarem. Exemplo (MOCK) nunca grava.
   const firstList = useRef<WItem[] | null>(null);
-  // Painel novo (essencial; v3 = estresse ao lado do sono, sem peso e gordura) aplicado UMA vez também a quem já tinha painel salvo (Rod, 2026-12-10)
+  // Painel novo (essencial; v4 = estresse ao lado do sono, FC em 3º, sem peso e gordura) aplicado UMA vez também a quem já tinha painel salvo (Rod, 2026-12-10)
   useEffect(() => {
-    if (h.layout.dashV === 3) return;
+    if (h.layout.dashV === 4) return;
     setDash(undefined);
-    setLayout({ order: [], hidden: [], tileOrder: [], tileHidden: [], dashV: 3 });
+    setLayout({ order: [], hidden: [], tileOrder: [], tileHidden: [], dashV: 4 });
   }, [h.layout.dashV]);
   useEffect(() => {
     if (h.dash || h.isSample || !h.hasData || !h.syncedAt || arranging) return;
