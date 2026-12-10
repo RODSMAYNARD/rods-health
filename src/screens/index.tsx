@@ -155,6 +155,15 @@ export default function HealthHome() {
   const stress = useStress(h.isSample);
   useEffect(() => { let on = true; readBloodPressure().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
   const saved = dashboardOf(h);
+  // Painel decidido UMA vez (Rod, 2026-12-10): depois da 1ª sincronização com dado real, o que apareceu fica salvo.
+  // Dado novo que chegar depois não entra sozinho (os cards não mudam de lugar); a pessoa adiciona em Adicionar widget.
+  // Espera 8 s para o estresse da pulseira e a pressão chegarem. Exemplo (MOCK) nunca grava.
+  const firstList = useRef<WItem[] | null>(null);
+  useEffect(() => {
+    if (h.dash || h.isSample || !h.hasData || !h.syncedAt || arranging) return;
+    const t = setTimeout(() => { if (firstList.current) { setDash(firstList.current as DashItem[]); setLayout({ order: [UNIFIED] }); } }, 8000);
+    return () => clearTimeout(t);
+  }, [h.dash, h.isSample, h.hasData, h.syncedAt, arranging]);
   const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
   const startEdit = () => { setMenu(false); setDraft(saved); };
   const finishEdit = () => { if (draft) { setDash(draft); setLayout({ order: [UNIFIED] }); } setDraft(null); };
@@ -263,6 +272,7 @@ export default function HealthHome() {
     return withData.get(w.m)!;
   };
   const list = ((draft ?? saved) as WItem[]).filter(shows);
+  if (!draft) firstList.current = list;
 
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)
   const rings: { id: string; icon: IconName; color: string; v?: number; goal: number; unit?: string }[] = [
