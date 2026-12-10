@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { ZONE_COLORS, LEVEL_COLORS, Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
+import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
@@ -107,16 +107,6 @@ function vo2Band(v: number) {
   return v < 35 ? 0 : v < 42 ? 1 : v < 50 ? 2 : v <= 55 ? 3 : 4;
 }
 
-/** Número grande + unidade pequena em Texts separados (na web o adjustsFontSizeToFit não encolhe nada). */
-function BigNum({ value, unit, size = 28 }: { value: string; unit?: string; size?: number }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: size, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
-      {!!unit && <Text numberOfLines={1} style={{ fontSize: 14, color: colors.muted }}>{unit}</Text>}
-    </View>
-  );
-}
-
 /** Hoje (ou a leitura mais recente) ao lado da média de 30 dias, como no Eight Sleep; a seta compara os dois. */
 function TodayVsAvg({ date, value, avg, unit, higherIsBetter, testID }: {
   date: string; value: number; avg?: number; unit: string; higherIsBetter: boolean; testID?: string;
@@ -126,7 +116,7 @@ function TodayVsAvg({ date, value, avg, unit, higherIsBetter, testID }: {
     <View testID={testID} style={{ flexDirection: 'row', gap: 12 }}>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{dayLabel(date)}</Text>
-        <BigNum value={fmtNum(value)} unit={unit} />
+        <BigNum size="summary" value={fmtNum(value)} unit={unit} />
         {diff != null && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Delta diff={diff} unit={` ${unit}`} higherIsBetter={higherIsBetter} />
@@ -137,7 +127,7 @@ function TodayVsAvg({ date, value, avg, unit, higherIsBetter, testID }: {
       <View style={{ width: 1, backgroundColor: colors.border }} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>30-day average</Text>
-        <BigNum value={fmtNum(avg)} unit={avg != null ? unit : undefined} />
+        <BigNum size="summary" value={fmtNum(avg)} unit={avg != null ? unit : undefined} />
       </View>
     </View>
   );
@@ -148,20 +138,7 @@ function MetricHead({ date, value, unit }: { date: string; value: string; unit: 
   return (
     <View style={{ gap: 2 }}>
       <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{date}</Text>
-      <BigNum value={value} unit={unit} size={30} />
-    </View>
-  );
-}
-
-/** Coluna Mín./Média/Máx. */
-function StatCol({ label, value, color }: { label: string; value: number | undefined; color?: string }) {
-  return (
-    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 20, fontWeight: '800', color: color ?? colors.text, fontVariant: ['tabular-nums'] }}>{fmtNum(value)}</Text>
-        {isNum(value) && <Text style={{ fontSize: 12, color: colors.muted }}>bpm</Text>}
-      </View>
-      <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{label}</Text>
+      <BigNum size="summary" value={value} unit={unit} />
     </View>
   );
 }
@@ -260,11 +237,7 @@ export default function Heart() {
                 )}
               </View>
               {pts.length > 0 && <DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" />}
-              <View style={{ flexDirection: 'row', gap: 10, paddingTop: 4 }}>
-                <StatCol label="Min" value={minHr} />
-                <StatCol label="Avg" value={avgHrToday} />
-                <StatCol label="Max" value={maxHrToday} color={MC.heart} />
-              </View>
+              <MinAvgMax min={isNum(minHr) ? fmtNum(minHr) : undefined} avg={isNum(avgHrToday) ? fmtNum(avgHrToday) : undefined} max={isNum(maxHrToday) ? fmtNum(maxHrToday) : undefined} unit="bpm" />
             </HCard>
 
             {pts.length > 0 && (

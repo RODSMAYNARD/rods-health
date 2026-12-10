@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { ActivityPanel, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
+import { ActivityPanel, BigNum, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
 import { Text } from '../host';
 import { Btn, Empty, Header, Screen } from '../host';
 import { toDisplayDist } from '../host';
@@ -208,8 +208,7 @@ export default function Activity() {
               <View testID="activity-steps-day" style={{ gap: 2 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-                    <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 28, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtN(stepsNow)}</Text>
-                    <Text numberOfLines={1} style={{ fontSize: 13, color: colors.muted }}>steps</Text>
+                    <BigNum size="summary" value={fmtN(stepsNow)} unit={tr('steps')} />
                   </View>
                   {stepsPct != null && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

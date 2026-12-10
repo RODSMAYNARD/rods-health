@@ -24,7 +24,8 @@ export const MC = {
   stress: '#22C55E', pai: '#1E6BF0', water: '#0EA5E9', bodyGood: '#22C55E', hydration: '#29B6F6', distanceGoal: '#F0A23A', healthApp: '#FF2D55',
 } as const;
 /** Status de uma leitura: dentro do normal / fora no sentido ruim. */
-export const STATUS_COLOR = { ok: '#22C55E', warn: '#F59E0B' } as const;
+/** Cor de status ÚNICA (Rod, 2026-12-09): ok / atenção / ruim vêm do tema, as mesmas do Delta, da Prontidão e dos widgets. Lidas na hora (tema claro/escuro). */
+export const STATUS_COLOR = { get ok() { return colors.success; }, get warn() { return colors.warn; }, get bad() { return colors.danger; } };
 /** Escala de 5 níveis (Baixo → Excelente), ex.: VO₂ máx. */
 export const LEVEL_COLORS = ['#FF453A', '#FF9F0A', '#FFD60A', '#30D158', '#0A84FF'] as const;
 /** Zonas de FC 1 a 5. */
@@ -187,6 +188,49 @@ export function RangeTabs<T extends string>({ value, onChange, options }: { valu
         <Pressable key={o.id} onPress={() => onChange(o.id)} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: radius.sm, backgroundColor: o.id === value ? colors.bg : 'transparent' }}>
           <Text style={{ fontSize: 13, fontWeight: o.id === value ? '700' : '500', color: o.id === value ? colors.text : colors.muted }}>{o.label}</Text>
         </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Número grande do topo das telas (peça única, Rod 2026-12-09): 34 nas telas de uma métrica, 28 nas telas que juntam várias
+ * (Sono, Coração, Atividade). Peso 800, unidade 14 em cinza ao lado.
+ */
+export function BigNum({ value, unit, size = 'detail', color }: { value: string; unit?: string; size?: 'detail' | 'summary'; color?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+      <PlainText numberOfLines={1} style={{ fontSize: size === 'detail' ? 34 : 28, fontWeight: '800', color: color ?? colors.text, fontVariant: ['tabular-nums'] }}>{value}</PlainText>
+      {!!unit && <Text numberOfLines={1} style={{ fontSize: 14, color: colors.muted }}>{unit}</Text>}
+    </View>
+  );
+}
+
+/** Rótulo em cima, valor 18/800 e complemento curto ao lado (ex.: Prontidão 72 · Treine normalmente). */
+export function LabeledValue({ label, value, unit }: { label: string; value?: string; unit: string }) {
+  return (
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
+        <PlainText numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value ?? '–'}</PlainText>
+        {!!value && !!unit && <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>{unit}</Text>}
+      </View>
+    </View>
+  );
+}
+
+/** Mín. · Média · Máx. (peça única do dia, da noite e do período, sempre nesta ordem). Valores já formatados; sem dado = "–". */
+export function MinAvgMax({ min, avg, max, unit = '', testID }: { min?: string; avg?: string; max?: string; unit?: string; testID?: string }) {
+  return (
+    <View testID={testID} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
+      {([['arrow-down', 'Min', min], ['pulse', 'Average', avg], ['arrow-up', 'Max', max]] as const).map(([ic, l, v], i) => (
+        <View key={l} style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 2, borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.border }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Ionicons name={ic} size={12} color={colors.muted} />
+            <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{l}</Text>
+          </View>
+          <PlainText numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{v ?? '–'}{v != null && unit ? ` ${unit}` : ''}</PlainText>
+        </View>
       ))}
     </View>
   );
@@ -681,17 +725,7 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
           <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, X(t) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t === b ? b - 60000 : t).replace('23:59', '24:00')}</PlainText>
         ))}
       </View>
-      {stats && <View testID="daychart-stats" style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
-        {([['arrow-down', 'Lowest', stat.min], ['pulse', 'Average', stat.avg], ['arrow-up', 'Highest', stat.max]] as const).map(([ic, l, v], i) => (
-          <View key={l} style={{ flex: 1, alignItems: 'center', gap: 2, borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.border }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Ionicons name={ic} size={12} color={colors.muted} />
-              <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{tr(l)}</Text>
-            </View>
-            <PlainText numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{fmtNum(v)} {unit}</PlainText>
-          </View>
-        ))}
-      </View>}
+      {stats && <MinAvgMax testID="daychart-stats" min={fmtNum(stat.min)} avg={fmtNum(stat.avg)} max={fmtNum(stat.max)} unit={unit} />}
     </View>
   );
 }

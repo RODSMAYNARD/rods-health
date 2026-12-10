@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
+import { BigNum, DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
 import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
@@ -204,7 +204,7 @@ export default function SleepScreen() {
             <RangeTabs<'time' | 'score'> value={trend} onChange={setTrend} options={[{ id: 'time', label: 'Time' }, { id: 'score', label: 'Score' }]} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-            {trend === 'time' ? <BigDuration min={avgSleep} /> : <Text style={{ fontSize: 28, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{avgScore != null ? fmtNum(avgScore) : '–'}</Text>}
+            {trend === 'time' ? <BigDuration min={avgSleep} /> : <BigNum size="summary" value={avgScore != null ? fmtNum(avgScore) : '–'} />}
             <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>{trend === 'time' ? `${tr('average')} · ${tr('goal')} ${fmtSleep(goal)}` : `${tr('average')} · ${tr('typical range')} 70–85`}</Text>
           </View>
           {trend === 'time'
@@ -321,7 +321,7 @@ function NightHero({ night, goal, days }: { night: DayHealth; goal: number; days
     <HCard>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <Ring value={(score ?? 0) / 100} size={112} stroke={11} color={MC.sleep}>
-          <Text style={{ fontSize: 30, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{score ?? '–'}</Text>
+          <Text style={{ fontSize: 28, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{score ?? '–'}</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11, color: colors.muted, maxWidth: 84 }}>Sleep</Text>
         </Ring>
         {/* Veredito no topo (Rod, 2026-12-09); meta e comparação numa linha só */}

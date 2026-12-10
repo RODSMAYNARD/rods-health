@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { BigNum, LabeledValue, MinAvgMax, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Btn, Header, PlainText, Screen, Text } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
@@ -380,27 +380,6 @@ function Vo2Scale({ v }: { v: number }) {
   );
 }
 
-function BigNum({ value, unit }: { value: string; unit?: string }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-      <PlainText numberOfLines={1} style={{ fontSize: 34, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</PlainText>
-      {!!unit && <Text numberOfLines={1} style={{ fontSize: 14, color: colors.muted }}>{unit}</Text>}
-    </View>
-  );
-}
-
-function Stat({ label, value, unit }: { label: string; value?: string; unit: string }) {
-  return (
-    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-        <PlainText numberOfLines={1} style={{ fontSize: 18, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value ?? '–'}</PlainText>
-        {!!value && !!unit && <Text style={{ fontSize: 11, color: colors.muted }}>{unit}</Text>}
-      </View>
-    </View>
-  );
-}
-
 export default function MetricDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   return id === 'bp' ? <BpMetric /> : id === 'load' ? <LoadMetric /> : id === 'readiness' ? <ReadinessMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
@@ -506,11 +485,7 @@ function ReadinessMetric() {
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
         <HCard>
           <PeriodChart key={`ready-${range}`} data={series} color={MC.hrv} unit="" domain={[0, 100]} ticks={[50, 75]} />
-          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-            <Stat label="Average" value={vals.length ? fmtNum(mean(vals) ?? 0) : undefined} unit="" />
-            <Stat label="Min" value={vals.length ? fmtNum(Math.min(...vals)) : undefined} unit="" />
-            <Stat label="Max" value={vals.length ? fmtNum(Math.max(...vals)) : undefined} unit="" />
-          </View>
+          <MinAvgMax min={vals.length ? fmtNum(Math.min(...vals)) : undefined} avg={vals.length ? fmtNum(mean(vals) ?? 0) : undefined} max={vals.length ? fmtNum(Math.max(...vals)) : undefined} />
         </HCard>
 
         <HTitle title="About" />
@@ -571,9 +546,9 @@ function LoadMetric() {
           )}
           <View style={{ flexDirection: 'row', gap: 10, ...(adv ? { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 } : null) }}>
             <Pressable style={{ flex: 1 }} onPress={() => router.push({ pathname: '/health/metric', params: { id: 'readiness' } } as never)} testID="load-readiness">
-              <Stat label="Readiness" value={ready ? fmtNum(ready.score) : undefined} unit={advKey ? tr(ADVICE_LABEL[advKey]) : ''} />
+              <LabeledValue label="Readiness" value={ready ? fmtNum(ready.score) : undefined} unit={advKey ? tr(ADVICE_LABEL[advKey]) : ''} />
             </Pressable>
-            <Stat label="Load" value={L.ratio != null ? `${fmtNum(L.ratio, 1)}×` : undefined} unit={tr(st.label)} />
+            <LabeledValue label="Load" value={L.ratio != null ? `${fmtNum(L.ratio, 1)}×` : undefined} unit={tr(st.label)} />
           </View>
         </HCard>
 
@@ -684,11 +659,10 @@ function BpMetric() {
         <HCard>
           <PeriodChart key={`bp-${range}`} data={days.map((d) => ({ label: shortDate(d.date), value: d.diastolic }))} color={MC.bpDia} label="Diastolic"
             lines={[{ label: 'Systolic', color: MC.bpSys, values: days.map((d) => d.systolic) }]} unit="mmHg" />
-          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-            <Stat label="Average" value={avgS != null && avgD != null ? `${fmtNum(avgS)}/${fmtNum(avgD)}` : undefined} unit="mmHg" />
-            <Stat label="Min" value={inRange.length ? `${Math.min(...inRange.map((r) => r.systolic))}/${Math.min(...inRange.map((r) => r.diastolic))}` : undefined} unit="mmHg" />
-            <Stat label="Max" value={inRange.length ? `${Math.max(...inRange.map((r) => r.systolic))}/${Math.max(...inRange.map((r) => r.diastolic))}` : undefined} unit="mmHg" />
-          </View>
+          <MinAvgMax unit="mmHg"
+            min={inRange.length ? `${Math.min(...inRange.map((r) => r.systolic))}/${Math.min(...inRange.map((r) => r.diastolic))}` : undefined}
+            avg={avgS != null && avgD != null ? `${fmtNum(avgS)}/${fmtNum(avgD)}` : undefined}
+            max={inRange.length ? `${Math.max(...inRange.map((r) => r.systolic))}/${Math.max(...inRange.map((r) => r.diastolic))}` : undefined} />
           {inRange.length > 0 && <PlainText style={{ fontSize: 12, color: colors.muted }}>{inRange.length} {tr('Readings').toLowerCase()}</PlainText>}
         </HCard>
 
@@ -789,11 +763,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
             { label: 'Lowest', color: MC.hrMin, values: keys.map((k) => byDate.get(k)?.minHr) },
             { label: 'Highest', color: MC.hrMax, values: keys.map((k) => byDate.get(k)?.maxHr) },
           ] : undefined} band={band} unit={m.unit ? tr(m.unit) : m.unit} dec={m.dec} connect={m.sparse} domain={m.domain} kind={m.bars ? 'bar' : 'line'} ticks={m.bars?.ticks ?? m.ticks} bandNote={m.fixedBand ? null : undefined} />
-          <View style={{ flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-            <Stat label="Average" value={fmt(pAvg)} unit={m.unit} />
-            <Stat label="Min" value={lowHi[0] != null ? fmt(lowHi[0]) : undefined} unit={m.unit} />
-            <Stat label="Max" value={lowHi[1] != null ? fmt(lowHi[1]) : undefined} unit={m.unit} />
-          </View>
+          <MinAvgMax unit={m.unit ? tr(m.unit) : ''} min={lowHi[0] != null ? fmt(lowHi[0]) : undefined} avg={fmt(pAvg)} max={lowHi[1] != null ? fmt(lowHi[1]) : undefined} />
           {pAvg != null && prevAvg != null && rd(pAvg - prevAvg) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Delta diff={rd(pAvg - prevAvg)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.neutral ? null : m.better ?? true} digits={m.dec ?? 0} />

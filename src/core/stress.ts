@@ -4,12 +4,12 @@ import { dayKey } from './time';
 export type StressDay = { date: string; values: number[] };
 
 export const SLOT_MIN = 30;
-/** Mesmos limites e cores que o Gadgetbridge usa para esta família de pulseira. */
+/** Mesmos limites que o Gadgetbridge usa para esta família de pulseira. "Alto" em vermelho claro (o vinho do Gadgetbridge some no tema escuro: contraste 1,7). */
 export const STRESS_STATES = [
   { label: 'Relaxed', min: 1, color: '#42A5F5' },
   { label: 'Mild', min: 30, color: '#4CAF33' },
   { label: 'Moderate stress', min: 60, color: '#FFA726' },
-  { label: 'High', min: 80, color: '#8B0000' },
+  { label: 'High', min: 80, color: '#FF453A' },
 ] as const;
 export const UNKNOWN_COLOR = '#5A585C';
 

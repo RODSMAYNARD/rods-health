@@ -35,3 +35,15 @@ test('barras do kit têm o canto arredondado do design (rx ou caminho com curva)
   for (const b of bars) assert.match(b, /rx=/, `Barra sem canto arredondado: ${b.slice(0, 80)}`);
   if (/parts/.test(chart)) assert.ok(chart.includes('Q${bx},${top}'), 'Barra empilhada sem canto arredondado no topo');
 });
+
+test('número grande e Mín./Média/Máx. vêm do kit (BigNum, MinAvgMax), nunca de peça local', () => {
+  for (const f of screens) {
+    const src = read(f);
+    assert.ok(!/function (BigNum|Stat|StatCol)\(/.test(src), `${f}: peça local de número; use BigNum/MinAvgMax do kit`);
+  }
+});
+
+test('cor de status vem do tema (STATUS_COLOR = colors.success/warn/danger)', () => {
+  const kit = readFileSync(join(SRC, 'kit.tsx'), 'utf8');
+  assert.match(kit, /STATUS_COLOR = \{ get ok\(\) \{ return colors\.success; \}/);
+});

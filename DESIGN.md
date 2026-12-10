@@ -9,15 +9,17 @@ Regra única: **tela monta peças do `src/kit.tsx`**. Peça nova ou variação v
 - `HCard`: cartão, fundo `colors.surface`, `radius.lg`, padding 14, gap 10. Sem borda nem sombra.
 
 ## Tipografia
-- Número principal: 28–34, peso 800, `tabular-nums`; unidade ao lado em 13–16, `colors.muted`.
-- Texto de cartão 13–14; legenda e eixos 11–12 em `colors.muted`.
+- Número principal = `BigNum` do kit: 34 (`size="detail"`, telas de uma métrica) ou 28 (`size="summary"`, Sono, Coração, Atividade, Hoje), peso 800, unidade 14 em `colors.muted`. Número dentro de anel: 28.
+- Mín. · Média · Máx. = `MinAvgMax` do kit, sempre nesta ordem (dia, noite e período).
+- Widgets do painel (exceção decidida pelo Rod em 2026-12-09): número fixo 25 / peso 600 no arco de 120 px; status 13 / 600.
+- Texto de cartão 13–14; legenda e eixos 11–12 em `colors.muted`. Texto pequeno nunca em `colors.faint` (contraste abaixo de 4,5).
 - Todo texto por `Text` (traduz) ou `PlainText` (números, datas). String nova = entrada em `pt.ts`.
 
 ## Cores (só do kit)
 - Por métrica: `MC` (sono, estágios, coração, VFC, passos, FC mín/média/máx, estresse…).
 - Estágios do sono: `STAGE_COLOR` (profundo, leve, REM, acordado).
 - Estados do estresse: `STRESS_STATES` (Relaxado, Suave, Moderado, Alto).
-- Status de leitura: `STATUS_COLOR.ok` / `.warn`. Escala de 5 níveis: `LEVEL_COLORS`. Zonas de FC: `ZONE_COLORS`.
+- Status de leitura: `STATUS_COLOR.ok` / `.warn` / `.bad` = `colors.success` / `.warn` / `.danger` do tema (fonte única, igual ao `Delta`). Escala de 5 níveis: `LEVEL_COLORS`. Zonas de FC: `ZONE_COLORS`.
 - Interface: `colors.text`, `colors.muted`, `colors.border`, `colors.surface`, `colors.primary` (tema claro/escuro).
 
 ## Gráficos

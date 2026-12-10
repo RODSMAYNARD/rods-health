@@ -61,9 +61,10 @@ const num = (x: unknown): x is number => typeof x === 'number' && isFinite(x);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : undefined);
 const dkey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const shortD = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
-const G = { green: '#22C55E', lime: '#A3D35C', amber: '#F59E0B', orange: '#F97316', red: '#EF4444', blue: '#38BDF8', purple: '#A855F7', deepRed: '#B91C1C' };
-const ZRYG: Zone[] = [{ to: 0.25, color: G.red }, { to: 0.5, color: G.amber }, { to: 0.75, color: G.lime }, { to: 1, color: G.green }];
-const ZSTRESS: Zone[] = [{ to: 0.25, color: G.blue }, { to: 0.5, color: G.green }, { to: 0.75, color: G.amber }, { to: 1, color: G.deepRed }];
+// Verde, âmbar e vermelho = as cores de status do tema (uma fonte só com STATUS_COLOR e o Delta); as outras são só da escala dos arcos
+const G = { get green() { return colors.success; }, lime: '#A3D35C', get amber() { return colors.warn; }, orange: '#F97316', get red() { return colors.danger; }, blue: '#38BDF8', purple: '#A855F7', deepRed: '#FF453A' };
+const ZRYG = (): Zone[] => [{ to: 0.25, color: G.red }, { to: 0.5, color: G.amber }, { to: 0.75, color: G.lime }, { to: 1, color: G.green }];
+const ZSTRESS = (): Zone[] => [{ to: 0.25, color: G.blue }, { to: 0.5, color: G.green }, { to: 0.75, color: G.amber }, { to: 1, color: G.deepRed }];
 
 function helpers(c: Ctx) {
   const byDate = new Map(c.days.map((d) => [d.date, d]));
@@ -180,9 +181,9 @@ export const METRICS: MetricDef[] = [
     bars.forEach((b) => { if (b != null) cnt[b < 25 ? 0 : b < 50 ? 1 : b < 75 ? 2 : 3] += 1; });
     const days = (k: number) => `${n(k)} ${tr(k === 1 ? 'day' : 'days')}`;
     const sc = [G.blue, G.green, G.amber, G.deepRed];
-    return { label: tr('Stress'), icon: 'happy-outline', color: G.green, value: n(v), frac: v != null ? v / 100 : undefined, zones: ZSTRESS,
+    return { label: tr('Stress'), icon: 'happy-outline', color: G.green, value: n(v), frac: v != null ? v / 100 : undefined, zones: ZSTRESS(),
       status: v != null ? { text: tr(stressName(v)), color: stressCol(v) } : undefined, sub: v == null ? tr('No data') : undefined, noData: v == null,
-      bar: { zones: ZSTRESS, at: v != null ? v / 100 : undefined }, series: { kind: 'bars', data: bars, labels: h.wl, colors: bars.map((b) => (b != null ? stressCol(b) : undefined)) },
+      bar: { zones: ZSTRESS(), at: v != null ? v / 100 : undefined }, series: { kind: 'bars', data: bars, labels: h.wl, colors: bars.map((b) => (b != null ? stressCol(b) : undefined)) },
       legend: [{ c: G.blue, l: tr('Relaxed'), v: days(cnt[0]) }, { c: G.green, l: tr('Balanced'), v: days(cnt[1]) }, { c: G.amber, l: tr('Moderate stress'), v: days(cnt[2]) }, { c: G.deepRed, l: tr('High stress'), v: days(cnt[3]) }],
       dist: cnt.map((k, i) => ({ v: k, color: sc[i] })), legendNote: tr('Last 7 days'), arcColor: v != null ? stressCol(v) : undefined,
       stats: [] };
