@@ -227,12 +227,12 @@ export const METRICS: MetricDef[] = [
     return { label: tr('Floors'), icon: 'trending-up', color: MC.floors, value: n(v), ...goalSpec(v, c.goals.floors, (x) => n(x)), noData: v == null,
       series: { kind: 'bars', data: h.w7((d) => d.floors), labels: h.wl, goal: c.goals.floors }, stats: [{ v: n(v), l: '' }] };
   } },
-  { id: 'sleep', label: 'Sleep', icon: 'moon', color: MC.sleep, to: '/health/sleep', build: (c) => {
+  { id: 'sleep', label: 'Sleep', icon: 'moon', color: '#1E9BF0', to: '/health/sleep', build: (c) => {
     const h = helpers(c), d = h.day, v = d?.sleepMin, sc = d ? sleepScore(d, c.goals.sleepMin) : null;
     const C = { deep: MC.deep, light: MC.light, rem: MC.rem, awake: MC.awake };
     const clock = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-    return { label: tr('Sleep'), icon: 'moon', color: MC.sleep, value: v != null ? fmtSleep(Math.round(v)).replace(/\s/g, '').replace('h', ':').replace('m', '') : '–', ...goalSpec(v, c.goals.sleepMin, (x) => fmtSleep(x)),
-      status: sc != null ? { text: `${tr('Score')} ${sc}`, color: MC.sleep } : undefined, noData: v == null,
+    return { label: tr('Sleep'), icon: 'moon', color: '#1E9BF0', value: v != null ? fmtSleep(Math.round(v)).replace(/\s/g, '').replace('h', ':').replace('m', '') : '–', ...goalSpec(v, c.goals.sleepMin, (x) => fmtSleep(x)),
+      status: sc != null ? { text: `${tr('Score')} ${sc}`, color: '#1E9BF0' } : undefined, noData: v == null,
       seg: d?.deepMin != null ? [{ v: d.deepMin ?? 0, color: C.deep }, { v: d.lightMin ?? 0, color: C.light }, { v: d.remMin ?? 0, color: C.rem }, { v: d.awakeMin ?? 0, color: C.awake }] : undefined,
       series: d?.stages?.length ? { kind: 'stages', segs: d.stages, labels: [clock(d.bedtime), clock(d.wakeTime)] } : { kind: 'bars', data: h.w7((x) => x.sleepMin), labels: h.wl, goal: c.goals.sleepMin },
       legend: [{ c: C.deep, l: tr('Deep'), v: fmtSleep(d?.deepMin ?? 0) }, { c: C.light, l: tr('Light'), v: fmtSleep(d?.lightMin ?? 0) }, { c: C.rem, l: tr('REM'), v: fmtSleep(d?.remMin ?? 0) }, { c: C.awake, l: tr('Awake'), v: fmtSleep(d?.awakeMin ?? 0) }],
