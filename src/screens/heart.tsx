@@ -7,6 +7,7 @@ import { AboutCard, BigNum, EmptyCard, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, Day
 import { Related } from './metric';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
+import { useDayHr } from '../nightData';
 import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
@@ -149,6 +150,8 @@ function Muted({ children }: { children: React.ReactNode }) {
 
 export default function Heart() {
   const h = useHealth();
+  // Curva do dia escolhido (qualquer dia; hoje = a que o app já guarda). Antes do retorno sem dados (regra dos hooks).
+  const dayHr = useDayHr(h.selDate, h.isSample, h.selDate === todayKey() && h.today?.date === todayKey() ? h.today.hr : undefined, h.days.find((d) => d.date === h.selDate)?.avgHr);
   const { profile } = useHealthProfile();
   const [range, setRange] = useState<Range>('7');
   const openConnect = () => router.push(routes.integrations);
@@ -173,7 +176,7 @@ export default function Heart() {
   const ref = h.selDate; // o dia escolhido na tela Hoje
   const isToday = ref === todayK;
   const dayRec = h.days.find((d) => d.date === ref);
-  const pts = isToday && h.today?.date === todayK ? h.today.hr : [];
+  const pts = (dayHr ?? []).map((p) => ({ t: p.t, bpm: p.v }));
   const bpms = pts.map((p) => p.bpm);
   const minHr = dayRec?.minHr ?? (bpms.length ? Math.min(...bpms) : undefined);
   const maxHrToday = dayRec?.maxHr ?? (bpms.length ? Math.max(...bpms) : undefined);

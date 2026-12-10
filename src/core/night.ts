@@ -62,6 +62,22 @@ export function summarizeResp(points: readonly Point[], startMs: number, endMs: 
   return { avg: Math.round((vs.reduce((s, x) => s + x, 0) / vs.length) * 10) / 10, min: Math.min(...vs), max: Math.max(...vs), points: ps };
 }
 
+/**
+ * FC de exemplo de um dia inteiro (5 em 5 min): baixa dormindo, sobe acordado, pico no treino das 18 h.
+ * Deslocada para a média bater com `avg` do dia (o número de cima = a linha). Sempre igual para o mesmo dia. `until` = hoje, para na hora de agora.
+ */
+export function sampleDayHr(s0: number, s1: number, avg: number, until = s1): Point[] {
+  let seed = Math.floor(s0 / 86400000) % 2147483647 || 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const raw: Point[] = [];
+  for (let t = s0; t < s1; t += 5 * 60000) {
+    const h = new Date(t).getHours() + new Date(t).getMinutes() / 60;
+    raw.push({ t, v: h < 7 ? 52 + rnd() * 6 : h >= 18 && h < 19 ? 125 + rnd() * 35 : 68 + rnd() * 20 });
+  }
+  const shift = avg - raw.reduce((a, p) => a + p.v, 0) / raw.length;
+  return raw.filter((p) => p.t <= until).map((p) => ({ t: p.t, v: Math.round(p.v + shift) }));
+}
+
 export function sampleNight(startMs: number, endMs: number): { hr: Point[]; spo2: Point[]; hrv: Point[]; resp: Point[] } {
   const hr: Point[] = [], spo2: Point[] = [], hrv: Point[] = [], resp: Point[] = [];
   for (let t = startMs, i = 0; t <= endMs; t += 10 * 60000, i++) resp.push({ t, v: Math.round((14.5 + 1.6 * Math.sin(i / 4) + 0.6 * Math.sin(i / 1.3)) * 10) / 10 });

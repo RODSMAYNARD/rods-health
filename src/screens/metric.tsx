@@ -18,7 +18,7 @@ import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
-import { useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
+import { useDayHr, useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
 import { nightLow, sampleHourly, type HourlyKind } from '../core/night';
 import { waterHours } from '../core/water';
 import { dayBounds } from '../core/time';
@@ -241,17 +241,7 @@ export const METRICS: Record<string, Metric> = {
     about: ['Your average heart rate across the day.', 'It rises with activity, heat, caffeine and stress, so look at the trend, not one day.'],
     related: ['rhr', 'hrv', 'vo2'],
     extraTop: true,
-    extra: ({ h }) => {
-      const pts = h.selDate === todayKey() && h.today?.date === todayKey() ? h.today.hr : [];
-      if (pts.length < 2) return null;
-      const last = pts[pts.length - 1];
-      return (
-        <>
-          <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
-          <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}</PlainText>
-        </>
-      );
-    },
+    extra: ({ h }) => <HrDay h={h} />,
   },
   vo2: {
     title: 'VO₂ max', icon: 'speedometer', color: MC.vo2, unit: 'ml/kg/min', dec: 1, better: true, sparse: true, extraTop: true,
@@ -318,6 +308,21 @@ function WaterDay({ h }: { h: ReturnType<typeof useHealth> }) {
       {hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: v }))} color={MC.hydration} kind="bar" unit="ml" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>{h.isSample ? 'No water logged this day.' : 'Log water with the buttons above to see it through the day.'}</Text>}
     </View>
+  );
+}
+
+/** FC ao longo do dia escolhido (qualquer dia, não só hoje). */
+function HrDay({ h }: { h: ReturnType<typeof useHealth> }) {
+  const isToday = h.selDate === todayKey();
+  const pts = useDayHr(h.selDate, h.isSample, isToday && h.today?.date === todayKey() ? h.today.hr : undefined, h.days.find((d) => d.date === h.selDate)?.avgHr);
+  if (pts === undefined) return <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>;
+  if (!pts || pts.length < 2) return <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send heart rate readings for this day.</Text>;
+  const last = pts[pts.length - 1];
+  return (
+    <>
+      <DayChart key={h.selDate} points={pts} color={MC.heart} unit="bpm" />
+      <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr(isToday ? 'Latest' : 'Last reading')} {fmtNum(last.v)} bpm · {fmtClock(last.t)}</PlainText>
+    </>
   );
 }
 
