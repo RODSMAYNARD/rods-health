@@ -323,7 +323,11 @@ export const METRICS: MetricDef[] = [
       value: L.ratio != null ? `${n(L.ratio, 1)}×` : n(L.acute), unit: L.ratio != null ? undefined : tr('sets'),
       noData: !(c.sessions ?? []).length, frac: L.ratio != null ? Math.min(1, L.ratio / 2) : undefined, zones,
       status: { text: tr(st[0]), color: st[1] }, sub: `${n(L.acute)} ${tr('sets this week')}`,
-      series: { kind: 'bars', data: L.weeks.slice(-8).map((w) => w.sets), labels: [] }, stats: [{ v: n(L.acute), l: tr('This week') }, { v: L.chronic != null ? n(L.chronic) : '–', l: tr('Normal') }] };
+      series: (() => {
+        // Barras = semanas: rótulos soltos (início da 1ª semana, do meio e "esta semana"), como 00 06 12 18 24 nos cards do dia.
+        const wk = L.weeks.slice(-8), dm = (t: number) => new Date(t - 6 * 86400000).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' });
+        return { kind: 'bars' as const, data: wk.map((w) => w.sets), spread: true, labels: wk.length ? [dm(wk[0].end), dm(wk[Math.floor(wk.length / 2)].end), tr('This week')] : [] };
+      })(), stats: [{ v: n(L.acute), l: tr('This week') }, { v: L.chronic != null ? n(L.chronic) : '–', l: tr('Normal') }] };
   } },
   // Sem fonte de dado no aparelho (precisam de balança inteligente, medidor de pressão ou relógio compatível): aparecem em "Sem dispositivo compatível".
   // Sem fonte de dado no aparelho ainda (balança inteligente ou relógio compatível): só o modo exemplo preenche; sem dado = "Sem dados".
