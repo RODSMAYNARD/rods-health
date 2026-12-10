@@ -71,10 +71,11 @@ export function dashboardOf(h0: { dash?: DashItem[]; days: DayHealth[]; layout: 
   const OLD: Record<string, string> = { avghr: 'heart', kcal: 'activeCal', move: 'activeCal', total: 'calories', fat: 'bodyfat', exercise: 'active' };
   const old = (ids?: string[]) => (ids ?? []).map((x) => OLD[x] ?? x);
   const hidden = old(h.layout.tileHidden);
-  const widgets = h.dash ?? (() => {
+  // Na tela Hoje só o 1º card do sono (Rod, 2026-12-10): a Nota do sono sai também de painéis já salvos
+  const widgets = (h.dash ?? (() => {
     const base = defaultWidgets(h.days).filter((w) => !hidden.includes(w.m));
     return applyOrder(base.map((w) => w.m), old(h.layout.tileOrder)).map((m) => base.find((w) => w.m === m)!).filter(Boolean);
-  })();
+  })()).filter((w) => w.m !== 'sleepScore');
   // Sinais vitais fora da tela Hoje (Rod, 2026-12-09), também para quem tinha na ordem antiga; continua em Adicionar widget
   return applyOrder(DEFAULT_CARDS, h.layout.order.filter((id) => id !== 'vitals'))
     .filter((id) => id === 'tiles' || !h.layout.hidden.includes(id))
