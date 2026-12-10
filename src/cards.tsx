@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import { Text } from './host';
-import { fmtSleep, readiness, useHealth, workoutHeartRate, type WorkoutHr } from './health';
+import { METRIC, type Ctx } from './catalog';
+import { fmtSleep, readiness, todayKey, useHealth, workoutHeartRate, type WorkoutHr } from './health';
+import { useStress } from './stressData';
 import { colors, radius } from './host';
 
 const scoreColor = (s: number) => (s >= 75 ? colors.success : s >= 50 ? colors.warn : colors.danger);
@@ -25,8 +27,16 @@ function Metric({ icon, label, value, color }: { icon: React.ComponentProps<type
 /** Cartão "Recovery" (Início/H2): só aparece com relógio/pulseira conectado e dados de hoje. */
 export function RecoveryCard({ style }: { style?: object }) {
   const h = useHealth();
+  const stress = useStress(h.isSample);
   if (!h.hasData) return null;
   const r = readiness(h.days, undefined, h.goals.sleepMin);
+  // Mesmos 4 primeiros cards da tela inicial da Saúde (Rod, 2026-12-10): Sono, Estresse, Frequência cardíaca, VFC,
+  // com os mesmos números e cores (calculados pelos próprios cards da Saúde)
+  const ctx = { days: h.days, today: h.today, goals: h.goals, sel: todayKey(), isToday: true, units: { weight: 'kg', distance: 'km' },
+    toDist: (m: number) => m / 1000, toWeight: (kg: number) => kg, stress: stress.days } as Ctx;
+  const spec = (id: string) => { try { return METRIC(id)?.build(ctx); } catch { return undefined; } };
+  const st = spec('stress'), hr = spec('heart');
+  const col = (id: string) => METRIC(id)?.color ?? colors.primary;
   const today = r?.today ?? h.days[h.days.length - 1];
   if (!today) return null;
   return (
@@ -45,12 +55,12 @@ export function RecoveryCard({ style }: { style?: object }) {
       </View>
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Metric icon="moon" label="Sleep" value={fmtSleep(today.sleepMin)} color="#8E7CF0" />
-          <Metric icon="heart" label="Resting HR" value={today.restingHr ? `${today.restingHr} bpm` : '–'} color={colors.danger} />
+          <Metric icon="moon" label="Sleep" value={fmtSleep(today.sleepMin)} color={col('sleep')} />
+          <Metric icon="happy-outline" label="Stress" value={st && !st.noData && st.value ? (st.status ? `${st.value} · ${st.status.text}` : st.value) : '–'} color={st?.color ?? col('stress')} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Metric icon="pulse" label="HRV" value={today.hrv ? `${today.hrv} ms` : '–'} color={colors.success} />
-          <Metric icon="footsteps" label="Steps" value={today.steps ? today.steps.toLocaleString() : '–'} color={colors.primary} />
+          <Metric icon="heart" label="Heart rate" value={hr && !hr.noData && hr.value ? `${hr.value} bpm` : '–'} color={hr?.color ?? col('heart')} />
+          <Metric icon="pulse" label="HRV" value={today.hrv ? `${today.hrv} ms` : '–'} color={col('hrv')} />
         </View>
       </View>
     </Pressable>
