@@ -184,13 +184,13 @@ const Big = ({ children, size = 34 }: { children: string; size?: number }) => (
   <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
 );
 /**
- * Número dentro do arco: peso 600 (não 800) e tamanho pela quantidade de caracteres, para caber no miolo do arco
- * (~68 px na escala 1) sem depender de encolher sozinho (a web não encolhe e cortava "10.000").
+ * Número dentro do arco: UM tamanho fixo em todos os cards (Rod, 2026-12-09), peso 600, sem encolher por card.
+ * 25 × escala = o maior em que o valor mais longo ("12.072" de passos) cabe no miolo do arco do card pequeno
+ * (arco de 120 px no card pequeno, escala 1; medido na moldura). Pressão usa duas linhas (119 / 80), no mesmo tamanho.
  */
-const ARC_INNER = 68;
-const arcFont = (text: string, max: number, k: number) => Math.min(max, ARC_INNER / (Math.max(1, text.length) * 0.6)) * k;
-const ArcNum = ({ children, max = 28, k = 1 }: { children: string; max?: number; k?: number }) => (
-  <Text numberOfLines={1} style={{ fontSize: arcFont(children, max, k), lineHeight: Math.round(arcFont(children, max, k) * 1.15), fontWeight: '600', letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
+const ARC_FONT = 25;
+const ArcNum = ({ children, k = 1 }: { children: string; k?: number }) => (
+  <Text numberOfLines={1} style={{ fontSize: ARC_FONT * k, lineHeight: Math.round(ARC_FONT * k * 1.15), fontWeight: '600', letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
 );
 const Unit = ({ children, size = 14 }: { children?: string; size?: number }) => (children ? <Text style={{ fontSize: size, color: colors.muted, fontWeight: '600' }}>{` ${children}`}</Text> : null);
 const Head = ({ s, short, onPress }: { s: WSpec; short?: boolean; onPress?: boolean }) => (
@@ -208,7 +208,7 @@ const Status = ({ s }: { s: WSpec }) =>
       <Dot c={s.status.color} />
       <Text numberOfLines={2} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text }}>{s.status.text}</Text>
     </View>
-  ) : s.sub ? <Text numberOfLines={2} style={{ fontSize: 13, color: colors.muted }}>{s.sub}</Text> : null;
+  ) : s.sub ? <Text numberOfLines={2} style={{ fontSize: 13, fontWeight: '600', color: colors.muted }}>{s.sub}</Text> : null;
 /** Linha pequena dos sinais vitais: "típico 53–65 · +3 vs média". */
 const VitalLine = ({ s }: { s: WSpec }) =>
   s.vital ? (
@@ -256,7 +256,8 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
       <View style={{ width: 120 * k, height: 100 * k }}>
         <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} size={k} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 20 * k, height: 60 * k, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ alignItems: 'center' }}><ArcNum k={k} max={s.value2 ? 22 : 28}>{s.value}</ArcNum>{s.value2 ? <ArcNum k={k} max={22}>{s.value2}</ArcNum> : null}</View>
+          {/* Pressão numa linha só (119/80), como os outros: em duas linhas o número subia sobre o arco */}
+          <ArcNum k={k}>{s.value2 ? `${s.value}/${s.value2}` : s.value}</ArcNum>
           {!!s.unit && <Text style={{ fontSize: 12, color: colors.muted, marginTop: -2 }}>{s.unit}</Text>}
         </View>
       </View>
@@ -314,7 +315,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
   // 2 = card médio do painel, compacto (Rod, 2026-12-09): medidor menor, menos espaço e gráfico mais baixo
   if (variant === 2) return wrap(<>
     <Head s={s} short onPress={!!onPress} />
-    {center(undefined, 0.82)}
+    {center(undefined, 1)}
     <Status s={s} />
     <VitalLine s={s} />
     {/* Gráfico preso ao pé do card: com a dupla na mesma altura, os gráficos ficam alinhados */}
