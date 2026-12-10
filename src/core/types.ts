@@ -28,7 +28,7 @@ export type HealthSource = { id: string; name: string; device?: string; kinds: s
 export type Goals = { steps: number; moveKcal: number; exerciseMin: number; sleepMin: number; floors: number; distanceM: number };
 export type WorkoutHr = { avg: number; max: number; min: number; points: HrPoint[] };
 /** Layout personalizável da tela Hoje: cartões (ordem e ocultos) e indicadores da grade (ordem e ocultos). Só o que o usuário mexeu; o resto segue o padrão. */
-export type HomeLayout = { order: string[]; hidden: string[]; tileOrder: string[]; tileHidden: string[]; /** versão do painel padrão já aplicada (2 = essencial, 2026-12-10) */ dashV?: number };
+export type HomeLayout = { order: string[]; hidden: string[]; tileOrder: string[]; tileHidden: string[]; /** versão do painel padrão já aplicada (3 = essencial com estresse ao lado do sono, 2026-12-10) */ dashV?: number };
 /** Widget do painel: `m` = métrica do catálogo, `v` = variação (1 a 5). */
 export type DashItem = { id: string; m: string; v: number };
 
