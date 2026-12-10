@@ -382,7 +382,7 @@ function bpSpec(c: Ctx): WSpec {
   return {
     ...base, value: n(last.systolic), value2: n(last.diastolic), valueLine: `${n(last.systolic)}/${n(last.diastolic)}`, at: hhmm,
     asOf: dkey(time) !== c.sel ? shortD(dkey(time)) : undefined, frac, marker: false,
-    status: { text: tr(cls.t), color: cls.c }, bar: { zones: BP_ZONES, at: frac },
+    status: { text: tr(cls.t), color: cls.c }, arcColor: cls.c, bar: { zones: BP_ZONES, at: frac },
     series: { kind: 'range', data: days.map(avgOf), labels: [shortD(days[0]), shortD(days[13])], colorHi: '#E5484D', colorLo: '#3B82F6' },
     stats: week.length ? [{ v: `${n(mean(week.map((x) => x.systolic)))}/${n(mean(week.map((x) => x.diastolic)))}`, l: tr('7-day average') }] : [],
   };

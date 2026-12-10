@@ -254,7 +254,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
   const center = (extra?: ViewStyle, k = 1) => (
     <View style={{ alignItems: 'center', ...extra }}>
       <View style={{ width: 120 * k, height: 100 * k }}>
-        <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} size={k} />
+        <Arc frac={s.frac} zones={s.zones} color={s.arcColor ?? s.color} marker={s.marker} size={k} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 20 * k, height: 60 * k, alignItems: 'center', justifyContent: 'center' }}>
           {/* Pressão numa linha só (119/80), como os outros: em duas linhas o número subia sobre o arco */}
           <ArcNum k={k}>{s.value2 ? `${s.value}/${s.value2}` : s.value}</ArcNum>
@@ -296,7 +296,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
     <Head s={s} onPress={!!onPress} />
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
       <View style={{ width: 120, height: 100 }}>
-        <Arc frac={s.frac} zones={s.zones} color={s.color} marker={s.marker} />
+        <Arc frac={s.frac} zones={s.zones} color={s.arcColor ?? s.color} marker={s.marker} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 20, height: 60, alignItems: 'center', justifyContent: 'center' }}><ArcNum>{s.value}</ArcNum></View>
       </View>
       <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
