@@ -659,7 +659,7 @@ function BpMetric() {
         <HCard>
           <PeriodChart key={`bp-${range}`} data={days.map((d) => ({ label: shortDate(d.date), value: d.diastolic }))} color={MC.bpDia} label="Diastolic"
             lines={[{ label: 'Systolic', color: MC.bpSys, values: days.map((d) => d.systolic) }]} unit="mmHg" />
-          <MinAvgMax unit="mmHg"
+          <MinAvgMax
             min={inRange.length ? `${Math.min(...inRange.map((r) => r.systolic))}/${Math.min(...inRange.map((r) => r.diastolic))}` : undefined}
             avg={avgS != null && avgD != null ? `${fmtNum(avgS)}/${fmtNum(avgD)}` : undefined}
             max={inRange.length ? `${Math.max(...inRange.map((r) => r.systolic))}/${Math.max(...inRange.map((r) => r.diastolic))}` : undefined} />
