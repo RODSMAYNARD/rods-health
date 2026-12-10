@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, DayChart, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, PeriodChart, RangeTabs, type RangeId, type TrendPoint } from '../kit';
+import { AboutCard, BigNum, EmptyCard, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, DayChart, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, PeriodChart, RangeTabs, type RangeId, type TrendPoint } from '../kit';
+import { Related } from './metric';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
@@ -158,15 +159,10 @@ export default function Heart() {
         <Header title="Heart" />
         <ScrollView testID="health-heart" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
           <HealthNotice isSample={false} onPress={openConnect} />
-          <HCard style={{ alignItems: 'center', paddingVertical: 28, gap: 12 }}>
-            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: MC.heart + '22', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="heart" size={32} color={MC.heart} />
-            </View>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, textAlign: 'center' }}>No heart data yet</Text>
-            <Text style={{ color: colors.muted, textAlign: 'center', lineHeight: 20 }}>See your heart rate through the day, resting heart rate, HRV, heart rate zones and cardio fitness from your watch or band.</Text>
-            <Btn title="Connect watch" icon="watch-outline" onPress={openConnect} style={{ alignSelf: 'stretch' }} testID="health-heart-connect" />
-            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="health-heart-sample" />
-          </HCard>
+          <EmptyCard icon="heart" color={MC.heart} title="No heart data yet" text="See your heart rate through the day, resting heart rate, HRV, heart rate zones and cardio fitness from your watch or band.">
+            <Btn title="Connect watch" icon="watch-outline" onPress={openConnect} testID="health-heart-connect" />
+            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} testID="health-heart-sample" />
+          </EmptyCard>
         </ScrollView>
       </Screen>
     );
@@ -331,13 +327,14 @@ export default function Heart() {
         )}
 
         {!pts.length && !hasTrends && (
-          <HCard style={{ alignItems: 'center', paddingVertical: 24 }}>
-            <Ionicons name="heart-outline" size={28} color={colors.muted} />
-            <Text style={{ color: colors.muted, textAlign: 'center' }}>No heart data from your watch yet.</Text>
-          </HCard>
+          <EmptyCard icon="heart-outline" color={MC.heart} text="No heart data from your watch yet." />
         )}
 
-        <Text style={{ fontSize: 11, color: colors.muted, textAlign: 'center', marginTop: 4 }}>Not a medical device. Talk to a doctor about concerns.</Text>
+        <AboutCard texts={[
+          'Resting heart rate and HRV say the most about recovery: compare them with your own average, not with other people.',
+          'Heart rate zones use 220 minus your age.',
+        ]} />
+        <Related ids={['hr', 'rhr', 'hrv', 'vo2', 'stress', 'readiness']} />
       </ScrollView>
     </Screen>
   );

@@ -236,6 +236,36 @@ export function MinAvgMax({ min, avg, max, unit = '', testID }: { min?: string; 
   );
 }
 
+/** Bloco "Sobre" do fim de toda tela de métrica: textos 13/19 e aviso 11/16 em cinza (padrão: não é dispositivo médico). */
+export function AboutCard({ texts, note = 'Not a medical device. Talk to a doctor about concerns.', footer }: { texts: string[]; note?: string | null; footer?: React.ReactNode }) {
+  return (
+    <>
+      <HTitle title="About" />
+      <HCard>
+        {texts.map((t) => <Text key={t} style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>{t}</Text>)}
+        {footer}
+        {!!note && <Text style={{ fontSize: 11, lineHeight: 16, color: colors.muted }}>{note}</Text>}
+      </HCard>
+    </>
+  );
+}
+
+/** Estado vazio da Saúde (peça única): ícone na cor da métrica, título, texto e ações. `bare` = sem o cartão (dentro de outro cartão). */
+export function EmptyCard({ icon, color, title, text, children, bare, testID }: { icon: IconName; color?: string; title?: string; text: string; children?: React.ReactNode; bare?: boolean; testID?: string }) {
+  const c = color ?? colors.muted;
+  const body = (
+    <View testID={testID} style={{ alignItems: 'center', gap: 10, paddingVertical: bare ? 8 : 24 }}>
+      <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={28} color={c} />
+      </View>
+      {!!title && <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, textAlign: 'center' }}>{title}</Text>}
+      <Text style={{ fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' }}>{text}</Text>
+      {!!children && <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 4 }}>{children}</View>}
+    </View>
+  );
+  return bare ? body : <HCard>{body}</HCard>;
+}
+
 /** Chips "Relacionados" do fim das telas de métrica: fundo de superfície, 44 de altura (toque), seta ›. */
 export function RelatedChips({ items, onPick }: { items: { id: string; title: string; icon: IconName; color: string }[]; onPick: (id: string) => void }) {
   if (!items.length) return null;

@@ -64,3 +64,14 @@ test('gráficos das telas: PeriodChart/DayChart; TrendChart só nas barras empil
     assert.ok(trend <= (f === 'sleep.tsx' ? 1 : 0), `${f}: ${trend} TrendChart; use PeriodChart`);
   }
 });
+
+test('telas de métrica fecham com AboutCard + Related e vazio com EmptyCard (peças do kit)', () => {
+  for (const f of ['sleep.tsx', 'heart.tsx', 'activity.tsx']) {
+    const src = read(f);
+    assert.ok(src.includes('<AboutCard') && src.includes('<Related '), `${f}: sem Sobre/Relacionados`);
+    assert.ok(src.includes('<EmptyCard'), `${f}: vazio sem EmptyCard`);
+  }
+  const metric = read('metric.tsx');
+  assert.equal((metric.match(/<HTitle title="About"/g) ?? []).length, 0, 'metric.tsx: Sobre montado à mão; use AboutCard');
+  assert.ok((metric.match(/<Related ids=/g) ?? []).length >= 4, 'metric.tsx: Prontidão, Carga, Pressão e detalhe precisam de Relacionados');
+});
