@@ -65,8 +65,8 @@ export const UNIFIED = '__unified';
  */
 export function dashboardOf(h0: { dash?: DashItem[]; days: DayHealth[]; layout: HomeLayout }): DashItem[] {
   // Métricas que saíram do catálogo (ex.: PAI, 2026-12-09) somem do painel salvo, sem deixar buraco
-  // Na tela Hoje só o 1º card do sono (Rod, 2026-12-10): a Nota do sono sai também de painéis já salvos
-  const h = { ...h0, dash: h0.dash?.filter((w) => w.m !== 'sleepScore' && (w.m.startsWith(CARD_PREFIX) || !!METRIC(w.m))) };
+  // Na tela Hoje só o 1º card do sono e sem o 24 horas (Rod, 2026-12-10): saem também de painéis já salvos
+  const h = { ...h0, dash: h0.dash?.filter((w) => w.m !== 'sleepScore' && w.m !== 'day24' && (w.m.startsWith(CARD_PREFIX) || !!METRIC(w.m))) };
   if (h.dash && (h.layout.order.includes(UNIFIED) || h.dash.some((w) => w.m.startsWith(CARD_PREFIX)))) return h.dash;
   // Sem painel salvo: os indicadores da Hoje antiga seguem a ordem e os ocultos que a pessoa tinha (ids antigos -> métricas)
   const OLD: Record<string, string> = { avghr: 'heart', kcal: 'activeCal', move: 'activeCal', total: 'calories', fat: 'bodyfat', exercise: 'active' };
@@ -75,7 +75,7 @@ export function dashboardOf(h0: { dash?: DashItem[]; days: DayHealth[]; layout: 
   const widgets = (h.dash ?? (() => {
     const base = defaultWidgets(h.days).filter((w) => !hidden.includes(w.m));
     return applyOrder(base.map((w) => w.m), old(h.layout.tileOrder)).map((m) => base.find((w) => w.m === m)!).filter(Boolean);
-  })()).filter((w) => w.m !== 'sleepScore');
+  })()).filter((w) => w.m !== 'sleepScore' && w.m !== 'day24');
   // Sinais vitais fora da tela Hoje (Rod, 2026-12-09), também para quem tinha na ordem antiga; continua em Adicionar widget
   return applyOrder(DEFAULT_CARDS, h.layout.order.filter((id) => id !== 'vitals'))
     .filter((id) => id === 'tiles' || !h.layout.hidden.includes(id))

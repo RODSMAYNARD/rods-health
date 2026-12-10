@@ -430,5 +430,4 @@ export const DEFAULT_DASH: { m: string; v: number }[] = [
   ['bodywater', 2], ['bmi', 2],
   ['bmr', 2], ['muscle', 2],
   ['bodyenergy', 2], ['hydration', 2],
-  ['day24', 1],
 ].map(([m, v]) => ({ m: m as string, v: v as number }));
