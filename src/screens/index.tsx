@@ -78,7 +78,7 @@ const TIPS: Record<string, { text: string; icon: IconName }> = {
 
 function StepBtn({ icon, onPress, disabled, testID }: { icon: IconName; onPress: () => void; disabled?: boolean; testID?: string }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={6} testID={testID} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={6} testID={testID} accessibilityRole="button" accessibilityLabel={tr(icon === 'add' ? 'Increase' : 'Decrease')} accessibilityState={{ disabled: !!disabled }} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>
       <Ionicons name={icon} size={20} color={colors.text} />
     </Pressable>
   );
@@ -201,8 +201,8 @@ export default function HealthHome() {
       title="Health"
       right={(
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <IconButton name="apps-outline" onPress={() => setMenu(true)} testID="health-arrange" />
-          <IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />
+          <IconButton name="apps-outline" label="Arrange" onPress={() => setMenu(true)} testID="health-arrange" />
+          <IconButton name="settings-outline" label="Health settings" onPress={toIntegrations} testID="health-settings" />
         </View>
       )}
     />
@@ -588,7 +588,7 @@ export default function HealthHome() {
           )}
           {h.connected && <Btn title="Sync now" variant="secondary" icon="sync" loading={syncing} onPress={onSync} testID="health-sync" />}
           {h.isSample && <TextLink title="Turn off sample data" onPress={() => setSample(false)} />}
-          <Text style={{ color: colors.faint, fontSize: 11, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
+          <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
         </View>
       </ScrollView>
 

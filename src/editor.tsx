@@ -98,7 +98,7 @@ function SettingRow({ st, it, onSet, onChoose }: { st: WidgetSetting; it: WItem;
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text }}>{st.label}</Text>
       {st.kind === 'choice' && <Text style={{ fontSize: 13, color: colors.muted }}>{val ?? ''}</Text>}
-      {!!st.hint && <Text style={{ fontSize: 12, color: st.kind === 'choice' ? colors.faint : colors.muted }}>{st.hint}</Text>}
+      {!!st.hint && <Text style={{ fontSize: 12, color: colors.muted }}>{st.hint}</Text>}
     </View>
   );
   const ic = <Ionicons name={icon} size={22} color={colors.muted} style={{ width: 26 }} />;

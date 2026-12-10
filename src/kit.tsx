@@ -143,7 +143,7 @@ export function KpiTile({ icon, color, label, value, unit, sub, delta, onPress, 
   fill?: boolean; icon: IconName; color: string; label: string; value: string; unit?: string; sub?: string; delta?: React.ReactNode; onPress?: () => void; onLongPress?: () => void; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} style={[fill ? { flex: 1 } : null, { minWidth: 0, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 6 }, style]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} disabled={!onPress && !onLongPress} testID={testID} accessibilityRole={onPress ? 'button' : undefined} style={[fill ? { flex: 1 } : null, { minWidth: 0, backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 6 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name={icon} size={16} color={color} />
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flex: 1, fontSize: 13, fontWeight: '600', color }}>{label}</Text>
@@ -185,7 +185,7 @@ export function RangeTabs<T extends string>({ value, onChange, options }: { valu
   return (
     <View style={{ flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, padding: 3, gap: 3 }}>
       {options.map((o) => (
-        <Pressable key={o.id} onPress={() => onChange(o.id)} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: radius.sm, backgroundColor: o.id === value ? colors.bg : 'transparent' }}>
+        <Pressable key={o.id} onPress={() => onChange(o.id)} hitSlop={{ top: 7, bottom: 7 }} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} style={{ flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: radius.sm, backgroundColor: o.id === value ? colors.bg : 'transparent' }}>
           <Text style={{ fontSize: 13, fontWeight: o.id === value ? '700' : '500', color: o.id === value ? colors.text : colors.muted }}>{o.label}</Text>
         </Pressable>
       ))}
@@ -233,6 +233,26 @@ export function MinAvgMax({ min, avg, max, unit = '', testID }: { min?: string; 
         </View>
       ))}
     </View>
+  );
+}
+
+/** Chips "Relacionados" do fim das telas de métrica: fundo de superfície, 44 de altura (toque), seta ›. */
+export function RelatedChips({ items, onPick }: { items: { id: string; title: string; icon: IconName; color: string }[]; onPick: (id: string) => void }) {
+  if (!items.length) return null;
+  return (
+    <>
+      <HTitle title="Related" />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {items.map((r) => (
+          <Pressable key={r.id} testID={`metric-related-${r.id}`} onPress={() => onPick(r.id)} accessibilityRole="button"
+            style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.surface }}>
+            <Ionicons name={r.icon} size={16} color={r.color} />
+            <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>{r.title}</Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+          </Pressable>
+        ))}
+      </View>
+    </>
   );
 }
 
@@ -981,8 +1001,8 @@ export function VitalRanges({ items, onPick }: { items: VitalRow[]; onPick?: (id
               <View style={{ position: 'absolute', left: `${at(i.cur)}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: col, borderWidth: 3, borderColor: colors.surface }} />
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ fontSize: 11, color: colors.faint }}>{tr('typical')} {i.loTxt}–{i.hiTxt}</Text>
-              {!!i.diffTxt && <Text style={{ fontSize: 11, color: i.ok ? colors.faint : colors.warn }}>{i.diffTxt}</Text>}
+              <Text style={{ fontSize: 11, color: colors.muted }}>{tr('typical')} {i.loTxt}–{i.hiTxt}</Text>
+              {!!i.diffTxt && <Text style={{ fontSize: 11, color: i.ok ? colors.muted : colors.warn }}>{i.diffTxt}</Text>}
             </View>
           </Pressable>
         );
@@ -991,9 +1011,9 @@ export function VitalRanges({ items, onPick }: { items: VitalRow[]; onPick?: (id
   );
 }
 
-function NavArrow({ icon, onPress, testID }: { icon: IconName; onPress?: () => void; testID: string }) {
+function NavArrow({ icon, onPress, testID, label }: { icon: IconName; onPress?: () => void; testID: string; label: string }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} hitSlop={10} testID={testID}
+    <Pressable onPress={onPress} disabled={!onPress} hitSlop={10} testID={testID} accessibilityRole="button" accessibilityLabel={tr(label)} accessibilityState={{ disabled: !onPress }}
       style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, opacity: onPress ? 1 : 0.35 }}>
       <Ionicons name={icon} size={20} color={colors.text} />
     </Pressable>
@@ -1005,12 +1025,12 @@ export function DayBar({ date, sub, onPrev, onNext, testID = 'day' }: { date: st
   const label = new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} testID={`${testID}-bar`}>
-      <NavArrow icon="chevron-back" testID={`${testID}-prev`} onPress={onPrev} />
+      <NavArrow icon="chevron-back" label="Previous day" testID={`${testID}-prev`} onPress={onPrev} />
       <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
         <PlainText numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{label}</PlainText>
         <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted, minHeight: 16 }}>{sub ?? ''}</Text>
       </View>
-      <NavArrow icon="chevron-forward" testID={`${testID}-next`} onPress={onNext} />
+      <NavArrow icon="chevron-forward" label="Next day" testID={`${testID}-next`} onPress={onNext} />
     </View>
   );
 }

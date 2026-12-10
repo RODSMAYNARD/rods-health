@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { BigNum, LabeledValue, MinAvgMax, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
+import { BigNum, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Btn, Header, PlainText, Screen, Text } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
@@ -780,16 +780,8 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           <Text style={{ fontSize: 11, color: colors.muted }}>Not a medical device. Talk to a doctor about concerns.</Text>
         </HCard>
 
-        <HTitle title="Related" />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {m.related.map((r) => (
-            <Pressable key={r} testID={`metric-related-${r}`} onPress={() => router.replace({ pathname: '/health/metric', params: { id: r } } as never)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.card }}>
-              <Ionicons name={METRICS[r].icon} size={14} color={METRICS[r].color} />
-              <PlainText style={{ fontSize: 13, color: colors.text }}>{tr(METRICS[r].title)}</PlainText>
-            </Pressable>
-          ))}
-        </View>
+        <RelatedChips items={m.related.map((r) => ({ id: r, title: tr(METRICS[r].title), icon: METRICS[r].icon, color: METRICS[r].color }))}
+          onPick={(r) => router.replace({ pathname: '/health/metric', params: { id: r } } as never)} />
       </ScrollView>
     </Screen>
   );

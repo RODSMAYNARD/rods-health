@@ -47,3 +47,11 @@ test('cor de status vem do tema (STATUS_COLOR = colors.success/warn/danger)', ()
   const kit = readFileSync(join(SRC, 'kit.tsx'), 'utf8');
   assert.match(kit, /STATUS_COLOR = \{ get ok\(\) \{ return colors\.success; \}/);
 });
+
+test('texto pequeno nunca em colors.faint (contraste abaixo de 4,5)', () => {
+  for (const f of ['kit.tsx', 'widgets.tsx', 'grid.tsx', 'editor.tsx', ...screens.map((s) => join('screens', s))]) {
+    const src = readFileSync(join(SRC, f), 'utf8');
+    const bad = src.match(/style=\{\{[^}]*(fontSize: 1[0-3][^}]*color: [^}]*colors\.faint|color: [^}]*colors\.faint[^}]*fontSize: 1[0-3])[^}]*\}\}/g) ?? [];
+    assert.equal(bad.length, 0, `${f}: texto pequeno em faint: ${bad[0]?.slice(0, 90)}`);
+  }
+});
