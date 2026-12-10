@@ -72,7 +72,7 @@ export function sampleNight(startMs: number, endMs: number): { hr: Point[]; spo2
 }
 
 /** Métricas de atividade que têm soma por hora no Apple Saúde / Health Connect. */
-export type HourlyKind = 'steps' | 'distance' | 'calories' | 'activeCal' | 'floors';
+export type HourlyKind = 'steps' | 'distance' | 'calories' | 'activeCal' | 'floors' | 'exercise';
 
 /** Exemplo: espalha o total do dia pelas horas acordadas (picos de manhã, almoço e fim de tarde); hoje só até a hora atual. */
 export function sampleHourly(total: number, untilHour = 23): number[] {

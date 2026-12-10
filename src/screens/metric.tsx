@@ -19,7 +19,9 @@ import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress'
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
 import { useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
-import { nightLow, type HourlyKind } from '../core/night';
+import { nightLow, sampleHourly, type HourlyKind } from '../core/night';
+import { waterHours } from '../core/water';
+import { dayBounds } from '../core/time';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -138,6 +140,8 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.exerciseMin,
     about: ['Minutes of brisk movement or exercise recorded by your watch.', 'Health guidelines suggest about 150 minutes a week.'],
     related: ['steps', 'activeCal', 'distance'],
+    extraTop: true,
+    extra: ({ h }) => <HourlyDay h={h} kind="exercise" field="exerciseMin" color={MC.exercise} unit="min" div={1} dec={0} />,
   },
   weight: {
     title: 'Weight', icon: 'scale-outline', color: MC.weight, unit: 'kg', dec: 1, sparse: true, weight: true, neutral: true,
@@ -190,13 +194,18 @@ export const METRICS: Record<string, Metric> = {
     related: ['bodywater', 'calories', 'steps'],
     // Nenhum relógio mede: a pessoa anota aqui, no dia escolhido (só no aparelho; nunca no modo de exemplo)
     extraTop: true,
-    extra: ({ h }) => (h.isSample ? null : (
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.25)} testID="water-add" style={{ flex: 1 }} />
-        <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.5)} style={{ flex: 1 }} />
-        <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(h.selDate, -0.25)} style={{ flex: 1 }} />
-      </View>
-    )),
+    extra: ({ h }) => (
+      <>
+        {!h.isSample && (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.25)} testID="water-add" style={{ flex: 1 }} />
+            <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.5)} style={{ flex: 1 }} />
+            <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(h.selDate, -0.25)} style={{ flex: 1 }} />
+          </View>
+        )}
+        <WaterDay h={h} />
+      </>
+    ),
   },
 
   spo2: {
@@ -293,6 +302,21 @@ function HourlyDay({ h, kind, field, color, unit: unit0, div, dec, dist }: { h: 
       {hours === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: conv(v) }))} color={color} kind="bar" unit={tr(unit)} dec={dec} />
         : <Text style={{ fontSize: 12, color: colors.muted }}>No hourly data from your phone or watch for this day.</Text>}
+    </View>
+  );
+}
+
+/** Hidratação ao longo do dia: ml por hora das anotações (exemplo: o total do dia espalhado pelas horas). */
+function WaterDay({ h }: { h: ReturnType<typeof useHealth> }) {
+  const total = h.days.find((d) => d.date === h.selDate)?.hydrationL;
+  const [s0, s1] = dayBounds(h.selDate);
+  const now = new Date();
+  const hours = h.isSample ? (total ? sampleHourly(total * 1000, h.selDate === todayKey() ? now.getHours() : 23) : null) : waterHours(h.waterLog?.[h.selDate], s0, s1);
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
+      {hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: v }))} color={MC.hydration} kind="bar" unit="ml" />
+        : <Text style={{ fontSize: 12, color: colors.muted }}>{h.isSample ? 'No water logged this day.' : 'Log water with the buttons above to see it through the day.'}</Text>}
     </View>
   );
 }

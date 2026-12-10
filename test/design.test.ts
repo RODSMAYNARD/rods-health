@@ -57,7 +57,7 @@ test('texto pequeno nunca em colors.faint (contraste abaixo de 4,5)', () => {
 });
 
 test('gráficos das telas: PeriodChart/DayChart; TrendChart só nas barras empilhadas por estágio do Sono; DayLine fora', () => {
-  for (const f of screens) {
+  for (const f of [...screens, '../stressCard.tsx']) {
     const src = read(f);
     assert.ok(!src.includes('<DayLine'), `${f}: use DayChart`);
     const trend = (src.match(/<TrendChart/g) ?? []).length;

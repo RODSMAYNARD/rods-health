@@ -185,7 +185,7 @@ export default function SleepScreen() {
         ) : (
           <>
             {/* Seletor de noite */}
-            <DayBar testID="sleep" date={night.date} sub={night.date === todayKey() ? 'Last night' : undefined} onPrev={prev ? () => setSel(prev.date) : undefined} onNext={next ? () => setSel(next.date) : undefined} />
+            <DayBar testID="sleep" date={night.date} sub={night.date === todayKey() ? 'Last night' : 'Night before this day'} onPrev={prev ? () => setSel(prev.date) : undefined} onNext={next ? () => setSel(next.date) : undefined} />
 
             <NightHero night={night} goal={goal} days={h.days} />
 

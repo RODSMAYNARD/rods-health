@@ -17,6 +17,7 @@ import { Linking, Platform } from 'react-native';
 import { downsample, eachHcHrSample, eachPoint, summarizeWorkoutHr } from './core/hr';
 import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS, visibleDays } from './core/merge';
 import type { FetchResult, GroupRead } from './core/merge';
+import { logWater } from './core/water';
 import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
@@ -493,6 +494,7 @@ export async function hourlyOf(kind: HourlyKind, day: string): Promise<number[] 
       const ids: Record<HourlyKind, [string, string][]> = {
         steps: [['HKQuantityTypeIdentifierStepCount', 'count']], distance: [['HKQuantityTypeIdentifierDistanceWalkingRunning', 'm']],
         activeCal: [['HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal']], floors: [['HKQuantityTypeIdentifierFlightsClimbed', 'count']],
+        exercise: [['HKQuantityTypeIdentifierAppleExerciseTime', 'min']],
         calories: [['HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal'], ['HKQuantityTypeIdentifierBasalEnergyBurned', 'kcal']],
       };
       for (const [id, unit] of ids[kind]) {
@@ -504,6 +506,7 @@ export async function hourlyOf(kind: HourlyKind, day: string): Promise<number[] 
         steps: ['Steps', (x) => x.COUNT_TOTAL], distance: ['Distance', (x) => x.DISTANCE?.inMeters],
         activeCal: ['ActiveCaloriesBurned', (x) => x.ACTIVE_CALORIES_TOTAL?.inKilocalories], calories: ['TotalCaloriesBurned', (x) => x.ENERGY_TOTAL?.inKilocalories],
         floors: ['FloorsClimbed', (x) => x.FLOORS_CLIMBED_TOTAL],
+        exercise: ['ExerciseSession', (x) => (x.EXERCISE_DURATION_TOTAL?.inSeconds ?? 0) / 60],
       };
       const [type, get] = map[kind];
       const hc: any[] = await HC!.aggregateGroupByDuration({ recordType: type, timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() }, timeRangeSlicer: { duration: 'HOURS', length: 1 } } as any);
@@ -621,7 +624,7 @@ function withWater(days: DayHealth[], water?: Record<string, number>): DayHealth
 }
 /** Soma (ou tira, com valor negativo) água anotada no dia. */
 export function addWater(date: string, liters: number) {
-  store.update((s) => { const cur = s.water?.[date] ?? 0; const v = Math.max(0, Math.round((cur + liters) * 100) / 100); return { water: { ...s.water, [date]: v } }; });
+  store.update((s) => { const cur = s.water?.[date] ?? 0; const v = Math.max(0, Math.round((cur + liters) * 100) / 100); return { water: { ...s.water, [date]: v }, waterLog: logWater(s.waterLog, date, liters, Date.now()) }; });
 }
 
 export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string };
