@@ -26,8 +26,8 @@ Regra única: **tela monta peças do `src/kit.tsx`**. Peça nova ou variação v
 | Peça | Uso |
 |---|---|
 | `DayChart` | curva de um dia (00–24 h ou a noite), eixo de valores, média tracejada, Mais baixo/Média/Mais alto embaixo |
-| `PeriodChart` | um ponto ou barra por dia (7–180 dias), eixo à esquerda, faixa típica, `lines` extras com legenda, `kind="bar"` com cor por dia |
-| `TrendChart` | tendência simples em barras (inclusive empilhadas por `parts`) ou linha |
+| `PeriodChart` | um ponto ou barra por dia (7–180 dias) ou por hora, eixo à esquerda, faixa típica, `goal` (meta tracejada + legenda), `lines` extras com legenda, `kind="bar"` com cor por dia |
+| `TrendChart` | SÓ as barras empilhadas por estágio do Sono (`parts`); todo o resto é `PeriodChart` (teste trava) |
 | `Hypnogram` | estágios da noite + FC/SpO2 |
 | `CumulativeLine` | acumulado do dia (passos) |
 

@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, Delta, DayLine, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type RangeId, type TrendPoint } from '../kit';
+import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, DayChart, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, RANGE_OPTIONS, PeriodChart, RangeTabs, type RangeId, type TrendPoint } from '../kit';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
@@ -44,7 +44,6 @@ type Avg = { avg?: number; n: number };
 const parseKey = (k: string) => new Date(`${k}T12:00:00`);
 const shiftKey = (k: string, days: number) => { const d = parseKey(k); d.setDate(d.getDate() + days); return dayKey(d); };
 const shortDate = (k: string) => parseKey(k).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
-const fmt0 = (v: number) => fmtNum(v);
 const fmt1 = (v: number) => fmtNum(v, 1);
 const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`);
 const isNum = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
@@ -223,7 +222,6 @@ export default function Heart() {
 
         {(pts.length > 0 || (!isToday && dayRec?.avgHr != null)) && (
           <>
-            <HTitle title={isToday ? 'Today' : dayLabel(ref)} />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
@@ -236,8 +234,8 @@ export default function Heart() {
                   </Text>
                 )}
               </View>
-              {pts.length > 0 && <DayLine points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit=" bpm" />}
-              <MinAvgMax min={isNum(minHr) ? fmtNum(minHr) : undefined} avg={isNum(avgHrToday) ? fmtNum(avgHrToday) : undefined} max={isNum(maxHrToday) ? fmtNum(maxHrToday) : undefined} unit="bpm" />
+              {pts.length > 0 ? <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
+              : <MinAvgMax min={isNum(minHr) ? fmtNum(minHr) : undefined} avg={isNum(avgHrToday) ? fmtNum(avgHrToday) : undefined} max={isNum(maxHrToday) ? fmtNum(maxHrToday) : undefined} unit="bpm" />}
             </HCard>
 
             {pts.length > 0 && (
@@ -286,9 +284,8 @@ export default function Heart() {
             <HTitle title="Resting HR" />
             <HCard>
               <TodayVsAvg date={rhr.date} value={rhr.value} avg={rhrAvg?.avg} unit="bpm" higherIsBetter={false} testID="health-heart-rhr-vs-avg" />
-              <TrendChart key={range} data={series((d) => d.restingHr)} kind="line" color={MC.heart} band={rhrBand} format={fmt0} unit=" bpm" />
+              <PeriodChart key={range} data={series((d) => d.restingHr)} color={MC.heart} band={rhrBand} unit="bpm" />
               <Muted>Your heart rate while fully at rest. A lower trend usually comes with better fitness.</Muted>
-              {rhrBand && <Muted>{tr('Typical range: your 30-day average')} ±{Math.round(RHR_BAND * 100)}%.</Muted>}
             </HCard>
           </>
         )}
@@ -298,9 +295,8 @@ export default function Heart() {
             <HTitle title="HRV" />
             <HCard>
               <TodayVsAvg date={hrv.date} value={hrv.value} avg={hrvAvg?.avg} unit="ms" higherIsBetter testID="health-heart-hrv-vs-avg" />
-              <TrendChart key={range} data={series((d) => d.hrv)} kind="line" color={MC.hrv} band={hrvBand} format={fmt0} unit=" ms" />
+              <PeriodChart key={range} data={series((d) => d.hrv)} color={MC.hrv} band={hrvBand} unit="ms" />
               <Muted>Higher than your usual often means you recovered well.</Muted>
-              {hrvBand && <Muted>{tr('Typical range: your 30-day average')} ±{Math.round(HRV_BAND * 100)}%.</Muted>}
               <Muted>iPhone measures HRV as SDNN and Android as RMSSD, so numbers differ between devices. Compare only with yourself.</Muted>
             </HCard>
           </>
@@ -310,7 +306,7 @@ export default function Heart() {
           <>
             <HTitle title="Daily average HR" />
             <HCard>
-              <TrendChart key={range} data={series((d) => d.avgHr)} kind="bar" color={MC.heart} format={fmt0} unit=" bpm" />
+              <PeriodChart key={range} data={series((d) => d.avgHr)} kind="bar" color={MC.heart} unit="bpm" />
             </HCard>
           </>
         )}
@@ -329,7 +325,7 @@ export default function Heart() {
                 </View>
                 <Muted>Rough guide, varies by age and sex.</Muted>
               </View>
-              {vo2Count >= 2 && <TrendChart key={range} data={vo2Series} kind="line" color={MC.vo2} format={fmt1} unit=" ml/kg/min" />}
+              {vo2Count >= 2 && <PeriodChart key={range} data={vo2Series} color={MC.vo2} unit="ml/kg/min" dec={1} connect />}
             </HCard>
           </>
         )}

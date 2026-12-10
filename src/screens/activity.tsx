@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { ActivityPanel, BigNum, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, TrendChart, type IconName, type RangeId } from '../kit';
-import { Text } from '../host';
+import { ActivityPanel, BigNum, CumulativeLine, fmtNum, HCard, HealthNotice, HTitle, KpiGrid, KpiTile, MC, RANGE_OPTIONS, RangeTabs, rangeLabel, PeriodChart, type IconName, type RangeId } from '../kit';
+import { PlainText, Text } from '../host';
 import { Btn, Empty, Header, Screen } from '../host';
 import { toDisplayDist } from '../host';
 import { dayKey, setSample, sync, todayKey, useHealth, type DayHealth } from '../health';
@@ -182,10 +182,6 @@ export default function Activity() {
         {h.isSample && <HealthNotice isSample onPress={openIntegrations} />}
         <DayNav h={h} />
 
-        <HTitle
-          title={isToday ? 'Today' : fmtDay(ref)}
-          right={isToday ? <TitleRight>{fmtDay(ref)}</TitleRight> : undefined}
-        />
         <HCard style={{ gap: 14 }}>
           {hasToday && today ? (
             <ActivityPanel items={[
@@ -224,19 +220,15 @@ export default function Activity() {
                 </Text>
               </View>
               <CumulativeLine byHour={hourly} goal={goals.steps} color={MC.steps} untilHour={nowH} />
-            </HCard>
-          </>
-        )}
-
-
-        {hourData && (
-          <>
-            <HTitle
-              title="Steps by hour"
-              right={peak != null && (hourData[peak].value ?? 0) > 0 ? <TitleRight>{tr('Peak')} {hh(peak)}</TitleRight> : undefined}
-            />
-            <HCard>
-              <TrendChart data={hourData} kind="bar" color={MC.steps} height={110} format={fmtN} />
+              {hourData && (
+                <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Steps by hour</Text>
+                    {peak != null && (hourData[peak].value ?? 0) > 0 && <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Peak')} {hh(peak)}</PlainText>}
+                  </View>
+                  <PeriodChart data={hourData} kind="bar" color={MC.steps} height={110} unit={tr('steps')} />
+                </View>
+              )}
             </HCard>
           </>
         )}
@@ -258,22 +250,22 @@ export default function Activity() {
 
         <HTitle title="Steps" right={<AvgRight text={avgSteps != null ? fmtN(avgSteps) : null} />} />
         <HCard>
-          <TrendChart data={steps} kind="bar" color={MC.steps} goal={goals.steps} format={fmtN} />
+          <PeriodChart key={`s${range}`} data={steps} kind="bar" color={MC.steps} goal={goals.steps} unit={tr('steps')} />
         </HCard>
 
         <HTitle title="Active calories" right={<AvgRight text={avgActive != null ? `${fmtN(avgActive)} kcal` : null} />} />
         <HCard>
-          <TrendChart data={active} kind="bar" color={MC.move} goal={goals.moveKcal} format={fmtN} unit=" kcal" />
+          <PeriodChart key={`a${range}`} data={active} kind="bar" color={MC.move} goal={goals.moveKcal} unit="kcal" />
         </HCard>
 
         <HTitle title="Exercise minutes" right={<AvgRight text={avgExercise != null ? `${fmtN(avgExercise)} min` : null} />} />
         <HCard>
-          <TrendChart data={exercise} kind="bar" color={MC.exercise} goal={goals.exerciseMin} format={fmtN} unit=" min" />
+          <PeriodChart key={`e${range}`} data={exercise} kind="bar" color={MC.exercise} goal={goals.exerciseMin} unit="min" />
         </HCard>
 
         <HTitle title="Distance" right={<AvgRight text={avgDist != null ? `${fmtDist1(avgDist)} ${units.distance}` : null} />} />
         <HCard>
-          <TrendChart data={dist} kind="bar" color={MC.distance} format={fmtDist1} unit={` ${units.distance}`} />
+          <PeriodChart key={`d${range}`} data={dist} kind="bar" color={MC.distance} unit={units.distance} dec={1} />
         </HCard>
 
         <HTitle title="Achievements" right={<TitleRight>{periodLabel}</TitleRight>} />

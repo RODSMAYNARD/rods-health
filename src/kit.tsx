@@ -752,7 +752,9 @@ export function DayChart({ points, color, height = 180, unit = '', span: dom, re
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average', bandNote = 'your 30-day average' }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average', bandNote = 'your 30-day average', goal, format }: {
+  /** Meta diária: linha tracejada (texto 50%) com legenda "Meta". */ goal?: number;
+  /** Formato do valor no balão e na legenda da meta (padrão: número com `dec` casas). */ format?: (v: number) => string;
   data: { label: string; value?: number | null; color?: string }[]; color: string;
   /** 'bar' = uma barra por dia (cor própria em data[i].color, senão `color`), com o canto arredondado do kit. */ kind?: 'line' | 'bar';
   /** Linhas de grade fixas (ex.: limites dos estados do estresse 30, 60, 80). */ ticks?: number[]; height?: number; unit?: string; band?: [number, number]; dec?: number;
@@ -771,7 +773,8 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   if (!vs.length) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
   const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
   const ex = (lines ?? []).flatMap((l) => l.values).filter((v): v is number => v != null && isFinite(v));
-  const mn = Math.min(...vs, ...ex, band?.[0] ?? Infinity), mx = Math.max(...vs, ...ex, band?.[1] ?? -Infinity);
+  const mn = Math.min(...vs, ...ex, band?.[0] ?? Infinity), mx = Math.max(...vs, ...ex, band?.[1] ?? -Infinity, goal ?? -Infinity);
+  const fv = (v: number) => (format ? format(v) : `${fmtNum(v, dec)}${unit ? ` ${unit}` : ''}`);
   // Passo "redondo" (core/axis); escala fixa quando a métrica pede
   const sc = niceScale(mn, mx, { bar: kind === 'bar' });
   const step = domain ? (domain[1] - domain[0]) / 4 : sc.step;
@@ -817,6 +820,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
                   : <Circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={color} />))}
                 {lines?.map((l, li) => { const pts = l.values.map((v, i) => (v != null && isFinite(v) ? [X(i), Y(v)] as [number, number] : null)).filter((q): q is [number, number] => q != null); return <Fragment key={`l${li}`}><Path d={seg(pts)} fill="none" stroke={l.color} strokeWidth={2} strokeLinejoin="round" />{f1 - f0 <= 31 && pts.map(([x, y], k) => <Circle key={k} cx={x} cy={y} r={2.2} fill={l.color} />)}{pick != null && l.values[pick] != null && <Circle cx={X(pick)} cy={Y(l.values[pick]!)} r={4.5} fill={l.color} stroke={colors.surface} strokeWidth={2} />}</Fragment>; })}
                 {!lines?.length && kind === 'line' && <Line x1={0} x2={w} y1={Y(avg)} y2={Y(avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />}
+                {goal != null && goal > 0 && <Line x1={0} x2={w} y1={Y(goal)} y2={Y(goal)} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1.2} strokeDasharray="4 4" />}
                 {p?.value != null && kind === 'line' && <><Line x1={X(pick!)} x2={X(pick!)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={X(pick!)} cy={Y(p.value)} r={4.5} fill={color} stroke={colors.surface} strokeWidth={2} /></>}
               </Svg>
             </View>
@@ -834,7 +838,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
                 {rows.map((r, k) => (
                   <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: r.c }} />
-                    <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtNum(r.v, dec)}{unit ? ` ${unit}` : ''}</PlainText>
+                    <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{fv(r.v)}</PlainText>
                   </View>
                 ))}
               </View>
@@ -855,6 +859,12 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
               <Text style={{ fontSize: 12, color: colors.text }}>{l.label}</Text>
             </View>
           ))}
+        </View>
+      )}
+      {goal != null && goal > 0 && (
+        <View testID="period-goal" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ width: 14, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: colors.text, opacity: 0.5 }} />
+          <PlainText style={{ fontSize: 11, color: colors.muted }}>{tr('Goal')} {fv(goal)}</PlainText>
         </View>
       )}
       {band && !lines?.length && (

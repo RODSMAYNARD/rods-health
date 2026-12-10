@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { BigNum, DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, TrendChart, type IconName, type RangeId } from '../kit';
+import { BigNum, DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, PeriodChart, TrendChart, type IconName, type RangeId } from '../kit';
 import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
@@ -209,7 +209,7 @@ export default function SleepScreen() {
           </View>
           {trend === 'time'
             ? <TrendChart key={`t${range}`} data={sleepBars} color={MC.sleep} goal={goal > 0 ? goal / 60 : undefined} format={fmtHours} />
-            : <TrendChart key={`s${range}`} kind="line" data={scorePts} color={MC.sleep} band={SCORE_BAND} />}
+            : <PeriodChart key={`s${range}`} data={scorePts} color={MC.sleep} band={SCORE_BAND} bandNote={null} domain={[0, 100]} ticks={[50, 70, 85]} />}
         </HCard>
 
         <HTitle
