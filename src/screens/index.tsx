@@ -215,9 +215,9 @@ export default function HealthHome() {
     <Header
       title="Edit dashboard" left="cancel" onLeft={discardEdit}
       right={(
-        <Pressable onPress={finishEdit} testID="health-arrange-done" accessibilityRole="button" hitSlop={8}
-          style={({ pressed }) => ({ backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}>
-          <Text style={{ color: colors.onPrimary ?? '#fff', fontSize: 15, fontWeight: '700' }}>Done</Text>
+        <Pressable onPress={finishEdit} testID="health-arrange-done" accessibilityRole="button" hitSlop={12}
+          style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+          <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '800' }}>Done</Text>
         </Pressable>
       )}
     />
