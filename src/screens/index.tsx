@@ -17,7 +17,7 @@ import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../hos
 import { toDisplayDist, toDisplayWeight } from '../host';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DashItem, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
-import { readBloodPressure, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { notifyDashboardEditing, readBloodPressure, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
 import { useStress } from '../stressData';
 import { EditItem, moveKey, useSortable } from '../customize';
@@ -173,6 +173,9 @@ export default function HealthHome() {
   const startEdit = () => { setMenu(false); setDraft(saved); };
   const finishEdit = () => { if (draft) { setDash(draft); setLayout({ order: [UNIFIED] }); } setDraft(null); };
   const discardEdit = () => (changed ? setAsk('discard') : setDraft(null));
+  // Avisa o app (ex.: esconder a barra de abas) ao entrar e sair da edição; ao sair da tela, sempre "fora da edição"
+  useEffect(() => { notifyDashboardEditing(arranging); }, [arranging]);
+  useEffect(() => () => notifyDashboardEditing(false), []);
   // Voltar do Android no modo de edição = Discard Changes (nunca sai da tela com o rascunho perdido sem perguntar)
   useEffect(() => {
     if (!arranging) return;
@@ -209,7 +212,15 @@ export default function HealthHome() {
     try { await sync(); } finally { setSyncing(false); }
   };
   const header = arranging ? (
-    <Header title="Edit dashboard" onLeft={discardEdit} />
+    <Header
+      title="Edit dashboard" left="cancel" onLeft={discardEdit}
+      right={(
+        <Pressable onPress={finishEdit} testID="health-arrange-done" accessibilityRole="button" hitSlop={8}
+          style={({ pressed }) => ({ backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}>
+          <Text style={{ color: colors.onPrimary ?? '#fff', fontSize: 15, fontWeight: '700' }}>Done</Text>
+        </Pressable>
+      )}
+    />
   ) : (
     <Header
       title="Health"
@@ -570,8 +581,16 @@ export default function HealthHome() {
           })}
         </View>
 
-        {/* Rodapé */}
-        <View style={{ gap: 10, marginTop: 4 }}>
+        {arranging && (
+          <Pressable onPress={() => setPick({})} testID="dash-add" accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 16, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.primary, backgroundColor: pressed ? colors.primarySoft : 'transparent' })}>
+            <Ionicons name="add" size={20} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontSize: 15, fontWeight: '700' }}>Add widget</Text>
+          </Pressable>
+        )}
+
+        {/* Rodapé (fora da edição: editando, embaixo não fica nada) */}
+        {!arranging && <View style={{ gap: 10, marginTop: 4 }}>
           {!!h.syncedAt && (
             <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>
               {tr('Last sync')}: {new Date(h.syncedAt).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
@@ -580,24 +599,9 @@ export default function HealthHome() {
           {h.connected && <Btn title="Sync now" variant="secondary" icon="sync" loading={syncing} onPress={onSync} testID="health-sync" />}
           {h.isSample && <TextLink title="Turn off sample data" onPress={() => setSample(false)} />}
           <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
-        </View>
+        </View>}
       </ScrollView>
 
-      {/* Barra do modo de edição: Discard changes · Add widget · Done */}
-      {arranging && (
-        <View style={{ flexDirection: 'row', paddingTop: 8, paddingBottom: 4, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg }}>
-          {([
-            { icon: 'arrow-undo-outline', label: 'Discard changes', onPress: discardEdit, id: 'health-arrange-discard' },
-            { icon: 'add', label: 'Add widget', onPress: () => setPick({}), id: 'dash-add' },
-            { icon: 'checkmark', label: 'Done', onPress: finishEdit, id: 'health-arrange-done' },
-          ] as const).map((b) => (
-            <Pressable key={b.id} onPress={b.onPress} testID={b.id} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}>
-              <Ionicons name={b.icon} size={24} color={b.id === 'health-arrange-done' ? colors.primary : colors.text} />
-              <Text numberOfLines={2} style={{ fontSize: 13, fontWeight: '600', textAlign: 'center', color: b.id === 'health-arrange-done' ? colors.primary : colors.text }}>{b.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
 
       {!!pick && <WidgetPicker c={ctx} pick={pick} cards={missingCards} onClose={() => setPick(null)} onChoose={choose} />}
 

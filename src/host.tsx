@@ -56,6 +56,11 @@ export type HealthHost = {
   syncStress?: () => Promise<StressDay[] | null>;
   /** Treinos salvos no app (séries de trabalho por sessão), para a carga de treino. Sem isso a carga fica sem dado. */
   useWorkouts?: () => import('./core/load').Session[];
+  /**
+   * Avisa quando o painel da Saúde entra (true) e sai (false) do modo "Edit dashboard". O app usa para esconder a
+   * própria barra de abas enquanto edita (Cancel e Done ficam no topo; nada de botões embaixo).
+   */
+  onDashboardEditing?: (editing: boolean) => void;
 };
 export type BpReading = { systolic: number; diastolic: number; at: number };
 
@@ -97,6 +102,7 @@ export const toDisplayDist = (m: number, u: Units) => host().toDisplayDist(m, u)
 export const toDisplayWeight = (kg: number, u: Units) => host().toDisplayWeight(kg, u);
 export const weekdayShort = (d: Date) => host().weekdayShort(d);
 export const useHealthProfile = () => host().useProfile();
+export const notifyDashboardEditing = (editing: boolean) => { try { H?.onDashboardEditing?.(editing); } catch { /* o app não pode derrubar a tela */ } };
 export const readBloodPressure = (): Promise<BpReading[]> => (H?.readBloodPressure ? H.readBloodPressure().catch(() => []) : Promise.resolve([]));
 
 export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));
