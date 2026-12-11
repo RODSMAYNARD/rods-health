@@ -605,7 +605,7 @@ export default function HealthHome() {
 
       {!!pick && <WidgetPicker c={ctx} pick={pick} cards={missingCards} onClose={() => setPick(null)} onChoose={choose} />}
 
-      <DashboardMenu visible={menu} onClose={() => setMenu(false)} onEdit={startEdit} onSettings={() => { setMenu(false); setDashSettings(true); }} />
+      <DashboardMenu visible={menu} onClose={() => setMenu(false)} onAdd={() => { setMenu(false); setDraft(saved); setPick({}); }} onEdit={startEdit} onSettings={() => { setMenu(false); setDashSettings(true); }} />
       <DashboardSettings
         visible={dashSettings} onClose={() => setDashSettings(false)} sample={h.isSample} connected={h.connected}
         onSample={(v) => setSample(v)} onReset={() => { setDashSettings(false); setAsk('reset'); }}
