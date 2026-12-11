@@ -32,8 +32,11 @@ export type HealthUi = {
 export type HealthHost = {
   /** Chave do AsyncStorage onde os dados de saúde ficam no aparelho (Reps usa 'reps:health:v1'). */
   storageKey?: string;
-  /** Nome do app, usado nos textos (ex.: "Reps reads sleep..." vira "ProteinWay reads sleep..."). Os textos-base são os do Reps. */
-  appName: string;
+  /**
+   * Nome do app nos textos ("Reps reads sleep..." vira "ProteinWay reads sleep..."). Os textos-base em inglês dizem
+   * "Reps" e `withApp` troca pelo nome daqui. Sem nome: "this app" (traduzido pelo `tr` do app).
+   */
+  appName?: string;
   /** Paleta do app (objeto mutável: pode trocar de claro para escuro) e raios de borda. */
   colors: Record<string, any>;
   radius: Record<string, number>;
@@ -78,8 +81,14 @@ export const radius: any = live(() => host().radius);
 /** Tipadas como Href: em app com rotas tipadas (typedRoutes) um texto solto não passa no tsc. */
 export const routes: Record<keyof typeof DEFAULT_ROUTES, Href> = live(() => ({ ...DEFAULT_ROUTES, ...(host().routes ?? {}) }) as Record<keyof typeof DEFAULT_ROUTES, Href>);
 
-export const appName = () => host().appName;
 export const tr = (text: string) => host().tr(text);
+export const appName = () => host().appName || tr('this app');
+/** Traduz um texto-base que cita "Reps" e põe o nome do app anfitrião (maiúscula no começo da frase). */
+export const withApp = (text: string) =>
+  tr(text).replace(/(^|[.!?]\s+)?\bReps\b/g, (_, start?: string) => {
+    const n = appName();
+    return start != null ? start + n.charAt(0).toUpperCase() + n.slice(1) : n;
+  });
 const NO_SESSIONS: import('./core/load').Session[] = [];
 /** Treinos do app (hook: o host ou sempre tem ou nunca tem a função, então a ordem dos hooks não muda). */
 export const useTrainingSessions = () => host().useWorkouts?.() ?? NO_SESSIONS;

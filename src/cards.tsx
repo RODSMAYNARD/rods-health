@@ -49,7 +49,7 @@ export function RecoveryCard({ style }: { style?: object }) {
         ) : <Ionicons name="pulse" size={36} color={colors.primary} />}
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 12, color: colors.muted }}>{h.isSample ? 'Recovery · sample' : 'Recovery'}</Text>
-          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{r ? r.label : 'From your watch'}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{r ? r.label : 'From your device'}</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </View>

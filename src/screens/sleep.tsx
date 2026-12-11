@@ -124,8 +124,8 @@ export default function SleepScreen() {
           <HCard style={{ alignItems: 'center', paddingVertical: 28, gap: 12 }}>
             <Ionicons name="moon" size={44} color={MC.sleep} />
             <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text, textAlign: 'center' }}>No sleep data yet</Text>
-            <Text style={{ color: colors.muted, textAlign: 'center' }}>Wear your watch or band to bed to see your sleep score, stages and trends.</Text>
-            <Btn title="Connect watch" icon="watch-outline" onPress={goConnect} style={{ alignSelf: 'stretch' }} testID="sleep-connect" />
+            <Text style={{ color: colors.muted, textAlign: 'center' }}>Wear your device to bed to see your sleep score, stages and trends.</Text>
+            <Btn title="Connect device" icon="watch-outline" onPress={goConnect} style={{ alignSelf: 'stretch' }} testID="sleep-connect" />
             <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="sleep-sample" />
           </HCard>
         </ScrollView>
@@ -182,7 +182,7 @@ export default function SleepScreen() {
           <HCard style={{ alignItems: 'center', paddingVertical: 28, gap: 12 }}>
             <Ionicons name="moon" size={44} color={MC.sleep} />
             <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text, textAlign: 'center' }}>No sleep recorded yet</Text>
-            <Text style={{ color: colors.muted, textAlign: 'center' }}>Wear your watch or band to bed to see your sleep score, stages and trends.</Text>
+            <Text style={{ color: colors.muted, textAlign: 'center' }}>Wear your device to bed to see your sleep score, stages and trends.</Text>
           </HCard>
         ) : (
           <>

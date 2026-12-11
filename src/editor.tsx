@@ -161,14 +161,14 @@ export function WidgetConfig({ c, item, sources, connected, sample, onClose, onV
           <Group title={tr('Devices')}>
             <MenuRow icon="phone-portrait-outline" label="All devices" sub={tr('Inherits from the dashboard: every connected device is combined')} />
             <Divider />
-            {sample && <Note>{tr('Showing sample data. Connect your watch to see your own numbers.')}</Note>}
+            {sample && <Note>{tr('Showing sample data. Connect your device to see your own numbers.')}</Note>}
             {!connected ? (
               <View style={{ paddingVertical: 12, gap: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <Ionicons name="link-outline" size={20} color={colors.warn} />
                   <Text style={{ flex: 1, fontSize: 15, color: colors.text }}>{`${tr('Needs connection')}: ${PROVIDER_NAME}`}</Text>
                 </View>
-                <Btn title="Connect watch" icon="watch-outline" onPress={onConnect} testID="dash-config-connect" />
+                <Btn title="Connect device" icon="watch-outline" onPress={onConnect} testID="dash-config-connect" />
               </View>
             ) : mine.length === 0 ? (
               <Note>{tr('No device has sent this data yet.')}</Note>

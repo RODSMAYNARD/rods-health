@@ -6,7 +6,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { BigNum, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Btn, Header, PlainText, Screen, Text } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
-import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, withApp, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
 import { headlineDay, priorBase, usualRange } from '../core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
@@ -96,7 +96,7 @@ export const METRICS: Record<string, Metric> = {
   steps: {
     title: 'Steps', icon: 'footsteps', color: MC.steps, unit: 'steps', dec: 0, avgLabel: false,
     value: (d) => (d.steps != null ? d.steps : undefined),
-    about: ['Steps counted by your phone or watch through the day.', 'Moving a little every hour counts as much as one long walk.'],
+    about: ['Steps counted by your phone or device through the day.', 'Moving a little every hour counts as much as one long walk.'],
     related: ['distance', 'activeCal', 'floors'],
     extraTop: true,
     extra: ({ h }) => <HourlyDay h={h} kind="steps" field="steps" color={MC.steps} unit="steps" div={1} dec={0} />,
@@ -104,7 +104,7 @@ export const METRICS: Record<string, Metric> = {
   distance: {
     title: 'Distance', icon: 'navigate', color: MC.distance, unit: '', dist: true, dec: 2, avgLabel: false,
     value: (d, c) => (d.distanceM != null ? c.toD(d.distanceM) : undefined),
-    about: ['Distance walked or run, from your phone or watch.'],
+    about: ['Distance walked or run, from your phone or device.'],
     related: ['steps', 'activeCal', 'floors'],
     extraTop: true,
     extra: ({ h }) => <HourlyDay h={h} kind="distance" field="distanceM" color={MC.distance} unit="" div={1} dec={2} dist />,
@@ -128,7 +128,7 @@ export const METRICS: Record<string, Metric> = {
   floors: {
     title: 'Floors', icon: 'trending-up', color: MC.floors, unit: 'floors', dec: 0, avgLabel: false,
     value: (d) => (d.floors != null ? d.floors : undefined),
-    about: ['Floors climbed, counted by the barometer in your phone or watch (about 3 m each).'],
+    about: ['Floors climbed, counted by the barometer in your phone or device (about 3 m each).'],
     related: ['steps', 'distance', 'activeCal'],
     extraTop: true,
     extra: ({ h }) => <HourlyDay h={h} kind="floors" field="floors" color={MC.floors} unit="floors" div={1} dec={0} />,
@@ -136,7 +136,7 @@ export const METRICS: Record<string, Metric> = {
   active: {
     title: 'Active time', icon: 'timer-outline', color: MC.exercise, unit: 'min',
     value: (d) => d.exerciseMin,
-    about: ['Minutes of brisk movement or exercise recorded by your watch.', 'Health guidelines suggest about 150 minutes a week.'],
+    about: ['Minutes of brisk movement or exercise recorded by your device.', 'Health guidelines suggest about 150 minutes a week.'],
     related: ['steps', 'activeCal', 'distance'],
   },
   weight: {
@@ -180,7 +180,7 @@ export const METRICS: Record<string, Metric> = {
   bodyenergy: {
     title: 'Body energy', icon: 'flash-outline', color: MC.bodyGood, unit: '%',
     value: (d) => d.bodyEnergy,
-    about: ['How charged your body is, from 0 to 100, as your watch estimates it from sleep, stress and activity.', 'It fills up while you sleep and drains with training and stress.'],
+    about: ['How charged your body is, from 0 to 100, as your device estimates it from sleep, stress and activity.', 'It fills up while you sleep and drains with training and stress.'],
     related: ['stress', 'hrv', 'rhr'],
   },
   hydration: {
@@ -203,7 +203,7 @@ export const METRICS: Record<string, Metric> = {
     title: 'Blood oxygen', icon: 'water', color: MC.spo2, unit: '%', fixedBand: [95, 100], domain: [85, 100], ticks: [90, 95],
     value: (d) => d.spo2,
     usual: { tol: 2, abs: true }, // mesmo critério do card: contra a sua média; a faixa 95–100 fica como referência no gráfico
-    about: ['Blood oxygen (SpO2) is how much of your blood carries oxygen, measured by your watch, mostly while you sleep.', 'Most people stay between 95 and 100%. Short dips at night are common; if it often stays below 90%, talk to a doctor.'],
+    about: ['Blood oxygen (SpO2) is how much of your blood carries oxygen, measured by your device, mostly while you sleep.', 'Most people stay between 95 and 100%. Short dips at night are common; if it often stays below 90%, talk to a doctor.'],
     related: ['resp', 'hr', 'hrv'],
     extraTop: true,
     extra: ({ h }) => <Spo2Night h={h} />,
@@ -212,7 +212,7 @@ export const METRICS: Record<string, Metric> = {
     title: 'Respiratory rate', icon: 'leaf', color: MC.resp, unit: 'br/min', dec: 1, fixedBand: [12, 20], better: false,
     value: (d) => d.respRate,
     usual: { tol: 0.1 }, // mesmo critério do card: contra a sua média; a faixa 12–20 fica como referência no gráfico
-    about: ['Breaths per minute while you sleep, measured by your watch.', 'At rest most adults breathe 12 to 20 times a minute. A rise of a few breaths over your usual can come with illness, stress or a hard training day.'],
+    about: ['Breaths per minute while you sleep, measured by your device.', 'At rest most adults breathe 12 to 20 times a minute. A rise of a few breaths over your usual can come with illness, stress or a hard training day.'],
     related: ['spo2', 'hrv', 'rhr'],
     extraTop: true,
     extra: ({ h }) => <RespNight h={h} />,
@@ -274,7 +274,7 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={fitDomain(s.spo2.points.map((p) => p.v), [85, 100])} resetLabel="Show whole night" />
-        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send SpO2 readings for this night, only the daily value.</Text>}
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send SpO2 readings for this night, only the daily value.</Text>}
     </View>
   );
 }
@@ -292,7 +292,7 @@ function HourlyDay({ h, kind, field, color, unit: unit0, div, dec, dist }: { h: 
       <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
       {hours === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: conv(v) }))} color={color} kind="bar" unit={tr(unit)} dec={dec} />
-        : <Text style={{ fontSize: 12, color: colors.muted }}>No hourly data from your phone or watch for this day.</Text>}
+        : <Text style={{ fontSize: 12, color: colors.muted }}>No hourly data from your phone or device for this day.</Text>}
     </View>
   );
 }
@@ -308,7 +308,7 @@ function RespNight({ h }: { h: ReturnType<typeof useHealth> }) {
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} span={[a, b]} domain={fitDomain(s.points.map((p) => p.v), [10, 25])} resetLabel="Show whole night" />
-        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send breathing readings for this night, only the nightly value.</Text>}
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send breathing readings for this night, only the nightly value.</Text>}
     </View>
   );
 }
@@ -336,7 +336,7 @@ function RhrNight({ h }: { h: ReturnType<typeof useHealth> }) {
             </>
           );
         })()
-        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send heart rate readings for this night, only the daily value.</Text>}
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send heart rate readings for this night, only the daily value.</Text>}
       <Pressable testID="rhr-whole-day" onPress={() => router.replace({ pathname: '/health/metric', params: { id: 'hr' } } as never)} hitSlop={8}>
         <Text style={{ fontSize: 13, fontWeight: '600', color: MC.heart }}>See the whole day</Text>
       </Pressable>
@@ -355,7 +355,7 @@ function HrvNight({ h }: { h: ReturnType<typeof useHealth> }) {
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.hrv} unit="ms" span={[a, b]} resetLabel="Show whole night" />
-        : <Text style={{ fontSize: 12, color: colors.muted }}>Your watch didn't send HRV readings for this night, only the daily value.</Text>}
+        : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send HRV readings for this night, only the daily value.</Text>}
     </View>
   );
 }
@@ -575,7 +575,7 @@ function LoadMetric() {
 
         <HTitle title="About" />
         <HCard>
-          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Load counts the working sets of the workouts you log in Reps (warm-ups don't count), this week against the average of the 4 weeks before.</Text>
+          <PlainText style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>{withApp("Load counts the working sets of the workouts you log in Reps (warm-ups don't count), this week against the average of the 4 weeks before.")}</PlainText>
           <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Between 0.8× and 1.3× your normal is where you get stronger. A jump above that is when injuries and fatigue pile up: raise the load gradually.</Text>
           <Text style={{ fontSize: 11, lineHeight: 16, color: colors.muted }}>Our own estimate, not a medical device.</Text>
         </HCard>
@@ -693,7 +693,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const m: Metric = id === 'stress' && watch
     ? { ...base, status: (v) => { const i = stateOf(v); return i == null ? undefined : { text: tr(STRESS_STATES[i].label), color: STRESS_STATES[i].color }; },
         extraTop: true, avgLabel: true, extra: ({ h }) => <StressToday h={h} />,
-        about: ['Measured by your watch through the day, from 1 to 100. The number here is the daily average.', 'It reads your heart rhythm while you are still: rest, a calm walk or breathing exercises bring it down.'] }
+        about: ['Measured by your device through the day, from 1 to 100. The number here is the daily average.', 'It reads your heart rhythm while you are still: rest, a calm walk or breathing exercises bring it down.'] }
     : base;
   const h = useHealth();
   const [range, setRange] = useState<RangeId>(base.sparse ? '90' : '30');
@@ -743,7 +743,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Ionicons name={m.icon} size={16} color={m.color} />
             <PlainText numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color: m.color }}>{tr(m.title)}</PlainText>
-            {latest && <PlainText style={{ fontSize: 12, color: colors.muted }}>{id === 'stress' ? `${tr(watch ? 'From your watch' : 'Our estimate')} · ` : ''}{dayLabel(latest.date)}</PlainText>}
+            {latest && <PlainText style={{ fontSize: 12, color: colors.muted }}>{id === 'stress' ? `${tr(watch ? 'From your device' : 'Our estimate')} · ` : ''}{dayLabel(latest.date)}</PlainText>}
           </View>
           {st && <PlainText testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.text}</PlainText>}
           <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? (m.avgLabel ? (m.unit ? `${m.unit} · ${tr('daily avg')}` : tr('daily avg')) : m.unit) : undefined} />
@@ -753,7 +753,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
               <Text style={{ fontSize: 12, color: colors.muted }}>vs 30-day avg</Text>
             </View>
           )}
-          {!isNum(v) && <Text style={{ color: colors.muted }}>No data from your watch yet.</Text>}
+          {!isNum(v) && <Text style={{ color: colors.muted }}>No data from your device yet.</Text>}
           {m.extraTop && m.extra?.({ h, range })}
         </HCard>
 

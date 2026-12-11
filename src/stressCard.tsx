@@ -28,7 +28,7 @@ export function StressCard({ range }: { range: RangeId }) {
 
   return (
     <>
-      <HTitle title="Stress" right={<Text style={{ fontSize: 13, color: colors.muted }}>From your watch</Text>} />
+      <HTitle title="Stress" right={<Text style={{ fontSize: 13, color: colors.muted }}>From your device</Text>} />
       <HCard>
         {!!s?.last && (
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
@@ -42,7 +42,7 @@ export function StressCard({ range }: { range: RangeId }) {
           <LegendRow key={x.label} color={x.color} label={tr(x.label)} value={dur(s.minutes[i])} frac={total ? s.minutes[i] / total : 0} />
         ))}
         <PeriodChart key={range} data={per.days.map((d) => ({ label: shortDate(d.date), value: d.avg }))} kind="bar" color={colors.primary} domain={[0, 100]} ticks={[30, 60, 80]} />
-        <Text style={{ fontSize: 12, lineHeight: 17, color: colors.muted }}>Daily average stress from your watch, 0 to 100.</Text>
+        <Text style={{ fontSize: 12, lineHeight: 17, color: colors.muted }}>Daily average stress from your device, 0 to 100.</Text>
       </HCard>
     </>
   );

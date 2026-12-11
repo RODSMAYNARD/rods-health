@@ -16,7 +16,7 @@ export function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
   const z = useTimeZoom(0, 48, w, 2); // vagas de 30 min; pinça até 1 hora na tela
   const day = stress.days.find((d) => d.date === h.selDate);
   const s = day ? stressSummary(day.values) : undefined;
-  if (!day || !s?.count) return <Text style={{ fontSize: 12, color: colors.muted }}>No stress readings from your watch on this day yet.</Text>;
+  if (!day || !s?.count) return <Text style={{ fontSize: 12, color: colors.muted }}>No stress readings from your device on this day yet.</Text>;
   const H = 150, AX = 30, n = 24 * 60 / SLOT_MIN, span = z.vb - z.va, bw = w / Math.max(1e-6, span);
   const sx = (i: number) => (i - z.va) * bw;
   const stepH = [1, 2, 3, 6].find((s) => w <= 0 || w / ((span / 2) / s) >= 48) ?? 6;

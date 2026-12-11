@@ -163,8 +163,8 @@ export default function Heart() {
               <Ionicons name="heart" size={32} color={MC.heart} />
             </View>
             <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, textAlign: 'center' }}>No heart data yet</Text>
-            <Text style={{ color: colors.muted, textAlign: 'center', lineHeight: 20 }}>See your heart rate through the day, resting heart rate, HRV, heart rate zones and cardio fitness from your watch or band.</Text>
-            <Btn title="Connect watch" icon="watch-outline" onPress={openConnect} style={{ alignSelf: 'stretch' }} testID="health-heart-connect" />
+            <Text style={{ color: colors.muted, textAlign: 'center', lineHeight: 20 }}>See your heart rate through the day, resting heart rate, HRV, heart rate zones and cardio fitness from your device.</Text>
+            <Btn title="Connect device" icon="watch-outline" onPress={openConnect} style={{ alignSelf: 'stretch' }} testID="health-heart-connect" />
             <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="health-heart-sample" />
           </HCard>
         </ScrollView>
@@ -336,7 +336,7 @@ export default function Heart() {
         {!pts.length && !hasTrends && (
           <HCard style={{ alignItems: 'center', paddingVertical: 24 }}>
             <Ionicons name="heart-outline" size={28} color={colors.muted} />
-            <Text style={{ color: colors.muted, textAlign: 'center' }}>No heart data from your watch yet.</Text>
+            <Text style={{ color: colors.muted, textAlign: 'center' }}>No heart data from your device yet.</Text>
           </HCard>
         )}
 

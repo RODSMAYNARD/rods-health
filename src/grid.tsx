@@ -247,7 +247,7 @@ export function WidgetPicker({ c, pick, cards = [], onClose, onChoose }: { c: Ct
     <Modal visible animationType="slide" onRequestClose={back}>
       <Screen>
         <Header title={m ? m.label : 'Add widget'} onLeft={back} />
-        <ScrollView testID="dash-pick" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40, flexDirection: 'row', flexWrap: 'wrap' }}>
+        <ScrollView testID="dash-pick" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' }}>
           {!m && (
             <>
               {cards.length > 0 && heading('Cards')}

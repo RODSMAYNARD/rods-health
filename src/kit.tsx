@@ -888,7 +888,7 @@ export function HealthNotice({ isSample, onPress }: { isSample: boolean; onPress
   return (
     <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: isSample ? colors.warnSoft : colors.primarySoft }}>
       <Ionicons name={isSample ? 'flask-outline' : 'watch-outline'} size={20} color={isSample ? colors.warn : colors.primary} />
-      <Text style={{ flex: 1, color: colors.text, fontSize: 13 }}>{isSample ? 'Sample data. Connect your watch or band to see your own numbers.' : 'Connect your watch or band to see your numbers.'}</Text>
+      <Text style={{ flex: 1, color: colors.text, fontSize: 13 }}>{isSample ? 'Sample data. Connect your device to see your own numbers.' : 'Connect your device to see your numbers.'}</Text>
       <Ionicons name="chevron-forward" size={16} color={colors.muted} />
     </Pressable>
   );

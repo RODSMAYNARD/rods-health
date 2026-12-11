@@ -229,7 +229,6 @@ export default function HealthHome() {
       <Screen>
         {header}
         <ScrollView testID="health-index" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
-          {!h.connected && <HealthNotice isSample={false} onPress={toIntegrations} />}
           <View style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }}>
             <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="watch-outline" size={38} color={colors.primary} />
@@ -237,15 +236,15 @@ export default function HealthHome() {
             <Text style={{ fontSize: 20, fontWeight: '800', color: colors.text, textAlign: 'center' }}>{h.connected ? 'No health data yet' : 'All your health in one place'}</Text>
             <Text style={{ fontSize: 15, color: colors.muted, textAlign: 'center' }}>
               {h.connected
-                ? `${tr('Wear your watch and let its app sync with')} ${PROVIDER_NAME}.`
-                : 'Sleep, heart rate, HRV, steps and calories from your watch or band, next to your workouts.'}
+                ? `${tr('Wear your device and let its app sync with')} ${PROVIDER_NAME}.`
+                : 'Sleep, heart rate, HRV, steps and calories from your watch, band, ring or other device.'}
             </Text>
           </View>
           {h.connected ? (
             <Btn title="Sync now" icon="sync" loading={syncing} onPress={onSync} testID="health-sync" />
           ) : (
             <>
-              <Btn title="Connect watch" icon="watch-outline" onPress={toIntegrations} testID="health-connect-watch" />
+              <Btn title="Connect device" icon="watch-outline" onPress={toIntegrations} testID="health-connect-watch" />
               <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="health-try-sample" />
             </>
           )}
@@ -415,7 +414,7 @@ export default function HealthHome() {
         </View>
         {shown.length === 0 && !tip && (
           <Text testID="insight-empty" style={{ fontSize: 14, lineHeight: 20, color: colors.muted }}>
-            {isToday ? "Not enough data yet for today's summary. Wear your watch tonight and it will show up after your next sync." : 'Not enough data for this day.'}
+            {isToday ? "Not enough data yet for today's summary. Wear your device tonight and it will show up after your next sync." : 'Not enough data for this day.'}
           </Text>
         )}
         {shown.length > 0 && !allFacts && (
@@ -545,7 +544,7 @@ export default function HealthHome() {
           </View>
         )}
 
-        <View testID="health-dashboard" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }}>
+        <View testID="health-dashboard" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', rowGap: 12 }}>
           {list.map((w, i) => {
             const card = cardOf(w.m);
             const tierH = pairTier(list, i, natH);
@@ -554,7 +553,7 @@ export default function HealthHome() {
             if (card) node = present[card.id] ? cardNodes[card.id] : null;
             else if (isFullWidget(w)) node = <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} />;
             else node = (
-              <View onLayout={(e) => { const hh = Math.ceil(e.nativeEvent.layout.height); if (natH[w.id] == null) setNatH((p) => (p[w.id] == null ? { ...p, [w.id]: hh } : p)); }}>
+              <View onLayout={(e) => { const hh = Math.ceil(e.nativeEvent.layout.height); const nk = natKey(w); if (natH[nk] == null) setNatH((p) => (p[nk] == null ? { ...p, [nk]: hh } : p)); }}>
                 <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} style={{ minHeight: tierH }} />
               </View>
             );
@@ -715,11 +714,14 @@ export default function HealthHome() {
   );
 }
 
+/** Altura natural guardada por widget E variação: trocar a variação mede de novo (senão ficava a altura da anterior). */
+const natKey = (w: { id: string; v: number }) => `${w.id}:${w.v}`;
 /** 3 alturas padrão dos cards médios (pt): baixo, médio e alto. Conteúdo maior que o alto usa a própria altura. */
 const HALF_TIERS = [200, 225, 250];
 /**
- * Altura do card médio `i`: a maior altura natural entre ele e o vizinho da mesma linha, arredondada para cima no
- * próximo tamanho padrão. Enquanto a altura natural não foi medida, 0 (o card mede o próprio conteúdo primeiro).
+ * Altura do card médio `i`: a altura natural arredondada para cima no próximo tamanho padrão. Os dois da mesma linha
+ * só ficam iguais quando caem na mesma faixa; de faixas diferentes, cada um fica na sua altura, alinhados em cima
+ * (Rod, 2026-12-11: a variação pequena não estica até a grande). Enquanto a altura natural não foi medida, 0.
  */
 function pairTier(list: { id: string; m: string; v: number }[], i: number, nat: Record<string, number>): number {
   if (isFullWidget(list[i] as never) || cardOf(list[i].m)) return 0;
@@ -728,8 +730,10 @@ function pairTier(list: { id: string; m: string; v: number }[], i: number, nat: 
   for (let j = i - 1; j >= 0 && !isFullWidget(list[j] as never) && !cardOf(list[j].m); j--) k++;
   const mate = k % 2 === 0 ? list[i + 1] : list[i - 1];
   const hasMate = mate && !isFullWidget(mate as never) && !cardOf(mate.m);
-  const a = nat[list[i].id], b = hasMate ? nat[mate.id] : 0;
+  const a = nat[natKey(list[i])], b = hasMate ? nat[natKey(mate)] : 0;
   if (a == null || (hasMate && b == null)) return 0;
-  const need = Math.max(a, b ?? 0);
-  return HALF_TIERS.find((t) => t >= need) ?? need;
+  const top = HALF_TIERS[HALF_TIERS.length - 1];
+  // Faixa padrão: a própria (a do vizinho, se for a mesma, dá no mesmo). Os dois acima da maior faixa: o mais alto.
+  if (a > top && hasMate && b != null && b > top) return Math.max(a, b);
+  return HALF_TIERS.find((t) => t >= a) ?? a;
 }

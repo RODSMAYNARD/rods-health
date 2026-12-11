@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { RecoveryCard } from '../cards';
-import { Text, appName } from '../host';
+import { Text, withApp } from '../host';
 import { BarChart, Btn, Dialog, Header, Screen, Section, Toggle } from '../host';
 import { connect, DEVICES, type HealthSource, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, sync, useHealth, type Status } from '../health';
 import { tr } from '../host';
@@ -59,7 +59,7 @@ export default function Integrations() {
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {!PROVIDER ? (
           <>
-            <Text style={{ padding: 16, color: colors.muted }}>Watches and bands connect on the iPhone and Android app.</Text>
+            <Text style={{ padding: 16, color: colors.muted }}>Devices connect on the iPhone and Android app.</Text>
             <Toggle label="Show sample data" subtitle="See the Health section with example numbers before connecting a device." value={h.sample} onChange={setSample} />
           </>
         ) : (
@@ -74,7 +74,7 @@ export default function Integrations() {
                 {!h.connected && <Btn title={status === 'not-installed' || status === 'needs-update' ? 'Install' : 'Connect'} loading={busy} style={{ minHeight: 40 }} onPress={onConnect} testID="health-connect" />}
               </View>
               <Text style={{ color: colors.muted }}>
-                {tr('Reps reads sleep, heart rate, HRV and steps from your watch or band through').replace('Reps', appName())} {PROVIDER_NAME}. {tr('Your health data stays on this phone.')}
+                {withApp('Reps reads sleep, heart rate, HRV and steps from your device through')} {PROVIDER_NAME}. {tr('Your health data stays on this phone.')}
               </Text>
             </View>
 
@@ -90,7 +90,7 @@ export default function Integrations() {
                 <Section title="Data sources" />
                 <SourcesList sources={h.sources} />
                 <Section title="Options" />
-                <Toggle label={`${tr('Save workouts to')} ${PROVIDER_NAME}`} subtitle="Finished workouts appear in your health app and on your watch's activity." value={h.writeWorkouts} onChange={setWriteWorkouts} />
+                <Toggle label={`${tr('Save workouts to')} ${PROVIDER_NAME}`} subtitle="Finished workouts appear in your health app and on your device's activity." value={h.writeWorkouts} onChange={setWriteWorkouts} />
                 <View style={{ padding: 16, gap: 10 }}>
                   <Btn title="Sync now" variant="secondary" onPress={() => sync()} />
                   <Btn title={`${tr('Manage permissions in')} ${PROVIDER_NAME}`} variant="secondary" onPress={openSystemSettings} />

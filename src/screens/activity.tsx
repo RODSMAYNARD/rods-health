@@ -104,10 +104,10 @@ export default function Activity() {
           <HealthNotice isSample={false} onPress={openIntegrations} />
           <Empty
             icon="walk-outline"
-            text="See your steps, calories and activity rings from your watch or band."
+            text="See your steps, calories and activity rings from your device."
             action={(
               <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 4 }}>
-                <Btn title="Connect watch" icon="watch-outline" onPress={openIntegrations} testID="activity-connect" />
+                <Btn title="Connect device" icon="watch-outline" onPress={openIntegrations} testID="activity-connect" />
                 <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="activity-sample" />
               </View>
             )}
