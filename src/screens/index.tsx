@@ -545,7 +545,7 @@ export default function HealthHome() {
         )}
 
         <View testID="health-dashboard" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', rowGap: 12 }}>
-          {list.map((w, i) => {
+          {inColumns(list, isHalf, (w, i) => {
             const card = cardOf(w.m);
             const tierH = pairTier(list, i, natH);
             const to = METRIC(w.m)?.to;
@@ -569,7 +569,7 @@ export default function HealthHome() {
             return (
               <EditItem
                 key={w.id} id={w.id} sort={sort} editing={arranging} seed={i} testID={card ? `card-${card.id}` : `tile-${w.m}`}
-                style={{ width: isFullWidget(w) ? '100%' : '48.5%' }} onEdit={() => setActing(w.id)} onLongPress={arrange}
+                style={{ width: '100%' }} onEdit={() => setActing(w.id)} onLongPress={arrange}
               >
                 {node}
               </EditItem>
@@ -718,22 +718,44 @@ export default function HealthHome() {
 const natKey = (w: { id: string; v: number }) => `${w.id}:${w.v}`;
 /** 3 alturas padrão dos cards médios (pt): baixo, médio e alto. Conteúdo maior que o alto usa a própria altura. */
 const HALF_TIERS = [200, 225, 250];
+/** Card médio (meia largura): nem widget largo nem card cheio. */
+const isHalf = (w: { m: string; v: number }) => !isFullWidget(w as never) && !cardOf(w.m);
 /**
- * Altura do card médio `i`: a altura natural arredondada para cima no próximo tamanho padrão. Os dois da mesma linha
- * só ficam iguais quando caem na mesma faixa; de faixas diferentes, cada um fica na sua altura, alinhados em cima
- * (Rod, 2026-12-11: a variação pequena não estica até a grande). Enquanto a altura natural não foi medida, 0.
+ * Painel em duas colunas (Rod, 2026-12-11): cada sequência de cards médios entre dois largos vira duas colunas
+ * (pares do grupo à esquerda, ímpares à direita), então o card pequeno não deixa buraco embaixo dele. Os largos
+ * continuam ocupando a linha inteira entre os grupos. A ordem da lista (e do arrastar) é a mesma de antes.
+ */
+function inColumns<T extends { id: string; m: string; v: number }>(list: T[], half: (w: T) => boolean, render: (w: T, i: number) => ReactNode): ReactNode[] {
+  const out: ReactNode[] = [];
+  let run: [T, number][] = [];
+  const flush = () => {
+    if (!run.length) return;
+    const cols = [run.filter((_, k) => k % 2 === 0), run.filter((_, k) => k % 2 === 1)];
+    out.push(
+      <View key={`cols-${run[0][0].id}`} style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        {cols.map((col, c) => <View key={c} style={{ width: '48.5%', gap: 12 }}>{col.map(([w, i]) => render(w, i))}</View>)}
+      </View>,
+    );
+    run = [];
+  };
+  list.forEach((w, i) => { if (half(w)) run.push([w, i]); else { flush(); out.push(render(w, i)); } });
+  flush();
+  return out;
+}
+/**
+ * Altura mínima do card médio `i`: os dois da mesma linha só ficam iguais quando caem na mesma faixa (a faixa do
+ * mais alto). De faixas diferentes, cada um fica na sua altura natural (0 = sem mínimo), e a coluna sobe o de baixo
+ * (Rod, 2026-12-11). Enquanto a altura natural não foi medida, 0.
  */
 function pairTier(list: { id: string; m: string; v: number }[], i: number, nat: Record<string, number>): number {
-  if (isFullWidget(list[i] as never) || cardOf(list[i].m)) return 0;
+  if (!isHalf(list[i])) return 0;
   // posição na sequência de cards médios desde o último card largo: pares (0,1), (2,3)...
   let k = 0;
-  for (let j = i - 1; j >= 0 && !isFullWidget(list[j] as never) && !cardOf(list[j].m); j--) k++;
+  for (let j = i - 1; j >= 0 && isHalf(list[j]); j--) k++;
   const mate = k % 2 === 0 ? list[i + 1] : list[i - 1];
-  const hasMate = mate && !isFullWidget(mate as never) && !cardOf(mate.m);
+  const hasMate = !!mate && isHalf(mate);
   const a = nat[natKey(list[i])], b = hasMate ? nat[natKey(mate)] : 0;
   if (a == null || (hasMate && b == null)) return 0;
-  const top = HALF_TIERS[HALF_TIERS.length - 1];
-  // Faixa padrão: a própria (a do vizinho, se for a mesma, dá no mesmo). Os dois acima da maior faixa: o mais alto.
-  if (a > top && hasMate && b != null && b > top) return Math.max(a, b);
-  return HALF_TIERS.find((t) => t >= a) ?? a;
+  const tier = (x: number) => HALF_TIERS.find((t) => t >= x) ?? x;
+  return hasMate && tier(b ?? 0) !== tier(a) ? 0 : tier(Math.max(a, b ?? 0));
 }
