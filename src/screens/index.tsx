@@ -137,7 +137,6 @@ export default function HealthHome() {
   const sort = useSortable((k, to) => setDraft((d) => (d ? moveKey(d.map((w) => w.id), k, to).map((id) => d.find((w) => w.id === id)!) : d)));
   // Cards médios (meia largura): altura natural de cada um, medida antes de esticar. A dupla lado a lado usa a
   // MESMA altura, arredondada para cima num de 3 tamanhos padrão (Rod, 2026-12-09: altura única para todos ficou ruim).
-  const [natH, setNatH] = useState<Record<string, number>>({});
   const [pick, setPick] = useState<Pick | null>(null); // "Add widget" ou trocar a variação
   const [menu, setMenu] = useState(false);
   const [dashSettings, setDashSettings] = useState(false);
@@ -547,16 +546,10 @@ export default function HealthHome() {
         <View testID="health-dashboard" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', rowGap: 12 }}>
           {inColumns(list, isHalf, (w, i) => {
             const card = cardOf(w.m);
-            const tierH = pairTier(list, i, natH);
             const to = METRIC(w.m)?.to;
             let node: ReactNode = null;
             if (card) node = present[card.id] ? cardNodes[card.id] : null;
-            else if (isFullWidget(w)) node = <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} />;
-            else node = (
-              <View onLayout={(e) => { const hh = Math.ceil(e.nativeEvent.layout.height); const nk = natKey(w); if (natH[nk] == null) setNatH((p) => (p[nk] == null ? { ...p, [nk]: hh } : p)); }}>
-                <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} style={{ minHeight: tierH }} />
-              </View>
-            );
+            else node = <DashWidget c={ctx} item={w} onPress={to && to !== '/health' ? () => router.push(to) : undefined} onLongPress={arrange} testID={`kpi-${w.m}`} />;
             // Cartão sem nada no dia escolhido: some fora da edição; na edição aparece apagado, para poder mover ou apagar
             if (!node && !arranging) return null;
             if (!node && card) node = (
@@ -714,16 +707,13 @@ export default function HealthHome() {
   );
 }
 
-/** Altura natural guardada por widget E variação: trocar a variação mede de novo (senão ficava a altura da anterior). */
-const natKey = (w: { id: string; v: number }) => `${w.id}:${w.v}`;
-/** 3 alturas padrão dos cards médios (pt): baixo, médio e alto. Conteúdo maior que o alto usa a própria altura. */
-const HALF_TIERS = [200, 225, 250];
 /** Card médio (meia largura): nem widget largo nem card cheio. */
 const isHalf = (w: { m: string; v: number }) => !isFullWidget(w as never) && !cardOf(w.m);
 /**
  * Painel em duas colunas (Rod, 2026-12-11): cada sequência de cards médios entre dois largos vira duas colunas
  * (pares do grupo à esquerda, ímpares à direita), então o card pequeno não deixa buraco embaixo dele. Os largos
  * continuam ocupando a linha inteira entre os grupos. A ordem da lista (e do arrastar) é a mesma de antes.
+ * Cada card médio fica na altura do próprio conteúdo: sem igualar com o vizinho e sem faixas 200/225/250 (Rod, 2026-12-11).
  */
 function inColumns<T extends { id: string; m: string; v: number }>(list: T[], half: (w: T) => boolean, render: (w: T, i: number) => ReactNode): ReactNode[] {
   const out: ReactNode[] = [];
@@ -741,21 +731,4 @@ function inColumns<T extends { id: string; m: string; v: number }>(list: T[], ha
   list.forEach((w, i) => { if (half(w)) run.push([w, i]); else { flush(); out.push(render(w, i)); } });
   flush();
   return out;
-}
-/**
- * Altura mínima do card médio `i`: os dois da mesma linha só ficam iguais quando caem na mesma faixa (a faixa do
- * mais alto). De faixas diferentes, cada um fica na sua altura natural (0 = sem mínimo), e a coluna sobe o de baixo
- * (Rod, 2026-12-11). Enquanto a altura natural não foi medida, 0.
- */
-function pairTier(list: { id: string; m: string; v: number }[], i: number, nat: Record<string, number>): number {
-  if (!isHalf(list[i])) return 0;
-  // posição na sequência de cards médios desde o último card largo: pares (0,1), (2,3)...
-  let k = 0;
-  for (let j = i - 1; j >= 0 && isHalf(list[j]); j--) k++;
-  const mate = k % 2 === 0 ? list[i + 1] : list[i - 1];
-  const hasMate = !!mate && isHalf(mate);
-  const a = nat[natKey(list[i])], b = hasMate ? nat[natKey(mate)] : 0;
-  if (a == null || (hasMate && b == null)) return 0;
-  const tier = (x: number) => HALF_TIERS.find((t) => t >= x) ?? x;
-  return hasMate && tier(b ?? 0) !== tier(a) ? 0 : tier(Math.max(a, b ?? 0));
 }
