@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
-import { Text } from './host';
+import { Text, tr } from './host';
 import { METRIC, type Ctx } from './catalog';
 import { fmtSleep, readiness, todayKey, useHealth, workoutHeartRate, type WorkoutHr } from './health';
 import { useStress } from './stressData';
@@ -18,7 +18,7 @@ function Metric({ icon, label, value, color }: { icon: React.ComponentProps<type
       <Ionicons name={icon} size={22} color={color} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
-        <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{label}</Text>
+        <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, color: colors.muted }}>{label}</Text>
       </View>
     </View>
   );
@@ -56,7 +56,8 @@ export function RecoveryCard({ style }: { style?: object }) {
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Metric icon="moon" label="Sleep" value={fmtSleep(today.sleepMin)} color={col('sleep')} />
-          <Metric icon="happy-outline" label="Stress" value={st && !st.noData && st.value ? (st.status ? `${st.value} · ${st.status.text}` : st.value) : '–'} color={st?.color ?? col('stress')} />
+          {/* Só o número no valor; o estado vai no rótulo (em pt "19 · Relaxado" cortava). O rótulo quebra em 2 linhas se precisar. */}
+          <Metric icon="happy-outline" label={st && !st.noData && st.status ? `${tr('Stress')} · ${st.status.text}` : 'Stress'} value={st && !st.noData && st.value ? st.value : '–'} color={st?.color ?? col('stress')} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Metric icon="heart" label="Heart rate" value={hr && !hr.noData && hr.value ? `${hr.value} bpm` : '–'} color={hr?.color ?? col('heart')} />
