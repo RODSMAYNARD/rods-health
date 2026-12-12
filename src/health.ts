@@ -52,6 +52,15 @@ export { DEFAULT_GOALS, HISTORY_DAYS, dayKey, todayKey };
 let KEY = 'rods-health:v1';
 export function setStorageKey(k: string) { KEY = k; }
 
+/**
+ * Se o app grava treinos no Apple Saúde / Health Connect (`saveWorkout`). Sem isso o módulo não pede a permissão de
+ * gravar treino nem mostra a opção: as lojas não aceitam permissão pedida sem uso (Play: "you must not request access
+ * to these data types"). Padrão: grava (Reps). O ProteinWay desliga em `configureHealth({ writesWorkouts: false })`.
+ */
+let WRITES_WORKOUTS = true;
+export function setWritesWorkouts(v: boolean) { WRITES_WORKOUTS = v; }
+export const writesWorkouts = () => WRITES_WORKOUTS;
+
 // ---------- Health Connect (Android) ----------
 const HC_READ = [
   'SleepSession', 'HeartRate', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Steps', 'ExerciseSession',
@@ -63,7 +72,9 @@ async function hcStatus(): Promise<Status> {
   if (!HC) return 'needs-build';
   try {
     const s = await HC.getSdkStatus();
-    if (s === HC.SdkAvailabilityStatus.SDK_UNAVAILABLE) return 'not-installed';
+    // SDK_UNAVAILABLE = o aparelho não aceita Health Connect (abaixo do Android 9): não há o que instalar.
+    // Não instalado (Android 9 a 13) ou desatualizado chega como PROVIDER_UPDATE_REQUIRED (referência do HealthConnectClient).
+    if (s === HC.SdkAvailabilityStatus.SDK_UNAVAILABLE) return 'unsupported';
     if (s === HC.SdkAvailabilityStatus.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED) return 'needs-update';
     return (await HC.initialize()) ? 'ready' : 'not-installed';
   } catch { return 'needs-build'; }
@@ -71,7 +82,7 @@ async function hcStatus(): Promise<Status> {
 
 async function hcConnect(): Promise<boolean> {
   if (!HC || (await hcStatus()) !== 'ready') return false;
-  const perms = [...HC_READ.map((recordType) => ({ accessType: 'read' as const, recordType })), { accessType: 'write' as const, recordType: 'ExerciseSession' as const }];
+  const perms = [...HC_READ.map((recordType) => ({ accessType: 'read' as const, recordType })), ...(WRITES_WORKOUTS ? [{ accessType: 'write' as const, recordType: 'ExerciseSession' as const }] : [])];
   // Sem "ReadHealthDataHistory" o Health Connect só entrega 30 dias antes da 1ª permissão; negar não impede o resto.
   const granted = await HC.requestPermission([...perms, { accessType: 'read', recordType: 'ReadHealthDataHistory' }] as any);
   return granted.some((p: any) => p.accessType === 'read' && p.recordType !== 'ReadHealthDataHistory');
@@ -226,7 +237,7 @@ async function hkStatus(): Promise<Status> {
 async function hkConnect(): Promise<boolean> {
   if (!HK || (await hkStatus()) !== 'ready') return false;
   // O iOS nunca diz se a LEITURA foi liberada (privacidade): true = a janela foi mostrada.
-  return HK.requestAuthorization({ toRead: HK_READ as any, toShare: ['HKWorkoutTypeIdentifier'] as any });
+  return HK.requestAuthorization({ toRead: HK_READ as any, toShare: (WRITES_WORKOUTS ? ['HKWorkoutTypeIdentifier'] : []) as any });
 }
 
 async function hkFetch(startMs: number, endMs: number): Promise<FetchResult> {
@@ -244,7 +255,8 @@ async function hkFetch(startMs: number, endMs: number): Promise<FetchResult> {
     h.queryStatisticsCollectionForQuantity(id, opts, since, interval, { filter: { date: { startDate: since, endDate: end } }, unit } as any) as Promise<any>;
   const samples = (group: Group, id: any, unit: string, field: keyof DayHealth, reduce: (v: number[]) => number | undefined, f = (x: number) => x) =>
     read(group, async () => {
-      const rows: any[] = await (h.queryQuantitySamples(id, { limit: 0, filter, unit } as any) as Promise<any>);
+      // Em ordem crescente: o padrão do HealthKit é a mais nova primeiro, e `last1` (peso, gordura, VO2) quer a última do dia.
+      const rows: any[] = await (h.queryQuantitySamples(id, { limit: 0, ascending: true, filter, unit } as any) as Promise<any>);
       return [...valuesByDay(rows, (r) => r.startDate, (r) => f(r.quantity))].map(([date, v]) => ({ date, [field]: reduce(v) }) as DayHealth);
     });
   const sum = (group: Group, id: any, unit: string, field: keyof DayHealth) =>
@@ -517,7 +529,7 @@ export async function hourlyOf(kind: HourlyKind, day: string): Promise<number[] 
 export async function saveWorkout(startMs: number, endMs: number, title: string): Promise<boolean> {
   await store.ready(); // o treino pode terminar antes de qualquer tela de saúde ter aberto
   const { connected, writeWorkouts } = store.get();
-  if (!connected || !writeWorkouts || endMs <= startMs || (await getStatus()) !== 'ready') return false;
+  if (!WRITES_WORKOUTS || !connected || !writeWorkouts || endMs <= startMs || (await getStatus()) !== 'ready') return false;
   try {
     if (PROVIDER === 'apple') {
       await HK!.saveWorkoutSample(HK!.WorkoutActivityType.traditionalStrengthTraining, [], new Date(startMs), new Date(endMs), undefined, { HKWorkoutBrandName: title } as any);

@@ -54,6 +54,11 @@ export type HealthHost = {
   /** Estresse por dia guardado pelo app (48 leituras de 30 min, da pulseira) e a releitura na pulseira (null = não deu). */
   readStress?: () => Promise<StressDay[]>;
   syncStress?: () => Promise<StressDay[] | null>;
+  /**
+   * O app grava treinos no Apple Saúde / Health Connect (chama `saveWorkout`)? Com `false` o módulo não pede a permissão
+   * de gravar treino e esconde a opção "Save workouts to…". Padrão: true.
+   */
+  writesWorkouts?: boolean;
   /** Treinos salvos no app (séries de trabalho por sessão), para a carga de treino. Sem isso a carga fica sem dado. */
   useWorkouts?: () => import('./core/load').Session[];
   /**

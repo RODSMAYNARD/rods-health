@@ -5,7 +5,7 @@ import { Platform, ScrollView, View } from 'react-native';
 import { RecoveryCard } from '../cards';
 import { Text, withApp } from '../host';
 import { BarChart, Btn, Dialog, Header, Screen, Section, Toggle } from '../host';
-import { connect, DEVICES, type HealthSource, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, sync, useHealth, type Status } from '../health';
+import { connect, DEVICES, type HealthSource, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, sync, useHealth, writesWorkouts, type Status } from '../health';
 import { tr } from '../host';
 import { colors, radius } from '../host';
 
@@ -89,8 +89,12 @@ export default function Integrations() {
                 )}
                 <Section title="Data sources" />
                 <SourcesList sources={h.sources} />
-                <Section title="Options" />
-                <Toggle label={`${tr('Save workouts to')} ${PROVIDER_NAME}`} subtitle="Finished workouts appear in your health app and on your device's activity." value={h.writeWorkouts} onChange={setWriteWorkouts} />
+                {writesWorkouts() && (
+                  <>
+                    <Section title="Options" />
+                    <Toggle label={`${tr('Save workouts to')} ${PROVIDER_NAME}`} subtitle="Finished workouts appear in your health app and on your device's activity." value={h.writeWorkouts} onChange={setWriteWorkouts} />
+                  </>
+                )}
                 <View style={{ padding: 16, gap: 10 }}>
                   <Btn title="Sync now" variant="secondary" onPress={() => sync()} />
                   <Btn title={`${tr('Manage permissions in')} ${PROVIDER_NAME}`} variant="secondary" onPress={openSystemSettings} />

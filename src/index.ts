@@ -1,10 +1,11 @@
-import { setStorageKey } from './health';
+import { setStorageKey, setWritesWorkouts } from './health';
 import { setHost, type HealthHost } from './host';
 
 /** Liga o módulo ao app. Chamar uma vez, antes de qualquer tela de saúde carregar (veja o README). */
 export function configureHealth(h: HealthHost) {
   setHost(h);
   if (h.storageKey) setStorageKey(h.storageKey);
+  setWritesWorkouts(h.writesWorkouts !== false);
 }
 
 export * from './health';
