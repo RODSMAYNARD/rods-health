@@ -6,7 +6,8 @@ import { BigNum, DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, 
 import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
-import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, setSample, setSelDay, sleepScore, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
+import { inBedMin } from '../core/indicators';
+import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, setSample, setSelDay, sleepEfficiency, sleepScore, stageShares, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { colors } from '../host';
 import { MockBand } from '../mock';
@@ -18,8 +19,8 @@ type Range = RangeId;
 type StageKey = 'deep' | 'light' | 'rem' | 'awake';
 type RangeStatus = 'ok' | 'low' | 'high';
 
-// Ordem da barra empilhada e da legenda. Faixa típica = fração da noite (dormindo + acordado), na mesma escala 0..1
-// da barra de cada estágio. Referência geral, não diagnóstico.
+// Ordem da barra empilhada e da legenda. Faixa típica: profundo, leve e REM = fração do tempo DORMINDO; acordado = fração
+// do tempo NA CAMA (núcleo `stageShares`). Mesma escala 0..1 da barra de cada estágio. Referência geral, não diagnóstico.
 const STAGES: { key: StageKey; label: string; range: [number, number] }[] = [
   { key: 'deep', label: 'Deep', range: [0.13, 0.23] },
   { key: 'light', label: 'Light sleep', range: [0.5, 0.6] },
@@ -297,8 +298,9 @@ function NightHero({ night, goal, days }: { night: DayHealth; goal: number; days
   const score = sleepScore(night, goal);
   const slept = night.sleepMin ?? 0;
   const staged = hasBreakdown(night);
-  const inBed = night.bedtime != null && night.wakeTime != null && night.wakeTime > night.bedtime ? (night.wakeTime - night.bedtime) / 60000 : undefined;
-  const eff = staged && inBed ? Math.min(100, Math.round((slept / inBed) * 100)) : undefined;
+  // Eficiência = tempo dormindo ÷ tempo na cama (núcleo `sleepEfficiency`, a mesma da nota do sono)
+  const inBed = inBedMin(night);
+  const eff = staged ? sleepEfficiency(night) : undefined;
   const vs = vsBaseline(days, night.date, (d) => d.sleepMin);
   // Frase da noite: hora de deitar vs média dos 14 dias anteriores; senão, sono vs meta
   const prevBeds = days.filter((d) => d.date < night.date && d.bedtime != null).slice(-14).map((d) => d.bedtime!);
@@ -359,6 +361,7 @@ function NightHero({ night, goal, days }: { night: DayHealth; goal: number; days
         <MiniStat label="Awake" value={staged ? fmtSleep(night.awakeMin) : '–'} />
         <MiniStat label="Efficiency" value={eff != null ? `${fmtNum(eff)}%` : '–'} />
       </View>
+      {eff != null && <Text style={{ fontSize: 12, color: colors.muted }}>Efficiency = time asleep ÷ time in bed.</Text>}
     </HCard>
   );
 }
@@ -413,7 +416,7 @@ function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }
   const signals = useNightSignals(night.bedtime, night.wakeTime, isSample);
   const staged = hasBreakdown(night);
   const mins: Record<StageKey, number> = { deep: night.deepMin ?? 0, light: night.lightMin ?? 0, rem: night.remMin ?? 0, awake: night.awakeMin ?? 0 };
-  const total = mins.deep + mins.light + mins.rem + mins.awake || 1;
+  const shares = stageShares(night);
   const [open, setOpen] = useState<StageKey | null>(null);
   return (
     <HCard>
@@ -431,8 +434,7 @@ function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }
           <StackBar parts={STAGES.map((s) => ({ value: mins[s.key], color: STAGE_COLOR[s.key] }))} />
           {/* Lista compacta (Rod, 2026-12-09): cor, nome, tempo · %, selo; tocar abre a faixa típica */}
           {STAGES.map((s) => {
-            const share = mins[s.key] / total; // parte da noite, mesma escala 0..1 da faixa
-            const pct = Math.round(share * 100);
+            const { share, pct } = shares[s.key]; // profundo/leve/REM sobre o tempo dormindo; acordado sobre o tempo na cama
             const [lo, hi] = s.range;
             const isOpen = open === s.key;
             return (
@@ -457,7 +459,7 @@ function StagesCard({ night, isSample }: { night: DayHealth; isSample: boolean }
               </Pressable>
             );
           })}
-          <Text style={{ fontSize: 12, color: colors.muted }}>Tap a stage to see its typical range.</Text>
+          <Text style={{ fontSize: 12, color: colors.muted }}>Deep, light and REM are shares of your time asleep; awake is a share of your time in bed. Tap a stage to see its typical range.</Text>
         </>
       )}
     </HCard>

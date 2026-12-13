@@ -22,6 +22,7 @@ import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKin
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
 import { readBandVitals } from './host';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
+import { hrvByNight, readinessInfo, vsBase } from './core/indicators';
 import { addDays, avg, dayBounds, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
 import type { DashItem, DayHealth, Goals, Group, HealthSource, HomeLayout, HrPoint, Intraday, Saved, SleepSeg, SleepStageName, Status, WorkoutHr } from './core/types';
 
@@ -213,14 +214,22 @@ async function hcFetch(startMs: number, endMs: number, granted: ReadonlySet<stri
       return out;
     });
 
+  const sleepP = read('sleep', async () => {
+    const rows = await hcRead('SleepSession', new Date(startMs - SLEEP_PAD_MS), end);
+    raw.Sleep = rows;
+    return sleepDays(hcSleepSamples(rows), { firstDay: from, lastDay: to, stagesFrom });
+  });
   const reads = await Promise.all([
-    read('sleep', async () => {
-      const rows = await hcRead('SleepSession', new Date(startMs - SLEEP_PAD_MS), end);
-      raw.Sleep = rows;
-      return sleepDays(hcSleepSamples(rows), { firstDay: from, lastDay: to, stagesFrom });
-    }),
+    sleepP,
     records('restingHr', 'RestingHeartRate', 'Resting heart rate', 'restingHr', (r) => r.beatsPerMinute, mean0),
-    records('hrv', 'HeartRateVariabilityRmssd', 'HRV', 'hrv', (r) => r.heartRateVariabilityMillis, mean0),
+    // VFC do dia = leituras durante o sono da noite que terminou no dia (Frente 4); dia sem noite = leituras do dia
+    read('hrv', async () => {
+      const rows = await hcRead('HeartRateVariabilityRmssd', start, end);
+      raw.HRV = rows;
+      const pts = rows.map((r: any) => ({ t: new Date(r.time ?? r.startTime).getTime(), v: r.heartRateVariabilityMillis })).filter((p: { t: number; v: number }) => isFinite(p.t) && typeof p.v === 'number');
+      const sl = await sleepP;
+      return [...hrvByNight(pts, sl.status === 'ok' ? sl.days : [], (t) => dayKey(new Date(t)))].map(([date, hrv]) => ({ date, hrv }) as DayHealth);
+    }),
     records('spo2', 'OxygenSaturation', 'Oxygen saturation', 'spo2', (r) => r.percentage, mean1),
     records('respRate', 'RespiratoryRate', 'Respiratory rate', 'respRate', (r) => r.rate, mean1),
     records('vo2max', 'Vo2Max', 'VO2', 'vo2max', (r) => r.vo2MillilitersPerMinuteKilogram, last1),
@@ -308,13 +317,20 @@ async function hkFetch(startMs: number, endMs: number): Promise<FetchResult> {
       return rows.filter((r) => r.startDate && r.sumQuantity?.quantity).map((r) => ({ date: dayKey(new Date(r.startDate)), [field]: r0(r.sumQuantity.quantity) }) as DayHealth);
     });
 
+  const sleepP = read('sleep', async () => {
+    const rows: any = await h.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', { limit: 0, filter: { date: { startDate: new Date(startMs - SLEEP_PAD_MS), endDate: end } } });
+    return sleepDays(hkSleepSamples(rows), { firstDay: from, lastDay: to, stagesFrom });
+  });
   const reads = await Promise.all([
-    read('sleep', async () => {
-      const rows: any = await h.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', { limit: 0, filter: { date: { startDate: new Date(startMs - SLEEP_PAD_MS), endDate: end } } });
-      return sleepDays(hkSleepSamples(rows), { firstDay: from, lastDay: to, stagesFrom });
-    }),
+    sleepP,
     samples('restingHr', 'HKQuantityTypeIdentifierRestingHeartRate', 'count/min', 'restingHr', mean0),
-    samples('hrv', 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN', 'ms', 'hrv', mean0),
+    // VFC do dia = leituras durante o sono (Frente 4); dia sem noite = leituras do dia
+    read('hrv', async () => {
+      const rows: any[] = await (h.queryQuantitySamples('HKQuantityTypeIdentifierHeartRateVariabilitySDNN', { limit: 0, ascending: true, filter, unit: 'ms' } as any) as Promise<any>);
+      const pts = rows.map((r) => ({ t: new Date(r.startDate).getTime(), v: r.quantity })).filter((p) => isFinite(p.t) && typeof p.v === 'number');
+      const sl = await sleepP;
+      return [...hrvByNight(pts, sl.status === 'ok' ? sl.days : [], (t) => dayKey(new Date(t)))].map(([date, hrv]) => ({ date, hrv }) as DayHealth);
+    }),
     samples('spo2', 'HKQuantityTypeIdentifierOxygenSaturation', '%', 'spo2', mean1, (x) => pct(x)!),
     samples('respRate', 'HKQuantityTypeIdentifierRespiratoryRate', 'count/min', 'respRate', mean1),
     samples('vo2max', 'HKQuantityTypeIdentifierVO2Max', 'ml/(kg*min)', 'vo2max', last1),
@@ -596,60 +612,23 @@ export async function saveWorkout(startMs: number, endMs: number, title: string)
   } catch { return false; }
 }
 
-// ---------- Indicadores calculados (nossos, simples e explicáveis; não são diagnóstico) ----------
-const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-const baseline = (days: DayHealth[], date: string, f: (d: DayHealth) => number | undefined, n = 14) =>
-  avg(days.filter((d) => d.date < date).slice(-n).map(f).filter((x): x is number => typeof x === 'number'));
+// ---------- Indicadores calculados: moram em core/indicators (mesmo número em toda tela e no Coach) ----------
+export { HR_ZONES, hrZones, maxHrFor, sleepEfficiency, sleepScore, stageShares, typicalRange, typicalStatus, readinessInfo, stressEstimate, stressState, pctOfGoal } from './core/indicators';
+export type { ReadinessInfo, TypicalKey } from './core/indicators';
 
 /**
- * Nota do sono 0-100: duração (60%), sono restaurador profundo+REM vs 40% da noite (25%), eficiência (15%).
- * A duração conta de 3 h (zero) até a meta (cheia), para 5-6 h não parecerem uma noite boa.
- */
-export function sleepScore(d: DayHealth | undefined, goalMin = DEFAULT_GOALS.sleepMin) {
-  if (!d?.sleepMin) return null;
-  const dur = clamp01((d.sleepMin - 180) / Math.max(60, goalMin - 180));
-  const hasStages = (d.deepMin ?? 0) + (d.remMin ?? 0) > 0;
-  const rest = hasStages ? clamp01(((d.deepMin ?? 0) + (d.remMin ?? 0)) / d.sleepMin / 0.4) : dur;
-  const eff = clamp01(d.sleepMin / (d.sleepMin + (d.awakeMin ?? 0)) / 0.95);
-  return Math.round((dur * 0.6 + rest * 0.25 + eff * 0.15) * 100);
-}
-
-/**
- * Prontidão 0-100 para "como você está hoje": sono da última noite (45%), VFC (35%) e FC de repouso (20%)
- * comparadas com a média dos 14 dias anteriores. Sem dados suficientes = null.
+ * Prontidão 0-100 (sono 45%, VFC 35%, FC em repouso 20% contra a média dos 14 dias anteriores, mínimo 3 dias).
+ * Sem nota (sem dado ou formando a base) = null. Detalhes e partes em `readinessInfo`.
  */
 export function readiness(days: DayHealth[], date = todayKey(), goalMin = DEFAULT_GOALS.sleepMin) {
-  const today = days.find((d) => d.date === date);
-  if (!today) return null;
-  const parts: { w: number; v: number }[] = [];
-  const ss = sleepScore(today, goalMin);
-  if (ss != null) parts.push({ w: 0.45, v: ss / 100 });
-  const bh = baseline(days, date, (d) => d.hrv);
-  if (today.hrv && bh) parts.push({ w: 0.35, v: clamp01(0.5 + (today.hrv - bh) / bh) });
-  const br = baseline(days, date, (d) => d.restingHr);
-  if (today.restingHr && br) parts.push({ w: 0.2, v: clamp01(0.5 - ((today.restingHr - br) / br) * 5) });
-  if (!parts.length) return null;
-  const w = parts.reduce((s, p) => s + p.w, 0);
-  const score = Math.round((parts.reduce((s, p) => s + p.w * p.v, 0) / w) * 100);
-  const label = score >= 75 ? 'Ready to push' : score >= 50 ? 'Train normally' : 'Take it easy';
-  return { score, label, today, hrvBase: bh, rhrBase: br };
+  const r = readinessInfo(days, date, goalMin);
+  if (r.score == null || !r.label || !r.today) return null;
+  return { score: r.score, label: r.label, today: r.today, hrvBase: r.hrvBase, rhrBase: r.rhrBase, parts: r.parts, missing: r.missing };
 }
 
-/** Diferença de hoje para a média de 14 dias (para setas ↑↓ nos cartões). */
+/** Diferença de `date` para a média dos 14 dias anteriores (mínimo 3 dias), para setas ↑↓. */
 export function vsBaseline(days: DayHealth[], date: string, f: (d: DayHealth) => number | undefined) {
-  const cur = f(days.find((d) => d.date === date) ?? { date });
-  const base = baseline(days, date, f);
-  if (cur == null || base == null) return null;
-  return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
-}
-
-/** Zonas de frequência cardíaca (minutos em cada zona, % da FC máxima = 220 - idade). Pontos a cada 5 min. */
-export const HR_ZONES = [
-  { id: 1, name: 'Very light', from: 0.5, to: 0.6 }, { id: 2, name: 'Light', from: 0.6, to: 0.7 },
-  { id: 3, name: 'Moderate', from: 0.7, to: 0.8 }, { id: 4, name: 'Hard', from: 0.8, to: 0.9 }, { id: 5, name: 'Maximum', from: 0.9, to: 2 },
-] as const;
-export function hrZones(points: HrPoint[], maxHr: number, stepMin = 5) {
-  return HR_ZONES.map((z) => ({ ...z, min: points.filter((p) => p.bpm >= z.from * maxHr && p.bpm < z.to * maxHr).length * stepMin }));
+  return vsBase(days, date, f);
 }
 
 /** Regularidade do sono: desvio médio (min) do horário de dormir nas últimas noites. Menor = melhor. */

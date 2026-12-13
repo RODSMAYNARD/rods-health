@@ -7,7 +7,8 @@ import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, Delta, DayChart, fmtNum, 
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { useDayHr } from '../nightData';
-import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
+import { dayKey, fmtClock, hrZones, HR_ZONES, maxHrFor, setSample, todayKey, typicalRange, typicalStatus, useHealth, type DayHealth, type TypicalKey } from '../health';
+import { DEFAULT_MAX_HR, sharePct, TYPICAL } from '../core/indicators';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors, radius } from '../host';
@@ -19,14 +20,6 @@ import { StressCard } from '../stressCard';
  * FC de repouso e VFC (hoje ao lado da média de 30 dias, com a faixa típica sombreada no gráfico), FC média e VO2 máx.
  */
 
-/** FC máxima usada quando não há ano de nascimento no perfil. */
-const DEFAULT_MAX_HR = 190;
-/** Faixa típica = média de 30 dias ± esta fração (a FC de repouso muda pouco de um dia para o outro; a VFC muda bem mais). */
-const RHR_BAND = 0.05;
-const HRV_BAND = 0.15;
-/** Dias com valor necessários para mostrar a média de 30 dias e para desenhar a faixa típica. */
-const MIN_AVG_DAYS = 2;
-const MIN_BAND_DAYS = 5;
 /** Faixas aproximadas de VO2 máx. (ml/kg/min); variam com idade e sexo, por isso só "guia". */
 const VO2_BANDS = [
   { label: 'Low', color: LEVEL_COLORS[0] },
@@ -39,11 +32,8 @@ const VO2_BANDS = [
 const ZONE_NAMES: Record<number, string> = { 1: 'Very light', 2: 'Easy', 3: 'Moderate', 4: 'Hard', 5: 'Maximum' };
 type Range = RangeId;
 type Zone = (typeof HR_ZONES)[number];
-/** Média de 30 dias (`avg` some com poucos dias) e quantos dias tinham valor. */
-type Avg = { avg?: number; n: number };
 
 const parseKey = (k: string) => new Date(`${k}T12:00:00`);
-const shiftKey = (k: string, days: number) => { const d = parseKey(k); d.setDate(d.getDate() + days); return dayKey(d); };
 const shortDate = (k: string) => parseKey(k).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 const fmt1 = (v: number) => fmtNum(v, 1);
 const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`);
@@ -67,30 +57,10 @@ function latest(days: DayHealth[], f: (d: DayHealth) => number | undefined, end?
   return null;
 }
 
-/** Média dos 30 dias até `end` (o dia da leitura mais recente, inclusive), ignorando os dias sem valor. */
-function avg30(days: DayHealth[], end: string, f: (d: DayHealth) => number | undefined): Avg {
-  const from = shiftKey(end, -29);
-  const xs = days.filter((d) => d.date >= from && d.date <= end).map(f).filter(isNum);
-  return { avg: xs.length >= MIN_AVG_DAYS ? xs.reduce((s, x) => s + x, 0) / xs.length : undefined, n: xs.length };
-}
-
-/** Faixa típica sombreada no gráfico (média ± fração, arredondada); some com menos de MIN_BAND_DAYS dias. */
-function typicalBand(a: Avg | null, frac: number): [number, number] | undefined {
-  if (!a || a.avg == null || a.n < MIN_BAND_DAYS) return undefined;
-  return [Math.round(a.avg * (1 - frac)), Math.round(a.avg * (1 + frac))];
-}
-
-/** Porcentagens inteiras que somam 100 (maior resto), para a lista de zonas não dar 99% ou 101%. Total 0 = null. */
-function sharePct(xs: number[]): (number | null)[] {
-  const total = xs.reduce((s, x) => s + x, 0);
-  if (total <= 0) return xs.map(() => null);
-  const raw = xs.map((x) => (x / total) * 100);
-  const out = raw.map((r) => Math.floor(r));
-  let left = 100 - out.reduce((s, x) => s + x, 0);
-  raw.map((r, i) => ({ i, rest: r - Math.floor(r) })).sort((a, b) => b.rest - a.rest).forEach(({ i }) => {
-    if (left > 0) { out[i] += 1; left -= 1; }
-  });
-  return out;
+/** Faixa típica da leitura (regra única: média dos 14 dias anteriores ± tolerância, mín. 3 dias), em números inteiros. */
+function typicalBand(days: DayHealth[], date: string, key: TypicalKey): [number, number] | undefined {
+  const t = typicalRange(days, date, key);
+  return t ? [Math.round(t.lo), Math.round(t.hi)] : undefined;
 }
 
 /** "30 min · 18%" (parte do tempo nas zonas hoje); sem tempo nas zonas, só os minutos. */
@@ -107,7 +77,7 @@ function vo2Band(v: number) {
   return v < 35 ? 0 : v < 42 ? 1 : v < 50 ? 2 : v <= 55 ? 3 : 4;
 }
 
-/** Hoje (ou a leitura mais recente) ao lado da média de 30 dias, como no Eight Sleep; a seta compara os dois. */
+/** Hoje (ou a leitura mais recente) ao lado da sua média dos 14 dias anteriores (a mesma base da faixa típica). */
 function TodayVsAvg({ date, value, avg, unit, higherIsBetter, testID }: {
   date: string; value: number; avg?: number; unit: string; higherIsBetter: boolean; testID?: string;
 }) {
@@ -126,7 +96,7 @@ function TodayVsAvg({ date, value, avg, unit, higherIsBetter, testID }: {
       </View>
       <View style={{ width: 1, backgroundColor: colors.border }} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>30-day average</Text>
+        <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>14-day average</Text>
         <BigNum size="summary" value={fmtNum(avg)} unit={avg != null ? unit : undefined} />
       </View>
     </View>
@@ -188,10 +158,10 @@ export default function Heart() {
   const avgHrToday = dayRec?.avgHr ?? (bpms.length ? Math.round(bpms.reduce((s, x) => s + x, 0) / bpms.length) : undefined);
   const last = pts.length ? pts[pts.length - 1] : null;
 
-  // Zonas: FC máxima = 220 - idade (sem ano de nascimento, 190); % = parte do tempo de hoje nas zonas (as 5 somam 100%)
+  // Zonas: FC máxima = 208 − 0,7 × idade (sem ano de nascimento, 190); minutos pelo intervalo real entre as leituras; % somam 100
   const age = profile.birthYear ? new Date().getFullYear() - profile.birthYear : null;
   const hasAge = age != null && age >= 10 && age <= 100;
-  const maxHr = hasAge ? 220 - age : DEFAULT_MAX_HR;
+  const maxHr = maxHrFor(age);
   const zones = hrZones(pts, maxHr);
   const zoneTotal = zones.reduce((s, z) => s + z.min, 0);
   const zonePct = sharePct(zones.map((z) => z.min));
@@ -204,11 +174,11 @@ export default function Heart() {
 
   // FC de repouso e VFC: leitura mais recente vs média de 30 dias + faixa típica sombreada (como no Eight Sleep)
   const rhr = latest(h.days, (d) => d.restingHr, ref);
-  const rhrAvg = rhr ? avg30(h.days, rhr.date, (d) => d.restingHr) : null;
-  const rhrBand = typicalBand(rhrAvg, RHR_BAND);
+  const rhrTyp = rhr ? typicalStatus(h.days, rhr.date, 'restingHr') : undefined;
+  const rhrBand = rhr ? typicalBand(h.days, rhr.date, 'restingHr') : undefined;
   const hrv = latest(h.days, (d) => d.hrv, ref);
-  const hrvAvg = hrv ? avg30(h.days, hrv.date, (d) => d.hrv) : null;
-  const hrvBand = typicalBand(hrvAvg, HRV_BAND);
+  const hrvTyp = hrv ? typicalStatus(h.days, hrv.date, 'hrv') : undefined;
+  const hrvBand = hrv ? typicalBand(h.days, hrv.date, 'hrv') : undefined;
   const avgAny = h.days.some((d) => isNum(d.avgHr));
   const vo2 = latest(h.days, (d) => d.vo2max, ref);
   const vo2Series = series((d) => d.vo2max);
@@ -239,7 +209,7 @@ export default function Heart() {
                   </Text>
                 )}
               </View>
-              {pts.length > 0 ? <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
+              {pts.length > 0 ? <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" statsOverride={{ min: isNum(dayRec?.minHr) ? dayRec!.minHr : undefined, avg: isNum(dayRec?.avgHr) ? dayRec!.avgHr : undefined, max: isNum(dayRec?.maxHr) ? dayRec!.maxHr : undefined }} />
               : <MinAvgMax min={isNum(minHr) ? fmtNum(minHr) : undefined} avg={isNum(avgHrToday) ? fmtNum(avgHrToday) : undefined} max={isNum(maxHrToday) ? fmtNum(maxHrToday) : undefined} unit="bpm" />}
             </HCard>
 
@@ -263,7 +233,7 @@ export default function Heart() {
                 />
               ))}
               <Muted>
-                {tr('Based on a max heart rate of')} {fmtNum(maxHr)} bpm{hasAge ? ` (${tr('220 minus your age')})` : ''}.
+                {tr('Estimated max heart rate')}: {fmtNum(maxHr)} bpm ({hasAge ? tr('208 − 0.7 × your age') : tr('no age in your profile, so we use {n}').replace('{n}', fmtNum(DEFAULT_MAX_HR))}). {tr('Time counts the real gap between readings.')}
               </Muted>
               {!hasAge && (
                 <Pressable onPress={() => router.push(routes.editProfile)} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} testID="health-heart-birthyear">
@@ -288,10 +258,10 @@ export default function Heart() {
           <>
             <HTitle title="Resting HR" />
             <HCard>
-              <TodayVsAvg date={rhr.date} value={rhr.value} avg={rhrAvg?.avg} unit="bpm" higherIsBetter={false} testID="health-heart-rhr-vs-avg" />
+              <TodayVsAvg date={rhr.date} value={rhr.value} avg={rhrTyp?.base} unit="bpm" higherIsBetter={false} testID="health-heart-rhr-vs-avg" />
               <PeriodChart key={range} data={series((d) => d.restingHr)} color={MC.heart} band={rhrBand} unit="bpm" />
               <Muted>Your heart rate while fully at rest. A lower trend usually comes with better fitness.</Muted>
-              {rhrBand && <Muted>{tr('Typical range: your 30-day average')} ±{Math.round(RHR_BAND * 100)}%.</Muted>}
+              {rhrBand && <Muted>{tr('Typical range: your average of the previous 14 days')} ±{Math.round(TYPICAL.restingHr.tol * 100)}%.</Muted>}
             </HCard>
           </>
         )}
@@ -300,11 +270,11 @@ export default function Heart() {
           <>
             <HTitle title="HRV" />
             <HCard>
-              <TodayVsAvg date={hrv.date} value={hrv.value} avg={hrvAvg?.avg} unit="ms" higherIsBetter testID="health-heart-hrv-vs-avg" />
+              <TodayVsAvg date={hrv.date} value={hrv.value} avg={hrvTyp?.base} unit="ms" higherIsBetter testID="health-heart-hrv-vs-avg" />
               <PeriodChart key={range} data={series((d) => d.hrv)} color={MC.hrv} band={hrvBand} unit="ms" />
               <Muted>Higher than your usual often means you recovered well.</Muted>
-              {hrvBand && <Muted>{tr('Typical range: your 30-day average')} ±{Math.round(HRV_BAND * 100)}%.</Muted>}
-              <Muted>iPhone measures HRV as SDNN and Android as RMSSD, so numbers differ between devices. Compare only with yourself.</Muted>
+              {hrvBand && <Muted>{tr('Typical range: your average of the previous 14 days')} ±{Math.round(TYPICAL.hrv.tol * 100)}%.</Muted>}
+              <Muted>Night HRV: the average of the readings while you slept. iPhone measures SDNN and Android RMSSD, so compare only with yourself.</Muted>
             </HCard>
           </>
         )}

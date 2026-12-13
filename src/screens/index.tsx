@@ -17,7 +17,7 @@ import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../host';
 import { toDisplayDist, toDisplayWeight } from '../host';
-import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DashItem, type DayHealth, type Goals } from '../health';
+import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
 import { locale, tr } from '../host';
 import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
@@ -58,18 +58,15 @@ const M_PER = { km: 1000, mi: 1609.344 } as const;
 const withUnit = (txt: string, unit?: string) => (unit ? `${txt} ${unit}` : txt);
 
 /**
- * Sinais vitais do dia contra a média dos 14 dias anteriores (como a checagem de Corpo e sinais vitais e o Ultrahuman).
- * Faixa = média ± `tol` (fração da média; com `abs`, em pontos: SpO2).
+ * Sinais vitais do dia contra a faixa típica do núcleo (`typicalStatus`: média dos 14 dias anteriores, mín. 3, tolerâncias em `TYPICAL`).
+ * Mesmos nomes e faixas do Coração, do detalhe da métrica e dos widgets.
  */
-const HRV_TOL = 0.2;
-const VITALS: { id: string; label: string; unit: string; f: Num; tol: number; abs?: boolean }[] = [
-  { id: 'rhr', label: 'Resting HR', unit: 'bpm', f: (d) => d.restingHr, tol: 0.1 },
-  { id: 'hrv', label: 'HRV', unit: 'ms', f: (d) => d.hrv, tol: HRV_TOL },
-  { id: 'spo2', label: 'Blood oxygen', unit: '%', f: (d) => d.spo2, tol: 2, abs: true },
-  { id: 'resp', label: 'Breathing', unit: '/min', f: (d) => d.respRate, tol: 0.1 },
+const VITALS: { id: string; label: string; unit: string; key: TypicalKey }[] = [
+  { id: 'rhr', label: 'Resting HR', unit: 'bpm', key: 'restingHr' },
+  { id: 'hrv', label: 'HRV', unit: 'ms', key: 'hrv' },
+  { id: 'spo2', label: 'SpO2', unit: '%', key: 'spo2' },
+  { id: 'resp', label: 'Respiratory rate', unit: '/min', key: 'respRate' },
 ];
-/** Mínimo de medidas nos 14 dias anteriores para comparar (com 1 ou 2 a "média" engana). */
-const MIN_BASE = 3;
 
 /** Sugestão de treino de hoje conforme o rótulo da prontidão (`readiness` em lib/health). */
 const TIPS: Record<string, { text: string; icon: IconName }> = {
@@ -267,16 +264,11 @@ export default function HealthHome() {
   const isToday = sel === tk;
   const r = readiness(h.days, sel, g.sleepMin);
   const ss = sleepScore(day, g.sleepMin);
-  const hrvBase = vsBaseline(h.days, sel, (d) => d.hrv)?.base;
-  const rhrBase = vsBaseline(h.days, sel, (d) => d.restingHr)?.base;
-  /** Valor do dia contra a média dos 14 registros anteriores (mesma janela do `vsBaseline`), só com 3+ medidas nela. */
-  const vsUsual = (f: Num) => {
-    const cur = day ? f(day) : undefined;
-    const xs = h.days.filter((d) => d.date < sel).slice(-14).map(f).filter(num);
-    const base = mean(xs);
-    if (!num(cur) || base == null || xs.length < MIN_BASE) return null;
-    return { cur, base, diff: cur - base, pct: base ? (cur - base) / base : 0 };
-  };
+  const rInfo = readinessInfo(h.days, sel, g.sleepMin);
+  const hrvBase = rInfo.hrvBase;
+  const rhrBase = rInfo.rhrBase;
+  /** Valor do dia contra a faixa típica do núcleo (só com 3+ medidas nos 14 dias anteriores). */
+  const vsUsual = (key: TypicalKey) => typicalStatus(h.days, sel, key) ?? null;
   const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days, sessions: sessionsFor };
   // Fora da edição, o widget PADRÃO (id d-*) aparece quando o relógio já entregou aquele dado alguma vez; chega o dado, ele aparece sozinho.
   // Os que a pessoa adicionou ficam sempre. Na edição aparecem todos, para ela poder mover ou tirar.
@@ -305,16 +297,16 @@ export default function HealthHome() {
     else if (short <= 30) facts.push({ id: 'sleep', text: 'You slept close to your goal', tone: 0, w: 0.5, a: sleepTxt(day.sleepMin), b: sleepTxt(g.sleepMin) });
     else facts.push({ id: 'sleep', text: 'You slept less than your goal', tone: -1, w: 1 + Math.min(2, short / 60), a: sleepTxt(day.sleepMin), b: sleepTxt(g.sleepMin) });
   }
-  const hv = vsUsual((d) => d.hrv);
+  const hv = vsUsual('hrv');
   if (hv) {
     const p = Math.round(hv.pct * 100);
     const a = signed(p, `${fmtNum(Math.abs(p))}%`);
-    // Mesma faixa do cartão Vitals (±20%): a frase nunca diz "mais baixa que o normal" com o selo da VFC verde
-    if (hv.pct > HRV_TOL) facts.push({ id: 'hrv', text: 'Your HRV was higher than usual', tone: 1, w: 1 + Math.min(1, (hv.pct - HRV_TOL) * 5), a });
-    else if (hv.pct < -HRV_TOL) facts.push({ id: 'hrv', text: 'Your HRV was lower than usual', tone: -1, w: 1 + Math.min(2, (-hv.pct - HRV_TOL) * 10), a });
+    // Mesma faixa do cartão Vitals: a frase nunca diz "mais baixa que o normal" com o selo da VFC verde
+    if (hv.dir === 'above') facts.push({ id: 'hrv', text: 'Your HRV was higher than usual', tone: 1, w: 1 + Math.min(1, (hv.cur - hv.hi) / hv.base * 5), a });
+    else if (hv.dir === 'below') facts.push({ id: 'hrv', text: 'Your HRV was lower than usual', tone: -1, w: 1 + Math.min(2, (hv.lo - hv.cur) / hv.base * 10), a });
     else facts.push({ id: 'hrv', text: 'Your HRV was within your usual range', tone: 0, w: 0.4 });
   }
-  const rh = vsUsual((d) => d.restingHr);
+  const rh = vsUsual('restingHr');
   if (rh) {
     const bpm = Math.round(rh.diff);
     const a = signed(bpm, `${fmtNum(Math.abs(bpm))} bpm`);
@@ -338,14 +330,13 @@ export default function HealthHome() {
   // Sinais vitais na faixa (só os que têm valor no dia e média com 3+ medidas)
   const openMetric = (id: string) => router.push({ pathname: '/health/metric', params: { id } } as never);
   const vitals = VITALS.flatMap((v) => {
-    const c = vsUsual(v.f);
+    const c = vsUsual(v.key);
     if (!c) return [];
-    const dev = v.abs ? v.tol : c.base * v.tol; // meia largura da faixa típica
     const fmt = (x: number) => (v.id === 'resp' || v.id === 'spo2' ? n1(x) : n0(x));
-    const ok = Math.abs(c.diff) <= dev;
     const d = c.diff, sign = d > 0 ? '+' : d < 0 ? '−' : '';
-    const diffTxt = Math.abs(d) < dev * 0.15 ? tr('steady') : `${sign}${fmt(Math.abs(d))} ${tr('vs avg')}`;
-    return [{ id: v.id, label: v.label, value: fmt(c.cur), unit: v.unit, cur: c.cur, lo: c.base - dev, hi: c.base + dev, ok, loTxt: fmt(c.base - dev), hiTxt: fmt(c.base + dev), diffTxt }];
+    const half = Math.max(1e-9, (c.hi - c.lo) / 2);
+    const diffTxt = Math.abs(d) < half * 0.15 ? tr('steady') : `${sign}${fmt(Math.abs(d))} ${tr('vs avg')}`;
+    return [{ id: v.id, label: v.label, value: fmt(c.cur), unit: v.unit, cur: c.cur, lo: c.lo, hi: c.hi, ok: c.ok, loTxt: fmt(c.lo), hiTxt: fmt(c.hi), diffTxt }];
   });
 
   const box = { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 } as const;
@@ -403,8 +394,10 @@ export default function HealthHome() {
             <Text style={{ fontSize: 28, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{r ? r.score : '–'}</Text>
           </Ring>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text numberOfLines={2} style={{ fontSize: 18, fontWeight: '700', color: r ? scoreColor(r.score) : colors.muted }}>{advLabel ?? 'Not enough data'}</Text>
-            <Text style={{ fontSize: 13, color: colors.muted }}>0–100</Text>
+            <Text numberOfLines={2} style={{ fontSize: 18, fontWeight: '700', color: r ? scoreColor(r.score) : colors.muted }}>{advLabel ?? (rInfo.pending ? 'Building your baseline' : 'Not enough data')}</Text>
+            <Text numberOfLines={2} style={{ fontSize: 13, color: colors.muted }}>
+              {rInfo.pending ? tr('{a} of {b} days').replace('{a}', fmtNum(rInfo.pending.have)).replace('{b}', fmtNum(rInfo.pending.need)) : '0–100'}
+            </Text>
           </View>
         </View>
       </Pressable>
@@ -647,6 +640,9 @@ export default function HealthHome() {
           )}
           <Text style={{ color: colors.text, fontSize: 14 }}>
             How ready your body looks for training, from 0 to 100. It compares last night&apos;s sleep, your HRV and your resting heart rate with your own 14-day average.
+          </Text>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>
+            HRV and resting heart rate only count after 3 days of readings. Until then the score is not shown.
           </Text>
           <Factor color={MC.sleep} label="Sleep" weight="45%" value={ss != null ? `${tr('Score')} ${ss}` : '–'} base={day?.sleepMin != null ? sleepTxt(day.sleepMin) : undefined} />
           <Factor color={MC.hrv} label="HRV" weight="35%" value={day?.hrv != null ? `${n0(day.hrv)} ms` : '–'} base={hrvBase != null ? `${tr('14-day avg')} ${n0(hrvBase)} ms` : undefined} />

@@ -5,6 +5,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Fragment, useRef, useState } from 'react';
 import { niceScale } from './core/axis';
+import { pctOfGoal } from './core/indicators';
 import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { PlainText, Text } from './host';
@@ -103,7 +104,7 @@ export function ActivityPanel({ items, size = 150 }: { items: RingItem[]; size?:
       <ActivityRings size={size} icons={items.map((x) => x.icon)} rings={items.map((x) => ({ value: (x.value ?? 0) / Math.max(1, x.goal), color: x.color }))} />
       <View style={{ flex: 1, minWidth: 0 }}>
         {items.map((x, i) => {
-          const pct = x.value != null ? Math.floor((x.value * 100) / Math.max(1, x.goal) + 1e-9) : null; // para BAIXO: 99,5% não vira "100%"
+          const pct = pctOfGoal(x.value, x.goal); // para BAIXO: 99,5% não vira "100%"
           return (
             <View key={x.id} style={{ paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name={x.icon} size={22} color={x.color} />
@@ -700,12 +701,14 @@ export function DayChart(props: Parameters<typeof DayChartBody>[0]) {
   return <DayChartBody key={`${props.span?.[0] ?? d0.getTime()}-${props.span?.[1] ?? ''}`} {...props} />;
 }
 
-function DayChartBody({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain, mark }: {
+function DayChartBody({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain, mark, statsOverride }: {
   points: { t: number; v: number }[]; color: string; height?: number; unit?: string;
   /** Janela do eixo [início, fim] (padrão: o dia todo, 00 a 24 h). Ex.: a noite, deitar → acordar. */ span?: [number, number]; resetLabel?: string;
   /** false = sem a faixa Mais baixo / Média / Mais alto embaixo. */ stats?: boolean;
   /** Escala fixa [mín., máx.] (ex.: SpO2 85–100%). */ domain?: [number, number];
   /** Ponto em destaque (ex.: o mínimo da noite), com bolinha e hora. */ mark?: { t: number; v: number };
+  /** Mín./média/máx. do dia vindos da origem (todos os batimentos), para bater com o widget; o que faltar sai da curva. */
+  statsOverride?: { min?: number; avg?: number; max?: number };
 }) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<{ t: number; v: number } | null>(null);
@@ -782,21 +785,21 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
           <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, X(t) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t === b ? b - 60000 : t).replace('23:59', '24:00')}</PlainText>
         ))}
       </View>
-      {stats && <MinAvgMax testID="daychart-stats" min={fmtNum(stat.min)} avg={fmtNum(stat.avg)} max={fmtNum(stat.max)} unit={unit} />}
+      {stats && <MinAvgMax testID="daychart-stats" min={fmtNum(statsOverride?.min ?? stat.min)} avg={fmtNum(statsOverride?.avg ?? stat.avg)} max={fmtNum(statsOverride?.max ?? stat.max)} unit={unit} />}
     </View>
   );
 }
 
 /** Gráfico do período (um ponto por dia) das telas de métrica: eixo de valores à esquerda, faixa típica sombreada,
  * média tracejada com rótulo, dia sem dado = buraco (sem zero falso), toque mostra o valor e a data. */
-export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average', bandNote = 'your 30-day average', goal }: {
+export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 0, connect = false, domain, lines, kind = 'line', ticks, label = 'Average', bandNote = 'your 14-day average', goal }: {
   /** Meta diária: linha tracejada (texto 50%) com legenda "Meta". */ goal?: number;
   data: { label: string; value?: number | null; color?: string }[]; color: string;
   /** 'bar' = uma barra por dia (cor própria em data[i].color, senão `color`), com o canto arredondado do kit. */ kind?: 'line' | 'bar';
   /** Linhas de grade fixas (ex.: limites dos estados do estresse 30, 60, 80). */ ticks?: number[]; height?: number; unit?: string; band?: [number, number]; dec?: number;
   /** Escala fixa [mín., máx.] em vez da automática. */ domain?: [number, number];
   /** Nome da linha principal na legenda (padrão: Média). */ label?: string;
-  /** De onde vem a faixa típica (padrão: sua média de 30 dias); null = faixa fixa, sem nota. */ bandNote?: string | null;
+  /** De onde vem a faixa típica (padrão: sua média dos 14 dias anteriores); null = faixa fixa, sem nota. */ bandNote?: string | null;
   /** Linhas extras no mesmo eixo (ex.: FC mínima e máxima por dia), com legenda; o toque mostra todas. */
   lines?: { label: string; color: string; values: (number | null | undefined)[] }[];
   /** true = liga os pontos mesmo com dias sem leitura no meio (métrica medida de vez em quando, como o VO₂ máx.). */ connect?: boolean;
@@ -1167,7 +1170,7 @@ export function DayReadings({ day, readings, hiColor, loColor, unit = '', height
  * enche com a % da meta de passos (`frac`, null = sem passos), hoje com o dia da semana em destaque e futuros apagados. */
 export function StripDay({ date, cw, frac, selected, today, past, onPress, testID }: { date: Date; cw: number; frac: number | null; selected: boolean; today: boolean; past: boolean; onPress?: () => void; testID?: string }) {
   const future = !onPress;
-  const w = frac != null ? Math.min(100, Math.round(frac * 100)) : 0;
+  const w = frac != null ? Math.min(100, Math.floor(frac * 100 + 1e-9)) : 0;
   return (
     <Pressable disabled={future} onPress={onPress} testID={testID} accessibilityRole="button" accessibilityState={{ selected }}
       accessibilityLabel={`${weekdayShort(date)} ${date.getDate()}${future ? '' : frac != null ? ` · ${w}%` : ''}`}

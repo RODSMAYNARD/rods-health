@@ -1,3 +1,4 @@
+import { pctOfGoal } from '../core/indicators';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
@@ -26,7 +27,8 @@ type Range = RangeId;
 const fmtN = (v: number | null | undefined) => fmtNum(v);
 const fmtDistU = (m: number, u: Units, digits = 1) => `${fmtNum(toDisplayDist(m, u), digits)} ${u.distance}`;
 /** % da meta arredondado para BAIXO: 99,5% não aparece como "100%" com a meta ainda aberta. */
-const pctOf = (v: number | null | undefined, goal: number) => (v == null ? null : Math.floor((v * 100) / Math.max(1, goal) + 1e-9));
+/** % da meta: sempre para baixo (núcleo `pctOfGoal`), igual em toda tela: 99,6% nunca vira 100%. */
+const pctOf = pctOfGoal;
 const avgOf = (xs: (number | null | undefined)[]) => {
   const v = xs.filter((x): x is number => typeof x === 'number' && isFinite(x));
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;

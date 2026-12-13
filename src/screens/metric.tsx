@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { BigNum, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Btn, Header, PlainText, Screen, Text, TextLink } from '../host';
-import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
+import { addWater, dayKey, fmtClock, todayKey, readinessInfo, typicalRange, typicalStatus, useHealth, type DayHealth, type TypicalKey } from '../health';
 import { colors, locale, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, withApp, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
 import { headlineDay, priorBase, usualRange } from '../core/detail';
@@ -50,6 +50,8 @@ type Metric = {
   status?: (v: number, avg?: number) => Status | undefined;
   /** Status pela faixa pessoal (média dos 14 registros anteriores ± tol), o mesmo do card da home. */
   usual?: { tol: number; abs?: boolean };
+  /** Faixa típica pela regra única (core/indicators): status, faixa do gráfico e comparação com a média dos 14 dias anteriores. */
+  typical?: TypicalKey;
   about: string[];
   related: string[];
   extra?: (c: { h: ReturnType<typeof useHealth>; range: RangeId }) => ReactNode;
@@ -84,22 +86,14 @@ const SOURCE_KIND: Record<string, string> = {
 };
 const dayLabel = (k: string) => (k === todayKey() ? tr('Today') : k === shiftKey(todayKey(), -1) ? tr('Yesterday') : shortDate(k));
 
-/** Status pela faixa típica (média ± fração): dentro, acima ou abaixo do seu normal. */
-const vsNormal = (frac: number, better?: boolean) => (v: number, avg?: number): Status | undefined => {
-  if (avg == null) return undefined;
-  const hi = v > avg * (1 + frac), lo = v < avg * (1 - frac);
-  if (!hi && !lo) return { text: tr('Within your normal range'), color: STATUS_COLOR.ok };
-  const good = better == null ? undefined : hi === better;
-  return { text: tr(hi ? 'Above your normal' : 'Below your normal'), color: good == null ? colors.text : good ? STATUS_COLOR.ok : STATUS_COLOR.warn };
-};
 const VO2_BANDS = (['Low', 'Below average', 'Average', 'Good', 'Excellent'] as const).map((l, i) => ({ l, c: LEVEL_COLORS[i] }));
 const vo2Band = (v: number) => (v < 35 ? 0 : v < 42 ? 1 : v < 50 ? 2 : v <= 55 ? 3 : 4);
 
 export const METRICS: Record<string, Metric> = {
   hrv: {
-    title: 'HRV', icon: 'pulse', color: MC.hrv, unit: 'ms', better: true, band: 0.15,
-    value: (d) => d.hrv, status: vsNormal(0.15, true),
-    about: ['Heart rate variability is the small change in time between heartbeats, measured while you sleep.', 'Higher than your usual often means you recovered well. Compare only with yourself: iPhone measures SDNN and Android RMSSD.'],
+    title: 'HRV', icon: 'pulse', color: MC.hrv, unit: 'ms', better: true, typical: 'hrv',
+    value: (d) => d.hrv,
+    about: ['Heart rate variability is the small change in time between heartbeats, measured while you sleep.', 'Night HRV: the average of the readings while you slept. Higher than your usual often means you recovered well. Compare only with yourself: iPhone measures SDNN and Android RMSSD.'],
     related: ['rhr', 'stress', 'hr'],
     extraTop: true,
     extra: ({ h }) => <HrvNight h={h} />,
@@ -219,26 +213,24 @@ export const METRICS: Record<string, Metric> = {
   },
 
   spo2: {
-    title: 'Blood oxygen', icon: 'water', color: MC.spo2, unit: '%', fixedBand: [95, 100], domain: [85, 100], ticks: [90, 95],
+    title: 'SpO2', icon: 'water', color: MC.spo2, unit: '%', domain: [85, 100], ticks: [90, 95], typical: 'spo2',
     value: (d) => d.spo2,
-    usual: { tol: 2, abs: true }, // mesmo critério do card: contra a sua média; a faixa 95–100 fica como referência no gráfico
     about: ['Blood oxygen (SpO2) is how much of your blood carries oxygen, measured by your device, mostly while you sleep.', 'Most people stay between 95 and 100%. Short dips at night are common; if it often stays below 90%, talk to a doctor.'],
     related: ['resp', 'hr', 'hrv'],
     extraTop: true,
     extra: ({ h }) => <Spo2Night h={h} />,
   },
   resp: {
-    title: 'Respiratory rate', icon: 'leaf', color: MC.resp, unit: 'br/min', dec: 1, fixedBand: [12, 20], better: false,
+    title: 'Respiratory rate', icon: 'leaf', color: MC.resp, unit: 'br/min', dec: 1, better: false, typical: 'respRate',
     value: (d) => d.respRate,
-    usual: { tol: 0.1 }, // mesmo critério do card: contra a sua média; a faixa 12–20 fica como referência no gráfico
     about: ['Breaths per minute while you sleep, measured by your device.', 'At rest most adults breathe 12 to 20 times a minute. A rise of a few breaths over your usual can come with illness, stress or a hard training day.'],
     related: ['spo2', 'hrv', 'rhr'],
     extraTop: true,
     extra: ({ h }) => <RespNight h={h} />,
   },
   rhr: {
-    title: 'Resting HR', icon: 'heart', color: MC.heart, unit: 'bpm', better: false, band: 0.05,
-    value: (d) => d.restingHr, status: vsNormal(0.05, false),
+    title: 'Resting HR', icon: 'heart', color: MC.heart, unit: 'bpm', better: false, typical: 'restingHr',
+    value: (d) => d.restingHr,
     about: ['Your heart rate while fully at rest.', 'A lower trend usually comes with better fitness. A jump of several beats can mean stress, illness or a hard training day.'],
     related: ['hrv', 'hr', 'stress'],
     extraTop: true,
@@ -264,7 +256,7 @@ export const METRICS: Record<string, Metric> = {
     title: 'Stress', icon: 'happy-outline', color: MC.stress, unit: '', better: false, domain: [0, 100], bars: { color: (v) => STRESS_STATES[stateOf(v) ?? 0].color, ticks: [30, 60, 80] },
     value: (d, c) => (c.watch ? c.watch.get(d.date) : stressOf(c.days, d)),
     status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
-    about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before. Lower HRV and higher resting heart rate push the score up.'],
+    about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before (at least 3 days). Lower HRV and higher resting heart rate push the score up.', 'Same scale as the watch: Relaxed 1–29, Mild 30–59, Moderate stress 60–79, High 80–100.'],
     related: ['hrv', 'rhr', 'hr'],
     // Sem estresse do aparelho não há leitura ao longo do dia: o lugar do gráfico do dia explica e leva à FC do dia.
     extraTop: true,
@@ -469,6 +461,8 @@ function ReadinessMetric() {
   const end = new Date(`${h.selDate}T23:59:59`).getTime();
   const L = trainingLoad(h.isSample ? sampleSessions(end) : real, end);
   const r = readiness(h.days, h.selDate, h.goals.sleepMin);
+  const info = readinessInfo(h.days, h.selDate, h.goals.sleepMin);
+  const partOf = (k: 'sleep' | 'hrv' | 'rhr') => info.parts.find((p) => p.key === k)?.score;
   const advKey = r ? trainAdvice(r.score, L.state) : null;
   const adv = advKey ? ADVICE[advKey] : null;
   const day = h.days.find((d) => d.date === h.selDate);
@@ -478,14 +472,27 @@ function ReadinessMetric() {
   const series = keys.map((k) => ({ label: shortDate(k), value: readiness(h.days, k, h.goals.sleepMin)?.score }));
   const vals = series.map((x) => x.value).filter(isNum);
   const st = loadState(L.state);
-  const Row = ({ label, weight, value, sub }: { label: string; weight: string; value: string; sub?: string }) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>{label}</Text>
-        {!!sub && <PlainText style={{ fontSize: 12, color: colors.muted }}>{sub}</PlainText>}
+  /** Linha de uma parte da prontidão: valor do dia, peso e a nota da parte (0–100) numa barra; sem dado = "não entrou na conta". */
+  const Row = ({ label, weight, value, sub, part }: { label: string; weight: string; value: string; sub?: string; part?: number }) => (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>{label}</Text>
+          {!!sub && <PlainText style={{ fontSize: 12, color: colors.muted }}>{sub}</PlainText>}
+        </View>
+        <PlainText style={{ fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</PlainText>
+        <PlainText style={{ width: 40, textAlign: 'right', fontSize: 12, color: colors.muted }}>{weight}</PlainText>
       </View>
-      <PlainText style={{ fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</PlainText>
-      <PlainText style={{ width: 40, textAlign: 'right', fontSize: 12, color: colors.muted }}>{weight}</PlainText>
+      {part != null ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' }}>
+            <View style={{ width: `${Math.max(2, Math.min(100, part))}%`, height: 6, borderRadius: 3, backgroundColor: readyColor(part) }} />
+          </View>
+          <PlainText style={{ width: 40, textAlign: 'right', fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>{fmtNum(Math.round(part))}</PlainText>
+        </View>
+      ) : (
+        <Text style={{ fontSize: 12, color: colors.muted }}>No data, not counted</Text>
+      )}
     </View>
   );
   return (
@@ -502,19 +509,30 @@ function ReadinessMetric() {
             <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '700', color: readyColor(r?.score) }}>Readiness</Text>
             <Text style={{ fontSize: 12, color: colors.muted }}>0–100</Text>
           </View>
-          <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: readyColor(r?.score) }}>{advKey ? ADVICE_LABEL[advKey] : 'Not enough data'}</Text>
+          <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: readyColor(r?.score) }}>{advKey ? ADVICE_LABEL[advKey] : info.pending ? 'Building your baseline' : 'Not enough data'}</Text>
           <BigNum value={r ? fmtNum(r.score) : '–'} />
           {adv && <Text style={{ fontSize: 13, lineHeight: 19, color: colors.muted }}>{adv.text}</Text>}
-          {!r && <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Sync a night of sleep, HRV or resting heart rate to get your readiness.</Text>}
+          {info.pending ? (
+            <View testID="readiness-pending" style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {Array.from({ length: info.pending.need }, (_, i) => (
+                  <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < info.pending!.have ? MC.hrv : colors.border }} />
+                ))}
+              </View>
+              <PlainText style={{ fontSize: 13, color: colors.muted }}>{tr('{a} of {b} days').replace('{a}', fmtNum(info.pending.have)).replace('{b}', fmtNum(info.pending.need))}</PlainText>
+              <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Readiness compares your HRV and resting heart rate with your own average. It appears after 3 days of readings.</Text>
+            </View>
+          ) : !r && <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>Sync a night of sleep, HRV or resting heart rate to get your readiness.</Text>}
         </HCard>
 
         {r && (
           <>
             <HTitle title="Where it comes from" />
             <HCard>
-              <Row label={tr('Sleep score')} weight="45%" value={ss != null ? fmtNum(ss) : '–'} sub={day?.sleepMin != null ? fmtSleep(day.sleepMin) : undefined} />
-              <Row label={tr('HRV')} weight="35%" value={day?.hrv != null ? `${fmtNum(day.hrv)} ms` : '–'} sub={r.hrvBase != null ? `${tr('avg')} ${fmtNum(r.hrvBase)} ms` : undefined} />
-              <Row label={tr('Resting HR')} weight="20%" value={day?.restingHr != null ? `${fmtNum(day.restingHr)} bpm` : '–'} sub={r.rhrBase != null ? `${tr('avg')} ${fmtNum(r.rhrBase)} bpm` : undefined} />
+              <Row label={tr('Sleep score')} weight="45%" part={partOf('sleep')} value={ss != null ? fmtNum(ss) : '–'} sub={day?.sleepMin != null ? fmtSleep(day.sleepMin) : undefined} />
+              <Row label={tr('HRV')} weight="35%" part={partOf('hrv')} value={day?.hrv != null ? `${fmtNum(day.hrv)} ms` : '–'} sub={r.hrvBase != null ? `${tr('14-day avg')} ${fmtNum(r.hrvBase)} ms` : undefined} />
+              <Row label={tr('Resting HR')} weight="20%" part={partOf('rhr')} value={day?.restingHr != null ? `${fmtNum(day.restingHr)} bpm` : '–'} sub={r.rhrBase != null ? `${tr('14-day avg')} ${fmtNum(r.rhrBase)} bpm` : undefined} />
+              {info.missing.length > 0 && <Text style={{ fontSize: 12, lineHeight: 17, color: colors.muted }}>Parts without data are left out and the others are reweighted.</Text>}
             </HCard>
           </>
         )}
@@ -766,9 +784,15 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   const avg30 = prior30.length >= 3 ? mean(prior30) : undefined;
   const pb = m.usual && latest ? priorBase(h.days, latest.date, val) : undefined;
   const ur = m.usual && isNum(v) && pb != null ? usualRange(v, pb, m.usual.tol, m.usual.abs) : undefined;
-  const st = m.usual
-    ? ur && { text: tr(ur.ok ? 'In your usual range' : ur.dir === 'above' ? 'Above your usual' : 'Below your usual'), color: ur.ok ? STATUS_COLOR.ok : STATUS_COLOR.warn }
-    : isNum(v) ? m.status?.(v, avg30) : undefined;
+  // Faixa típica pela regra única (média dos 14 dias anteriores ± tolerância, mín. 3 dias): o mesmo do widget e do selo da Hoje
+  const typ = m.typical && latest ? typicalStatus(h.days, latest.date, m.typical) : undefined;
+  const tRange = m.typical && latest ? typicalRange(h.days, latest.date, m.typical) : undefined;
+  const avgRef = m.typical ? tRange?.base : avg30;
+  const st = m.typical
+    ? typ && { text: tr(typ.ok ? 'In your usual range' : typ.dir === 'above' ? 'Above your usual' : 'Below your usual'), color: typ.ok ? STATUS_COLOR.ok : STATUS_COLOR.warn }
+    : m.usual
+      ? ur && { text: tr(ur.ok ? 'In your usual range' : ur.dir === 'above' ? 'Above your usual' : 'Below your usual'), color: ur.ok ? STATUS_COLOR.ok : STATUS_COLOR.warn }
+      : isNum(v) ? m.status?.(v, avg30) : undefined;
 
   // Período e período anterior (mesmo tamanho)
   const n = Number(range);
@@ -784,7 +808,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
   ];
   const prev = Array.from({ length: n }, (_, i) => val(byDate.get(shiftKey(ref, -(2 * n - 1 - i))))).filter(isNum);
   const pAvg = mean(xs), prevAvg = mean(prev);
-  const band = m.fixedBand ?? (m.band && avg30 != null && prior30.length >= 5 ? ([Math.round(avg30 * (1 - m.band)), Math.round(avg30 * (1 + m.band))] as [number, number]) : undefined);
+  const band = m.fixedBand ?? (tRange ? ([rd(tRange.lo), rd(tRange.hi)] as [number, number]) : m.band && avg30 != null && prior30.length >= 5 ? ([Math.round(avg30 * (1 - m.band)), Math.round(avg30 * (1 + m.band))] as [number, number]) : undefined);
 
   return (
     <Screen>
@@ -802,10 +826,10 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           </View>
           {st && <PlainText testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: st.color }}>{st.text}</PlainText>}
           <BigNum value={fmt(v) ?? '–'} unit={isNum(v) ? (m.avgLabel ? (m.unit ? `${m.unit} · ${tr('daily avg')}` : tr('daily avg')) : m.unit) : undefined} />
-          {isNum(v) && avg30 != null && rd(v - avg30) !== 0 && (
+          {isNum(v) && avgRef != null && rd(v - avgRef) !== 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Delta diff={rd(v - avg30)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.neutral ? null : m.better ?? true} digits={m.dec ?? 0} />
-              <Text style={{ fontSize: 12, color: colors.muted }}>vs 30-day avg</Text>
+              <Delta diff={rd(v - avgRef)} unit={m.unit ? ` ${m.unit}` : ''} higherIsBetter={m.neutral ? null : m.better ?? true} digits={m.dec ?? 0} />
+              <Text style={{ fontSize: 12, color: colors.muted }}>{m.typical ? 'vs 14-day avg' : 'vs 30-day avg'}</Text>
             </View>
           )}
           {!isNum(v) && <Text style={{ color: colors.muted }}>{h.hasData ? 'No data from your device for this day.' : 'No data from your device yet.'}</Text>}

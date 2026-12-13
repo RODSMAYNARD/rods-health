@@ -2,9 +2,9 @@
  * Catálogo de widgets da Saúde: para cada métrica, monta o `WSpec` do dia escolhido a partir dos dados do aparelho.
  * Sem dado = valor "–" e faixa vazia (nunca 0 inventado). Estresse, prontidão e carga de treino são indicadores NOSSOS (não médicos).
  */
-import { fmtSleep, readiness, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
+import { fmtSleep, readiness, readinessInfo, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC, STATUS_COLOR } from './kit';
-import { usualRange } from './core/detail';
+import { stressEstimate, stressState, typicalRange, TYPICAL, type TypicalKey } from './core/indicators';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, trainAdvice, trainingLoad, type Session } from './core/load';
 import { stateOf, STRESS_STATES, stressSummary, stressValue, type StressDay } from './core/stress';
 import { colors, locale, tr, weekdayShort, type BpReading } from './host';
@@ -63,7 +63,8 @@ const dkey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStar
 const shortD = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 const G = { green: '#22C55E', lime: '#A3D35C', amber: '#F59E0B', orange: '#F97316', red: '#EF4444', blue: '#38BDF8', purple: '#A855F7', deepRed: '#B91C1C' };
 const ZRYG: Zone[] = [{ to: 0.25, color: G.red }, { to: 0.5, color: G.amber }, { to: 0.75, color: G.lime }, { to: 1, color: G.green }];
-const ZSTRESS: Zone[] = [{ to: 0.25, color: G.blue }, { to: 0.5, color: G.green }, { to: 0.75, color: G.amber }, { to: 1, color: G.deepRed }];
+/** Mesmas faixas e cores do estresse do relógio (`STRESS_STATES`: 1–29, 30–59, 60–79, 80–100). */
+const ZSTRESS: Zone[] = STRESS_STATES.map((st, i) => ({ to: i < STRESS_STATES.length - 1 ? STRESS_STATES[i + 1].min / 100 : 1, color: st.color }));
 
 function helpers(c: Ctx) {
   const byDate = new Map(c.days.map((d) => [d.date, d]));
@@ -80,27 +81,32 @@ function helpers(c: Ctx) {
     const base = mean(prior);
     return cur != null && base != null && prior.length >= 3 ? { cur, base } : null;
   };
-  /** Faixa típica (média dos 14 dias anteriores ± tol) e diferença para a média, como o antigo cartão Sinais vitais. */
-  const vital = (f: (d: DayHealth) => number | undefined, tol: number, abs?: boolean, dec = 0, rangeDec = dec, cap = Infinity): WSpec['vital'] => {
-    const u = usual(f);
+  /** Faixa típica do núcleo (`typicalRange`: média dos 14 dias anteriores, mín. 3, tolerância de `TYPICAL`), igual em toda tela. */
+  const typ = (key: TypicalKey) => {
+    const t = typicalRange(c.days, c.sel, key);
+    const cur = day ? TYPICAL[key].f(day) : undefined;
+    return t && cur != null ? { ...t, cur } : null;
+  };
+  const vital = (key: TypicalKey, dec = 0, rangeDec = dec): WSpec['vital'] => {
+    const u = typ(key);
     if (!u) return undefined;
-    const dev = abs ? tol : u.base * tol;
+    const half = Math.max(1e-9, (u.hi - u.lo) / 2);
     const d = u.cur - u.base, sign = d > 0 ? '+' : d < 0 ? '−' : '';
     return {
-      range: `${n(u.base - dev, rangeDec)}–${n(Math.min(cap, u.base + dev), rangeDec)}`,
-      diff: Math.abs(d) < dev * 0.15 ? tr('steady') : `${sign}${n(Math.abs(d), dec)}`,
-      ok: Math.abs(d) <= dev,
+      range: `${n(u.lo, rangeDec)}–${n(u.hi, rangeDec)}`,
+      diff: Math.abs(d) < half * 0.15 ? tr('steady') : `${sign}${n(Math.abs(d), dec)}`,
+      ok: u.cur >= u.lo && u.cur <= u.hi,
     };
   };
-  const stat = (f: (d: DayHealth) => number | undefined, tol: number, abs?: boolean) => {
-    const u = usual(f);
+  const stat = (key: TypicalKey) => {
+    const u = typ(key);
     if (!u) return {};
-    const r = usualRange(u.cur, u.base, tol, abs), dev = u.base - r.lo, ok = r.ok;
+    const ok = u.cur >= u.lo && u.cur <= u.hi, dev = Math.max(1e-9, u.base - u.lo);
     return {
       frac: (u.cur - (u.base - 2 * dev)) / (4 * dev),
       zones: [{ to: 0.25, color: G.amber }, { to: 0.75, color: G.green }, { to: 1, color: G.amber }] as Zone[],
-      status: { text: tr(ok ? 'In your usual range' : u.cur > u.base ? 'Above your usual' : 'Below your usual'), color: ok ? G.green : G.amber },
-      band: [u.base - dev, u.base + dev] as [number, number],
+      status: { text: tr(ok ? 'In your usual range' : u.cur > u.hi ? 'Above your usual' : 'Below your usual'), color: ok ? G.green : G.amber },
+      band: [u.lo, u.hi] as [number, number],
     };
   };
   const delta30 = (f: (d: DayHealth) => number | undefined, d = 1) => {
@@ -113,16 +119,10 @@ function helpers(c: Ctx) {
   return { byDate, day, week, wl, w7, upto, l30, span, usual, stat, vital, delta30, asOf };
 }
 
-export const stressOf = (days: DayHealth[], d: DayHealth) => {
-  const prior = days.filter((x) => x.date < d.date).slice(-14);
-  const hs = prior.map((x) => x.hrv).filter(num), rs = prior.map((x) => x.restingHr).filter(num);
-  const hb = mean(hs), rb = mean(rs);
-  if (d.hrv == null || hb == null || hs.length < 3) return undefined;
-  const rDev = d.restingHr != null && rb ? (d.restingHr - rb) / rb : 0;
-  return Math.round(Math.max(0, Math.min(100, 35 + 120 * ((hb - d.hrv) / hb) + 150 * rDev)));
-};
-export const stressName = (v: number) => (v < 25 ? 'Relaxed' : v < 50 ? 'Balanced' : v < 75 ? 'Moderate stress' : 'High stress');
-export const stressCol = (v: number) => (v < 25 ? G.blue : v < 50 ? G.green : v < 75 ? G.amber : G.deepRed);
+/** Estimativa de estresse do dia (núcleo `stressEstimate`), na mesma escala 1–100 e nos mesmos estados do relógio. */
+export const stressOf = (days: DayHealth[], d: DayHealth) => stressEstimate(days, d);
+export const stressName = (v: number) => stressState(v).label;
+export const stressCol = (v: number) => stressState(v).color;
 
 /** Cartão com as leituras do relógio: gráfico de 00 a 24 h e o tempo em cada estado. */
 const bandStress = (c: Ctx, d: StressDay): WSpec => {
@@ -177,20 +177,20 @@ export const METRICS: MetricDef[] = [
     const bars = h.week.map((d) => { const x = h.byDate.get(dkey(d)); return x ? stressOf(c.days, x) : undefined; });
     // Quantos dos últimos 7 dias caíram em cada estado (ainda não há estresse ao longo do dia: o "tempo em cada estado" é em dias)
     const cnt = [0, 0, 0, 0];
-    bars.forEach((b) => { if (b != null) cnt[b < 25 ? 0 : b < 50 ? 1 : b < 75 ? 2 : 3] += 1; });
+    bars.forEach((b) => { if (b != null) cnt[stateOf(Math.max(1, b)) ?? 0] += 1; });
     const days = (k: number) => `${n(k)} ${tr(k === 1 ? 'day' : 'days')}`;
-    const sc = [G.blue, G.green, G.amber, G.deepRed];
+    const sc = STRESS_STATES.map((x) => x.color);
     return { label: tr('Stress'), icon: 'happy-outline', color: MC.stress, value: n(v), frac: v != null ? v / 100 : undefined, zones: ZSTRESS,
-      status: v != null ? { text: tr(stressName(v)), color: stressCol(v) } : undefined, sub: v == null ? tr('No data') : undefined, noData: v == null,
+      status: v != null ? { text: tr(stressName(v)), color: stressCol(v) } : undefined, sub: v == null ? tr('No data') : tr('Estimate'), noData: v == null,
       bar: { zones: ZSTRESS, at: v != null ? v / 100 : undefined }, series: { kind: 'bars', data: bars, labels: h.wl, colors: bars.map((b) => (b != null ? stressCol(b) : undefined)) },
-      legend: [{ c: G.blue, l: tr('Relaxed'), v: days(cnt[0]) }, { c: G.green, l: tr('Balanced'), v: days(cnt[1]) }, { c: G.amber, l: tr('Moderate stress'), v: days(cnt[2]) }, { c: G.deepRed, l: tr('High stress'), v: days(cnt[3]) }],
+      legend: STRESS_STATES.map((x, i) => ({ c: x.color, l: tr(x.label), v: days(cnt[i]) })),
       dist: cnt.map((k, i) => ({ v: k, color: sc[i] })), legendNote: tr('Last 7 days'), arcColor: v != null ? stressCol(v) : undefined,
       stats: [] };
   } },
   { id: 'hrv', label: 'HRV', icon: 'pulse', color: MC.hrv, to: '/health/metric?id=hrv', build: (c) => {
-    const h = helpers(c), s = h.stat((d) => d.hrv, 0.2);
+    const h = helpers(c), s = h.stat('hrv');
     return { label: tr('HRV'), icon: 'pulse', color: G.green, value: n(h.day?.hrv), unit: 'ms', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.hrv == null,
-      series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }], vital: h.vital((d) => d.hrv, 0.2) };
+      series: { kind: 'bars', data: h.w7((d) => d.hrv), labels: h.wl, band: s.band }, stats: [{ v: n(h.day?.hrv), l: tr('Last night') }], vital: h.vital('hrv') };
   } },
   { id: 'steps', label: 'Steps', icon: 'footsteps', color: MC.steps, to: '/health/metric?id=steps', build: (c) => {
     const h = helpers(c), v = h.day?.steps;
@@ -218,9 +218,9 @@ export const METRICS: MetricDef[] = [
       stats: [{ v: `${n(v)} bpm`, l: '' }, { v: `${n(h.day?.restingHr)} bpm`, l: tr('Resting') }, { v: `${n(h.day?.minHr)} bpm`, l: tr('Minimum') }, { v: `${n(h.day?.maxHr)} bpm`, l: tr('Maximum') }] };
   } },
   { id: 'rhr', label: 'Resting HR', icon: 'heart', color: MC.heart, to: '/health/metric?id=rhr', build: (c) => {
-    const h = helpers(c), s = h.stat((d) => d.restingHr, 0.1);
+    const h = helpers(c), s = h.stat('restingHr');
     return { label: tr('Resting HR'), icon: 'heart', color: MC.heart, value: n(h.day?.restingHr), unit: 'bpm', frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.restingHr == null,
-      series: { kind: 'bars', data: h.w7((d) => d.restingHr), labels: h.wl, band: s.band }, stats: [{ v: `${n(h.day?.restingHr)} bpm`, l: '' }], vital: h.vital((d) => d.restingHr, 0.1) };
+      series: { kind: 'bars', data: h.w7((d) => d.restingHr), labels: h.wl, band: s.band }, stats: [{ v: `${n(h.day?.restingHr)} bpm`, l: '' }], vital: h.vital('restingHr') };
   } },
   { id: 'floors', label: 'Floors', icon: 'trending-up', color: MC.floors, to: '/health/metric?id=floors', build: (c) => {
     const h = helpers(c), v = h.day?.floors;
@@ -248,10 +248,10 @@ export const METRICS: MetricDef[] = [
       legend: [{ c: MC.deep, l: tr('Deep'), v: fmtSleep(d?.deepMin ?? 0) }, { c: MC.light, l: tr('Light'), v: fmtSleep(d?.lightMin ?? 0) }, { c: MC.rem, l: tr('REM'), v: fmtSleep(d?.remMin ?? 0) }, { c: MC.awake, l: tr('Awake'), v: fmtSleep(d?.awakeMin ?? 0) }],
       stats: [{ v: d?.sleepMin != null ? fmtSleep(Math.round(d.sleepMin)) : '–', l: tr('Asleep') }] };
   } },
-  { id: 'spo2', label: 'Blood oxygen', short: 'SpO2', icon: 'water', color: MC.spo2, to: '/health/metric?id=spo2', build: (c) => {
-    const h = helpers(c), v = h.day?.spo2;
-    return { label: 'SpO2', icon: 'water', color: MC.spo2, value: n(v, 0), unit: '%', frac: v != null ? (v - 85) / 15 : undefined, noData: v == null, status: v != null ? { text: tr(v >= 95 ? 'Normal' : 'Low'), color: v >= 95 ? G.green : G.amber } : undefined,
-      series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, colors: h.w7((d) => d.spo2).map((x) => (x == null ? undefined : x >= 95 ? G.green : G.amber)) }, stats: [{ v: `${n(v)}%`, l: '' }], vital: h.vital((d) => d.spo2, 2, true, 1, 1, 100) };
+  { id: 'spo2', label: 'SpO2', short: 'SpO2', icon: 'water', color: MC.spo2, to: '/health/metric?id=spo2', build: (c) => {
+    const h = helpers(c), v = h.day?.spo2, s = h.stat('spo2');
+    return { label: 'SpO2', icon: 'water', color: MC.spo2, value: n(v, 0), unit: '%', frac: v != null ? (v - 85) / 15 : undefined, noData: v == null, status: s.status,
+      series: { kind: 'bars', data: h.w7((d) => d.spo2), labels: h.wl, band: s.band }, stats: [{ v: `${n(v)}%`, l: '' }], vital: h.vital('spo2', 1, 1) };
   } },
   { id: 'active', label: 'Active time', icon: 'stopwatch', color: MC.exercise, to: '/health/metric?id=active', build: (c) => {
     const h = helpers(c), v = h.day?.exerciseMin;
@@ -274,9 +274,9 @@ export const METRICS: MetricDef[] = [
       stats: [{ v: n(a), l: '' }, { v: `${n(Math.max(0, (h.day?.totalKcal ?? 0) - (a ?? 0)))} kcal`, l: tr('Resting') }, { v: n(Math.max(0, c.goals.moveKcal - (a ?? 0))), l: tr('To goal') }] };
   } },
   { id: 'resp', label: 'Respiratory rate', short: 'Respiratory', icon: 'cloud-outline', color: MC.resp, to: '/health/metric?id=resp', build: (c) => {
-    const h = helpers(c), s = h.stat((d) => d.respRate, 0.1);
+    const h = helpers(c), s = h.stat('respRate');
     return { label: tr('Respiratory rate'), short: tr('Respiratory'), icon: 'cloud-outline', color: MC.resp, value: n(h.day?.respRate, 1), unit: tr('br/min'), frac: s.frac, zones: s.zones, status: s.status, noData: h.day?.respRate == null,
-      series: { kind: 'line', data: h.l30((d) => d.respRate), labels: h.span(), band: s.band }, stats: [{ v: n(h.day?.respRate), l: '' }], vital: h.vital((d) => d.respRate, 0.1, false, 1) };
+      series: { kind: 'line', data: h.l30((d) => d.respRate), labels: h.span(), band: s.band }, stats: [{ v: n(h.day?.respRate), l: '' }], vital: h.vital('respRate', 1) };
   } },
   { id: 'weight', label: 'Weight', icon: 'scale-outline', color: MC.weight, to: '/health/metric?id=weight', build: (c) => {
     const h = helpers(c), last = [...h.upto].reverse().find((d) => d.weightKg != null), kg = last?.weightKg;
@@ -304,12 +304,13 @@ export const METRICS: MetricDef[] = [
   } },
   { id: 'readiness', label: 'Readiness', short: 'Readiness', icon: 'speedometer', color: MC.hrv, to: '/health/metric?id=readiness', build: (c) => {
     // Mesma Prontidão do cartão de cima (Rod, 2026-12-09): mesmo rótulo (decisão com a carga), mesmas cores, abre a mesma tela
-    const h = helpers(c), r = readiness(c.days, c.sel, c.goals.sleepMin);
+    const h = helpers(c), r = readiness(c.days, c.sel, c.goals.sleepMin), pend = readinessInfo(c.days, c.sel, c.goals.sleepMin).pending;
     const zones: Zone[] = [{ to: 0.5, color: colors.danger }, { to: 0.75, color: colors.warn }, { to: 1, color: colors.success }];
     const L = trainingLoad(c.sessions ?? [], new Date(`${c.sel}T23:59:59`).getTime());
     const sc = r?.score, col = sc == null ? colors.muted : sc >= 75 ? colors.success : sc >= 50 ? colors.warn : colors.danger;
     return { label: tr('Readiness'), short: tr('Readiness'), icon: 'speedometer', color: MC.hrv, value: n(sc), frac: sc != null ? sc / 100 : undefined, zones, noData: sc == null,
       status: sc != null ? { text: tr(ADVICE_LABEL[trainAdvice(sc, L.state)]), color: col } : undefined,
+      sub: pend ? tr('{a} of {b} days').replace('{a}', n(pend.have)).replace('{b}', n(pend.need)) : undefined,
       series: { kind: 'bars', data: h.week.map((d) => { const x = readiness(c.days, dkey(d), c.goals.sleepMin); return x?.score; }), labels: h.wl },
       legend: [{ c: G.green, l: tr('HRV'), v: `${n(h.day?.hrv)} ms` }, { c: G.green, l: tr('Sleep'), v: n(h.day ? sleepScore(h.day, c.goals.sleepMin) : null) }, { c: '#6B7280', l: tr('Resting HR'), v: `${n(h.day?.restingHr)} bpm` }, { c: '#38BDF8', l: tr('Stress'), v: n(h.day ? stressOf(c.days, h.day) : undefined) }],
       stats: [{ v: n(sc), l: '' }] };

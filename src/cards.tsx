@@ -3,9 +3,9 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
-import { Text, tr } from './host';
+import { locale, PlainText, Text, tr } from './host';
 import { METRIC, type Ctx } from './catalog';
-import { fmtSleep, readiness, todayKey, useHealth, workoutHeartRate, type WorkoutHr } from './health';
+import { fmtSleep, readiness, readinessInfo, todayKey, useHealth, workoutHeartRate, type WorkoutHr } from './health';
 import { useStress } from './stressData';
 import { colors, radius } from './host';
 
@@ -32,13 +32,18 @@ export function RecoveryCard({ style }: { style?: object }) {
   const r = readiness(h.days, undefined, h.goals.sleepMin);
   // Mesmos 4 primeiros cards da tela inicial da Saúde (Rod, 2026-12-10): Sono, Estresse, Frequência cardíaca, VFC,
   // com os mesmos números e cores (calculados pelos próprios cards da Saúde)
-  const ctx = { days: h.days, today: h.today, goals: h.goals, sel: todayKey(), isToday: true, units: { weight: 'kg', distance: 'km' },
+  const ctx = { days: h.days, today: h.today, goals: h.goals, sel: (h.days.find((d) => d.date === todayKey()) ?? h.days[h.days.length - 1])?.date ?? todayKey(), isToday: h.days.some((d) => d.date === todayKey()), units: { weight: 'kg', distance: 'km' },
     toDist: (m: number) => m / 1000, toWeight: (kg: number) => kg, stress: stress.days } as Ctx;
   const spec = (id: string) => { try { return METRIC(id)?.build(ctx); } catch { return undefined; } };
   const st = spec('stress'), hr = spec('heart');
   const col = (id: string) => METRIC(id)?.color ?? colors.primary;
-  const today = r?.today ?? h.days[h.days.length - 1];
+  const tk = todayKey();
+  // Sem dado de hoje, mostra o último dia com a data ao lado (nunca um dia velho como se fosse hoje)
+  const today = h.days.find((d) => d.date === tk) ?? h.days[h.days.length - 1];
   if (!today) return null;
+  const stale = today.date !== tk;
+  const pend = readinessInfo(h.days, tk, h.goals.sleepMin).pending;
+  const staleTxt = stale ? tr('No data for today · showing {d}').replace('{d}', new Date(`${today.date}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })) : undefined;
   return (
     <Pressable onPress={() => router.push('/health')} testID="recovery-card" style={[{ borderRadius: radius.lg, backgroundColor: colors.surface, padding: 16, gap: 14 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -48,8 +53,9 @@ export function RecoveryCard({ style }: { style?: object }) {
           </View>
         ) : <Ionicons name="pulse" size={36} color={colors.primary} />}
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 12, color: colors.muted }}>{h.isSample ? 'Recovery · sample' : 'Recovery'}</Text>
-          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{r ? r.label : 'From your device'}</Text>
+          <Text style={{ fontSize: 12, color: colors.muted }}>{h.isSample ? 'Readiness · sample' : 'Readiness'}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{r ? r.label : pend ? 'Building your baseline' : 'From your device'}</Text>
+          {!!staleTxt && <PlainText testID="recovery-stale" numberOfLines={2} style={{ fontSize: 12, color: colors.warn }}>{staleTxt}</PlainText>}
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </View>
