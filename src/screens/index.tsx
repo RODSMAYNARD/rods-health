@@ -4,6 +4,8 @@
  * grade de widgets que a pessoa monta (`grid.tsx`), semana contra a anterior e metas. Dados só no aparelho (`lib/health.ts`); sem dado = "–", nunca 0 inventado.
  */
 import { Ionicons } from '@expo/vector-icons';
+import { readAllBp } from '../bpData';
+import { SyncNow } from '../origin';
 import { router } from 'expo-router';
 import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -17,7 +19,7 @@ import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../hos
 import { toDisplayDist, toDisplayWeight } from '../host';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, useHealth, vsBaseline, type DashItem, type DayHealth, type Goals } from '../health';
 import { locale, tr } from '../host';
-import { notifyDashboardEditing, readBloodPressure, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
 import { useStress } from '../stressData';
 import { EditItem, moveKey, useSortable } from '../customize';
@@ -152,7 +154,7 @@ export default function HealthHome() {
   const sampleSessionsMemo = useMemo(() => sampleSessions(Date.now()), []);
   const sessionsFor = h.isSample ? sampleSessionsMemo : realSessions; // MOCK = só exemplo
   const stress = useStress(h.isSample);
-  useEffect(() => { let on = true; readBloodPressure().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
+  useEffect(() => { let on = true; readAllBp().then((r) => { if (on) setBp(r); }); return () => { on = false; }; }, [arranging]);
   const saved = dashboardOf(h);
   // Painel decidido UMA vez (Rod, 2026-12-10): depois da 1ª sincronização com dado real, o que apareceu fica salvo.
   // Dado novo que chegar depois não entra sozinho (os cards não mudam de lugar); a pessoa adiciona em Adicionar widget.
@@ -248,7 +250,7 @@ export default function HealthHome() {
             </Text>
           </View>
           {h.connected ? (
-            <Btn title="Sync now" icon="sync" loading={syncing} onPress={onSync} testID="health-sync" />
+            <SyncNow icon="sync" />
           ) : (
             <>
               <Btn title="Connect device" icon="watch-outline" onPress={toIntegrations} testID="health-connect-watch" />
@@ -591,7 +593,7 @@ export default function HealthHome() {
               {tr('Last sync')}: {new Date(h.syncedAt).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </Text>
           )}
-          {h.connected && <Btn title="Sync now" variant="secondary" icon="sync" loading={syncing} onPress={onSync} testID="health-sync" />}
+          {h.connected && <SyncNow variant="secondary" icon="sync" />}
           {h.isSample && <TextLink title="Turn off sample data" onPress={() => setSample(false)} />}
           <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' }}>Not a medical device. Talk to a doctor about concerns.</Text>
         </View>}

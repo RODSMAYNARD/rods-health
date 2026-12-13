@@ -19,6 +19,8 @@ export const DEFAULT_ROUTES = {
   measures: '/profile/measures',
   /** Editar perfil (pedir o ano de nascimento para as zonas de frequência cardíaca). */
   editProfile: '/profile/edit',
+  /** Tela da pulseira do app (Reps: '/health/band'). Vazio = o app não tem pulseira própria. */
+  band: '',
 };
 
 export type HealthUi = {
@@ -51,6 +53,13 @@ export type HealthHost = {
   ui: HealthUi;
   /** Medições de pressão arterial guardadas pelo app (pulseira); sem isso o widget mostra "sem dado". */
   readBloodPressure?: () => Promise<BpReading[]>;
+  /**
+   * Mede a pressão AGORA na pulseira do app (Reps: H59 por Bluetooth). Sem isso o detalhe da Pressão não mostra o botão.
+   * Devolve a medição (já guardada pelo app) ou o motivo de não ter medido.
+   */
+  measureBloodPressure?: () => Promise<{ reading?: BpReading; error?: 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed' }>;
+  /** O app declarou READ_BLOOD_PRESSURE (Android) / pressão no HealthKit: o módulo pede e lê a pressão do Apple Saúde / Health Connect. */
+  readsBloodPressure?: boolean;
   /** Estresse por dia guardado pelo app (48 leituras de 30 min, da pulseira) e a releitura na pulseira (null = não deu). */
   readStress?: () => Promise<StressDay[]>;
   syncStress?: () => Promise<StressDay[] | null>;
@@ -67,7 +76,8 @@ export type HealthHost = {
    */
   onDashboardEditing?: (editing: boolean) => void;
 };
-export type BpReading = { systolic: number; diastolic: number; at: number };
+/** `source` = quem mediu (app de origem no Health Connect); sem ela, a medição veio do próprio app (pulseira). */
+export type BpReading = { systolic: number; diastolic: number; at: number; source?: string };
 
 let H: HealthHost | null = null;
 export function setHost(h: HealthHost) { H = h; }
@@ -118,6 +128,10 @@ export const weekdayShort = (d: Date) => host().weekdayShort(d);
 export const useHealthProfile = () => host().useProfile();
 export const notifyDashboardEditing = (editing: boolean) => { try { H?.onDashboardEditing?.(editing); } catch { /* o app não pode derrubar a tela */ } };
 export const readBloodPressure = (): Promise<BpReading[]> => (H?.readBloodPressure ? H.readBloodPressure().catch(() => []) : Promise.resolve([]));
+export const canMeasureBp = () => !!H?.measureBloodPressure;
+export type BpMeasureResult = { reading?: BpReading; error?: 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed' };
+export const measureBloodPressure = (): Promise<BpMeasureResult> => (H?.measureBloodPressure ? H.measureBloodPressure().catch((): BpMeasureResult => ({ error: 'failed' })) : Promise.resolve({ error: 'no-band' }));
+export const bandRoute = () => host().routes?.band || null;
 
 export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));
 /** O app anfitrião sabe ler estresse de um aparelho (o ProteinWay não: fica a tela antiga). */

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { readAllBp } from '../bpData';
 import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -6,20 +7,23 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { BigNum, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
 import { Btn, Header, PlainText, Screen, Text, TextLink } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
-import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, withApp, type BpReading } from '../host';
+import { colors, locale, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, withApp, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
 import { headlineDay, priorBase, usualRange } from '../core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
 import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
 import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
-import { BpNotice } from '../bpCard';
+import { BpEmpty, BpMeasure, BpNotice } from '../bpCard';
 import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
 import { useDayHr, useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
-import { nightLow, type HourlyKind } from '../core/night';
+import { nightLow, sampleHourly, type HourlyKind } from '../core/night';
+import { waterHours } from '../core/water';
+import { dayBounds } from '../core/time';
+import { SourceLine } from '../origin';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -71,6 +75,11 @@ const shiftKey = (k: string, n: number) => { const d = new Date(`${k}T12:00:00`)
 const shortDate = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 /** Título da noite: "Noite passada" só quando é a noite do dia escolhido; se o relógio não mandou essa, diz de quando é. */
 const nightTitle = (night: string, sel: string) => (night === sel ? tr('Last night') : tr('Night before {d}').replace('{d}', shortDate(night)));
+/** Nome do dado na lista de origens (o mesmo que `collectSources` grava em health.ts). */
+const SOURCE_KIND: Record<string, string> = {
+  hr: 'Heart rate', rhr: 'Resting heart rate', hrv: 'HRV', spo2: 'Oxygen saturation', resp: 'Respiratory rate', vo2: 'VO2', weight: 'Weight', bodyfat: 'Body fat',
+  steps: 'Steps', distance: 'Distance', calories: 'Calories', activeCal: 'Active calories', floors: 'Floors', active: 'Active time',
+};
 const dayLabel = (k: string) => (k === todayKey() ? tr('Today') : k === shiftKey(todayKey(), -1) ? tr('Yesterday') : shortDate(k));
 
 /** Status pela faixa típica (média ± fração): dentro, acima ou abaixo do seu normal. */
@@ -138,6 +147,8 @@ export const METRICS: Record<string, Metric> = {
     value: (d) => d.exerciseMin,
     about: ['Minutes of brisk movement or exercise recorded by your device.', 'Health guidelines suggest about 150 minutes a week.'],
     related: ['steps', 'activeCal', 'distance'],
+    extraTop: true,
+    extra: ({ h }) => <HourlyDay h={h} kind="exercise" field="exerciseMin" color={MC.exercise} unit="min" div={1} dec={0} />,
   },
   weight: {
     title: 'Weight', icon: 'scale-outline', color: MC.weight, unit: 'kg', dec: 1, sparse: true, weight: true, neutral: true,
@@ -190,13 +201,19 @@ export const METRICS: Record<string, Metric> = {
     related: ['bodywater', 'calories', 'steps'],
     // Nenhum relógio mede: a pessoa anota aqui, no dia escolhido (só no aparelho; nunca no modo de exemplo)
     extraTop: true,
-    extra: ({ h }) => (h.isSample ? null : (
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.25)} testID="water-add" style={{ flex: 1 }} />
-        <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.5)} style={{ flex: 1 }} />
-        <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(h.selDate, -0.25)} style={{ flex: 1 }} />
-      </View>
-    )),
+    // Gráfico do dia voltou (Rod, 2026-12-12: tinha saído na reversão a6c0bae de 09/12)
+    extra: ({ h }) => (
+      <>
+        {!h.isSample && (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn title="+ 250 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.25)} testID="water-add" style={{ flex: 1 }} />
+            <Btn title="+ 500 ml" variant="secondary" onPress={() => addWater(h.selDate, 0.5)} style={{ flex: 1 }} />
+            <Btn title="− 250 ml" variant="secondary" onPress={() => addWater(h.selDate, -0.25)} style={{ flex: 1 }} />
+          </View>
+        )}
+        <WaterDay h={h} />
+      </>
+    ),
   },
 
   spo2: {
@@ -311,6 +328,21 @@ function HourlyDay({ h, kind, field, color, unit: unit0, div, dec, dist }: { h: 
       {hours === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
         : hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: conv(v) }))} color={color} kind="bar" unit={tr(unit)} dec={dec} />
         : <Text style={{ fontSize: 12, color: colors.muted }}>No hourly data from your phone or device for this day.</Text>}
+    </View>
+  );
+}
+
+/** Hidratação ao longo do dia: ml por hora das anotações (exemplo: o total do dia espalhado pelas horas). */
+function WaterDay({ h }: { h: ReturnType<typeof useHealth> }) {
+  const total = h.days.find((d) => d.date === h.selDate)?.hydrationL;
+  const [s0, s1] = dayBounds(h.selDate);
+  const now = new Date();
+  const hours = h.isSample ? (total ? sampleHourly(total * 1000, h.selDate === todayKey() ? now.getHours() : 23) : null) : waterHours(h.waterLog?.[h.selDate], s0, s1);
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
+      {hours && hours.some((v) => v > 0) ? <PeriodChart data={hours.map((v, i) => ({ label: `${String(i).padStart(2, '0')}:00`, value: v }))} color={MC.hydration} kind="bar" unit="ml" />
+        : <Text style={{ fontSize: 12, color: colors.muted }}>{h.isSample ? 'No water logged this day.' : 'Log water with the buttons above to see it through the day.'}</Text>}
     </View>
   );
 }
@@ -612,7 +644,7 @@ function BpMetric() {
   const [list, setList] = useState<BpReading[]>([]);
   useEffect(() => {
     let on = true;
-    readBloodPressure().then((r) => { if (on) setList(h.isSample && !r.length ? sampleBp() : r); });
+    readAllBp().then((r) => { if (on) setList(h.isSample && !r.length ? sampleBp() : r); });
     return () => { on = false; };
   }, [h.isSample]);
   const end = new Date(`${h.selDate}T23:59:59`).getTime();
@@ -642,7 +674,8 @@ function BpMetric() {
           </View>
           {cls && <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: cls.c }}>{cls.t}</Text>}
           <BigNum value={last ? `${fmtNum(last.systolic)}/${fmtNum(last.diastolic)}` : '–'} unit={last ? 'mmHg' : undefined} />
-          {!last && <Text style={{ color: colors.muted }}>Measure your blood pressure in Fitness band to see it here.</Text>}
+          {!last && <BpEmpty sourceNames={(h.sources ?? []).map((x) => x.name)} />}
+          {!h.isSample && <BpMeasure onMeasured={(r) => setList((l) => [...l, r])} />}
           <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
             <DayReadings day={h.selDate} readings={ofDay.map((r) => ({ t: r.at, hi: r.systolic, lo: r.diastolic, color: bpClass(r.systolic, r.diastolic).c }))} hiColor={MC.bpSys} loColor={MC.bpDia} unit="mmHg" ticks={[80, 120]} />
@@ -671,6 +704,7 @@ function BpMetric() {
               })}
             </View>
           )}
+          {last && <SourceLine h={h} text={`${last.source ?? withApp('your band, read by Reps')} · ${tr('newest reading')} ${dayLabel(dayKey(new Date(last.at)))} ${hhmm(last.at)}`} />}
         </HCard>
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />
@@ -771,8 +805,10 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
               <Text style={{ fontSize: 12, color: colors.muted }}>vs 30-day avg</Text>
             </View>
           )}
-          {!isNum(v) && <Text style={{ color: colors.muted }}>No data from your device yet.</Text>}
+          {!isNum(v) && <Text style={{ color: colors.muted }}>{h.hasData ? 'No data from your device for this day.' : 'No data from your device yet.'}</Text>}
+          {isNum(v) && latest && latest.date !== ref && <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('No reading on this day. Showing the latest, from')} {dayLabel(latest.date)}.</PlainText>}
           {m.extraTop && m.extra?.({ h, range })}
+          <SourceLine h={h} kind={SOURCE_KIND[id]} own={id === 'hydration'} text={id === 'stress' ? (watch ? withApp('your band, read by Reps') : tr('our estimate, from your HRV and resting heart rate')) : undefined} />
         </HCard>
 
         <RangeTabs<RangeId> value={range} onChange={setRange} options={RANGE_OPTIONS} />

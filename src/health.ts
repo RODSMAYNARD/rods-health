@@ -17,6 +17,7 @@ import { Linking, Platform } from 'react-native';
 import { downsample, eachHcHrSample, eachPoint, summarizeWorkoutHr } from './core/hr';
 import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS, visibleDays } from './core/merge';
 import type { FetchResult, GroupRead } from './core/merge';
+import { logWater } from './core/water';
 import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
@@ -60,6 +61,10 @@ export function setStorageKey(k: string) { KEY = k; }
 let WRITES_WORKOUTS = true;
 export function setWritesWorkouts(v: boolean) { WRITES_WORKOUTS = v; }
 export const writesWorkouts = () => WRITES_WORKOUTS;
+/** O app declarou a permissão de pressão arterial (READ_BLOOD_PRESSURE no app.json / HealthKit)? Só então o módulo pede e lê. */
+let READS_BP = false;
+export function setReadsBloodPressure(v: boolean) { READS_BP = v; }
+export const readsBloodPressure = () => READS_BP;
 
 // ---------- Health Connect (Android) ----------
 const HC_READ = [
@@ -82,7 +87,7 @@ async function hcStatus(): Promise<Status> {
 
 async function hcConnect(): Promise<boolean> {
   if (!HC || (await hcStatus()) !== 'ready') return false;
-  const perms = [...HC_READ.map((recordType) => ({ accessType: 'read' as const, recordType })), ...(WRITES_WORKOUTS ? [{ accessType: 'write' as const, recordType: 'ExerciseSession' as const }] : [])];
+  const perms = [...[...HC_READ, ...(READS_BP ? ['BloodPressure' as const] : [])].map((recordType) => ({ accessType: 'read' as const, recordType })), ...(WRITES_WORKOUTS ? [{ accessType: 'write' as const, recordType: 'ExerciseSession' as const }] : [])];
   // Sem "ReadHealthDataHistory" o Health Connect só entrega 30 dias antes da 1ª permissão; negar não impede o resto.
   const granted = await HC.requestPermission([...perms, { accessType: 'read', recordType: 'ReadHealthDataHistory' }] as any);
   return granted.some((p: any) => p.accessType === 'read' && p.recordType !== 'ReadHealthDataHistory');
@@ -97,6 +102,23 @@ async function hcAccess(): Promise<{ granted: ReadonlySet<string> | null }> {
     const list: any[] = await HC!.getGrantedPermissions();
     return { granted: new Set<string>(list.filter((p) => p.accessType === 'read').map((p) => p.recordType)) };
   } catch { return { granted: null }; }
+}
+
+/**
+ * Pressão arterial gravada no Health Connect por qualquer app (pulseira, medidor de braço). Rod, 2026-12-12: a pulseira mede
+ * e o app não mostrava, porque o módulo nem pedia esse dado. Só lê com a permissão declarada pelo app (`readsBloodPressure`).
+ */
+export async function readHcBloodPressure(days = 365): Promise<{ systolic: number; diastolic: number; at: number; source?: string }[]> {
+  if (PROVIDER !== 'healthconnect' || !HC || !READS_BP) return [];
+  try {
+    const { granted } = await hcAccess();
+    if (granted && !granted.has('BloodPressure')) return [];
+    const rows = await readAllPages<any>((pageToken) => HC!.readRecords('BloodPressure' as any, { timeRangeFilter: { operator: 'between', startTime: new Date(Date.now() - days * 86400000).toISOString(), endTime: new Date().toISOString() }, pageToken }) as Promise<any>);
+    return rows.map((r) => ({
+      systolic: Math.round(r.systolic?.inMillimetersOfMercury ?? NaN), diastolic: Math.round(r.diastolic?.inMillimetersOfMercury ?? NaN),
+      at: new Date(r.time).getTime(), source: r.metadata?.dataOrigin ? sourceName(r.metadata.dataOrigin) : undefined,
+    })).filter((x) => x.systolic > 0 && x.diastolic > 0 && isFinite(x.at));
+  } catch { return []; }
 }
 
 /** Totais por dia pelo próprio Health Connect (ele tira duplicados entre relógio e celular). */
@@ -122,11 +144,13 @@ export function sourceName(pkg: string) {
 /** Junta, por app de origem, o que ele gravou e quando foi o último dado (lido do `metadata` dos registros do Health Connect). */
 function collectSources(groups: { kind: string; rows: any[]; at?: (r: any) => any }[], totals: { kind: string; origins: string[]; at: number }[]): HealthSource[] {
   const map = new Map<string, HealthSource>();
-  const add = (id: string | undefined, kind: string, ms: number, device?: string) => {
+  const add = (id: string | undefined, kind: string, ms: number, device?: string, exact = true) => {
     if (!id) return;
     const cur = map.get(id) ?? { id, name: sourceName(id), kinds: [], lastMs: 0 };
     if (!cur.kinds.includes(kind)) cur.kinds.push(kind);
     if (isFinite(ms)) cur.lastMs = Math.max(cur.lastMs, ms);
+    // soma diária (passos, calorias...) só diz o dia, não a hora da leitura: não entra em `lastBy`
+    if (isFinite(ms) && exact) { cur.lastBy = { ...cur.lastBy, [kind]: Math.max(cur.lastBy?.[kind] ?? 0, ms) }; }
     if (device && !cur.device) cur.device = device;
     map.set(id, cur);
   };
@@ -137,7 +161,7 @@ function collectSources(groups: { kind: string; rows: any[]; at?: (r: any) => an
       add(m.dataOrigin, g.kind, new Date((g.at ? g.at(r) : r.endTime ?? r.time ?? r.startTime) ?? 0).getTime(), dev);
     }
   }
-  for (const s of totals) s.origins.forEach((o) => add(o, s.kind, s.at));
+  for (const s of totals) s.origins.forEach((o) => add(o, s.kind, s.at, undefined, false));
   return [...map.values()].sort((a, b) => b.lastMs - a.lastMs);
 }
 
@@ -214,7 +238,8 @@ async function hcFetch(startMs: number, endMs: number, granted: ReadonlySet<stri
   const recent = (type: string, kind: string) => (totals[type] ?? []).slice(-3).map((x) => ({ kind, origins: x.origins, at: x.endMs }));
   const sources = collectSources(
     SOURCE_KINDS.map((kind) => ({ kind, rows: raw[kind] ?? [] })),
-    [...recent('Steps', 'Steps'), ...recent('HeartRate', 'Heart rate')],
+    [...recent('Steps', 'Steps'), ...recent('HeartRate', 'Heart rate'), ...recent('Distance', 'Distance'), ...recent('ActiveCaloriesBurned', 'Active calories'),
+      ...recent('TotalCaloriesBurned', 'Calories'), ...recent('FloorsClimbed', 'Floors'), ...recent('ExerciseSession', 'Active time')],
   );
   const sourcesComplete = ![...reads, hr, steps].some((x) => x.status === 'error');
   return { reads, today: { date: dayKey(t0), hr, steps }, sources, sourcesComplete };
@@ -423,6 +448,8 @@ const store = createHealthStore({
  * mais antigos já estão guardados). Uma sincronização por vez.
  */
 export function sync(days?: number): Promise<void> { return store.sync(days); }
+/** Estado guardado agora (para comparar antes e depois de sincronizar). */
+export const healthSnapshot = () => store.get();
 
 /** Batimentos durante um treino (início/fim). null = sem dados ou sem conexão. */
 export async function workoutHeartRate(startMs: number, endMs: number): Promise<WorkoutHr | null> {
@@ -505,6 +532,7 @@ export async function hourlyOf(kind: HourlyKind, day: string): Promise<number[] 
       const ids: Record<HourlyKind, [string, string][]> = {
         steps: [['HKQuantityTypeIdentifierStepCount', 'count']], distance: [['HKQuantityTypeIdentifierDistanceWalkingRunning', 'm']],
         activeCal: [['HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal']], floors: [['HKQuantityTypeIdentifierFlightsClimbed', 'count']],
+        exercise: [['HKQuantityTypeIdentifierAppleExerciseTime', 'min']],
         calories: [['HKQuantityTypeIdentifierActiveEnergyBurned', 'kcal'], ['HKQuantityTypeIdentifierBasalEnergyBurned', 'kcal']],
       };
       for (const [id, unit] of ids[kind]) {
@@ -516,6 +544,7 @@ export async function hourlyOf(kind: HourlyKind, day: string): Promise<number[] 
         steps: ['Steps', (x) => x.COUNT_TOTAL], distance: ['Distance', (x) => x.DISTANCE?.inMeters],
         activeCal: ['ActiveCaloriesBurned', (x) => x.ACTIVE_CALORIES_TOTAL?.inKilocalories], calories: ['TotalCaloriesBurned', (x) => x.ENERGY_TOTAL?.inKilocalories],
         floors: ['FloorsClimbed', (x) => x.FLOORS_CLIMBED_TOTAL],
+        exercise: ['ExerciseSession', (x) => (x.EXERCISE_DURATION_TOTAL?.inSeconds ?? 0) / 60],
       };
       const [type, get] = map[kind];
       const hc: any[] = await HC!.aggregateGroupByDuration({ recordType: type, timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() }, timeRangeSlicer: { duration: 'HOURS', length: 1 } } as any);
@@ -633,7 +662,7 @@ function withWater(days: DayHealth[], water?: Record<string, number>): DayHealth
 }
 /** Soma (ou tira, com valor negativo) água anotada no dia. */
 export function addWater(date: string, liters: number) {
-  store.update((s) => { const cur = s.water?.[date] ?? 0; const v = Math.max(0, Math.round((cur + liters) * 100) / 100); return { water: { ...s.water, [date]: v } }; });
+  store.update((s) => { const cur = s.water?.[date] ?? 0; const v = Math.max(0, Math.round((cur + liters) * 100) / 100); return { water: { ...s.water, [date]: v }, waterLog: logWater(s.waterLog, date, liters, Date.now()) }; });
 }
 
 export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string };

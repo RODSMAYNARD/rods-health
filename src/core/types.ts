@@ -24,7 +24,8 @@ export type DayHealth = {
 /** Detalhe do dia de hoje (gráficos ao longo do dia). */
 export type Intraday = { date: string; hr: HrPoint[]; stepsByHour: number[] };
 /** App/aparelho que gravou dados no Health Connect (a pulseira chega por aqui, via o app dela). */
-export type HealthSource = { id: string; name: string; device?: string; kinds: string[]; lastMs: number };
+/** `lastBy` = horário do dado mais novo de cada tipo (Rod, 2026-12-12: "como tenho certeza das informações?"). */
+export type HealthSource = { id: string; name: string; device?: string; kinds: string[]; lastMs: number; lastBy?: Record<string, number> };
 export type Goals = { steps: number; moveKcal: number; exerciseMin: number; sleepMin: number; floors: number; distanceM: number };
 export type WorkoutHr = { avg: number; max: number; min: number; points: HrPoint[] };
 /** Layout personalizável da tela Hoje: cartões (ordem e ocultos) e indicadores da grade (ordem e ocultos). Só o que o usuário mexeu; o resto segue o padrão. */
@@ -41,6 +42,7 @@ export type Saved = {
   dash?: DashItem[]; connected: boolean; writeWorkouts: boolean; sample: boolean; days: DayHealth[]; today: Intraday | null;
   syncedAt: number | null; goals: Goals; layout: HomeLayout; backfilledAt?: number | null; sources?: HealthSource[];
   /** Água anotada pela pessoa no app (litros por dia, yyyy-mm-dd). Nenhum relógio mede; só no aparelho. */ water?: Record<string, number>;
+  /** Cada anotação de água com a hora (gráfico do dia da Hidratação): yyyy-mm-dd → [ms, litros]. */ waterLog?: Record<string, [number, number][]>;
   attemptAt?: number | null; // última tentativa, mesmo com leitura falhando
   dataVersion?: number; // 2 = histórico já relido com o cálculo de sono corrigido
   denied?: Group[]; // grupos sem permissão na última leitura (escondidos; ao voltar, relê o histórico)

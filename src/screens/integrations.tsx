@@ -3,10 +3,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { RecoveryCard } from '../cards';
+import { SyncNow } from '../origin';
 import { Text, withApp } from '../host';
 import { BarChart, Btn, Dialog, Header, Screen, Section, Toggle } from '../host';
-import { connect, DEVICES, type HealthSource, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, sync, useHealth, writesWorkouts, type Status } from '../health';
-import { tr } from '../host';
+import { connect, DEVICES, type HealthSource, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, useHealth, writesWorkouts, type Status } from '../health';
+import { locale, tr } from '../host';
 import { colors, radius } from '../host';
 
 /** Quem escreveu dados no Health Connect: a pulseira aparece pelo app dela (QWatch, Gadgetbridge...). */
@@ -21,8 +22,8 @@ function SourcesList({ sources }: { sources?: HealthSource[] }) {
           <Ionicons name="watch-outline" size={22} color={colors.text} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>{s.name}{s.device ? ` · ${s.device}` : ''}</Text>
-            <Text style={{ fontSize: 12, color: colors.muted }}>{s.kinds.map((k) => tr(k)).join(', ')}</Text>
-            {!!s.lastMs && <Text style={{ fontSize: 12, color: colors.muted }}>{tr('Last data')}: {new Date(s.lastMs).toLocaleString()}</Text>}
+            <Text style={{ fontSize: 12, color: colors.muted }}>{s.kinds.map((k) => (s.lastBy?.[k] ? `${tr(k)} (${new Date(s.lastBy[k]).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })})` : tr(k))).join(', ')}</Text>
+            {!!s.lastMs && <Text style={{ fontSize: 12, color: colors.muted }}>{tr('Last data')}: {new Date(s.lastMs).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>}
           </View>
         </View>
       ))}
@@ -96,10 +97,10 @@ export default function Integrations() {
                   </>
                 )}
                 <View style={{ padding: 16, gap: 10 }}>
-                  <Btn title="Sync now" variant="secondary" onPress={() => sync()} />
+                  <SyncNow variant="secondary" icon="sync" />
                   <Btn title={`${tr('Manage permissions in')} ${PROVIDER_NAME}`} variant="secondary" onPress={openSystemSettings} />
                   <Btn title="Disconnect" variant="outline" onPress={disconnect} />
-                  {!!h.syncedAt && <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>{tr('Last sync')}: {new Date(h.syncedAt).toLocaleString()}</Text>}
+                  {!!h.syncedAt && <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>{tr('Last sync')}: {new Date(h.syncedAt).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>}
                 </View>
               </>
             )}
