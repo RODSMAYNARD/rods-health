@@ -109,10 +109,9 @@ export function ActivityPanel({ items, size = 150 }: { items: RingItem[]; size?:
               <Ionicons name={x.icon} size={22} color={x.color} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: x.color }}>{x.label}</Text>
-                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 16, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>
-                  {fmtNum(x.value)}
-                  <Text style={{ fontSize: 12, fontWeight: '500', color: colors.muted }}>{` / ${fmtNum(x.goal)}${x.unit ? ` ${x.unit}` : ''}`}</Text>
-                </Text>
+                {/* número nunca cortado (regra do Rod): valor numa linha, meta embaixo (quebra em vez de "…") */}
+                <PlainText style={{ fontSize: 16, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{fmtNum(x.value)}</PlainText>
+                <PlainText style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>{`/ ${fmtNum(x.goal)}${x.unit ? ` ${tr(x.unit)}` : ''}`}</PlainText>
               </View>
               {pct != null && <Text style={{ fontSize: 12, fontWeight: '700', color: pct >= 100 ? colors.success : colors.muted, fontVariant: ['tabular-nums'] }}>{`${fmtNum(pct)}%`}</Text>}
             </View>

@@ -63,7 +63,7 @@ function AchRow({ icon, color, title, detail, value }: { icon: IconName; color: 
         <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>{title}</Text>
         {!!detail && <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{detail}</Text>}
       </View>
-      <Text numberOfLines={1} style={{ maxWidth: '45%', fontSize: 16, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
+      <Text style={{ flexShrink: 0, fontSize: 16, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
     </View>
   );
 }
@@ -219,7 +219,7 @@ export default function Activity() {
                     </View>
                   )}
                 </View>
-                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>
+                <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>
                   {`${tr('Daily goal')} ${fmtN(goals.steps)}${stepsLeft > 0 ? ` · ${fmtN(stepsLeft)} ${tr('to go')}` : ''}`}
                 </Text>
               </View>
