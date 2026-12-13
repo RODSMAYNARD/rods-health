@@ -347,7 +347,7 @@ export const METRICS: MetricDef[] = [
   { id: 'bp', label: 'Blood pressure', short: 'Blood pressure', icon: 'speedometer-outline', color: MC.bp, to: '/health/metric?id=bp', kinds: ['Blood pressure'],
     variantNames: ['Gauge', 'Gauge and status', 'Number', 'Wide', 'Large'], build: (c) => bpSpec(c) },
   { id: 'goals', label: 'Goals', icon: 'checkmark-done', color: G.green, to: '/health', special: 'goals', variants: 3, variantNames: ['Large rings', 'Rings and list', 'Compact'], wide: [1, 2], build: () => NO({ label: tr('Goals'), icon: 'checkmark-done', color: G.green }) },
-  { id: 'day24', label: '24 Hours', icon: 'calendar-outline', color: '#1E9BF0', to: '/health', special: 'day24', variants: 1, wide: [1, 2, 3, 4], variantNames: ['Clock'], // só o relógio colorido (Rod, 2026-12-09)
+  { id: 'day24', label: '24 Hours', icon: 'calendar-outline', color: '#1E9BF0', to: '/health/metric?id=day24', special: 'day24', variants: 1, wide: [1, 2, 3, 4], variantNames: ['Clock'], // só o relógio colorido (Rod, 2026-12-09)
     kinds: ['Sleep', 'Heart rate', 'Steps'],
     settings: () => ([
       { id: 'mode24', label: '24-hour mode', kind: 'toggle', icon: 'time-outline', def: 'off', hint: 'Show the day in a single 24-hour circle instead of a double 12-hour circle' },

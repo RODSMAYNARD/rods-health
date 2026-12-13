@@ -375,15 +375,26 @@ const smooth = (pts: [number, number][]) => {
  * Hipnograma: estágios da noite em degraus ligados, com a frequência cardíaca ou o SpO2 por cima (um por vez, escala à
  * direita, média tracejada, mínima/média/máxima embaixo). Toque mostra o estágio e o horário. Layout pedido pelo Rod (2026-12-09).
  */
-export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[] }) {
+export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activity, startWith, showSpan = true }: {
+  segs: SleepSeg[]; height?: number; hr?: { t: number; bpm: number }[]; spo2?: number; spo2Pts?: { t: number; v: number }[];
+  /** Janela fixa [início, fim] (card 24 horas); sem isso, da primeira à última fase do sono. */
+  range?: [number, number];
+  /** Passos por hora ({ t = início da hora, v }): barras laranja no pé do gráfico, com o botão Atividade. */
+  activity?: { t: number; v: number }[];
+  /** Linha já ligada ao abrir. */
+  startWith?: 'hr' | 'o2';
+  /** Mostra a linha "23:10 – 07:05 · 7h 55m" em cima (o card 24 horas tem o seu próprio subtítulo). */
+  showSpan?: boolean;
+}) {
   const [w, setW] = useState(0);
-  const [ov, setOv] = useState<'hr' | 'o2' | null>(null);
+  const [ov, setOv] = useState<'hr' | 'o2' | null>(startWith ?? null);
+  const [act, setAct] = useState(true);
   const toggle = (k: 'hr' | 'o2') => setOv((x) => (x === k ? null : k));
   const [sel, setSel] = useState<SleepSeg | null>(null);
   // Zoom: janela visível [início, fim]; pinça com 2 dedos amplia em volta do centro, 1 dedo arrasta quando ampliado
   const [view, setView] = useState<[number, number] | null>(null);
   const g = useRef({ a: 0, b: 0, w: 0, v0: [0, 0] as [number, number], d0: 0, c0: 0, x0: 0, mode: '' as '' | 'pinch' | 'pan' });
-  const a = segs.length ? Math.min(...segs.map((s) => s.a)) : 0, b = segs.length ? Math.max(...segs.map((s) => s.b)) : 1;
+  const a = range ? range[0] : segs.length ? Math.min(...segs.map((s) => s.a)) : 0, b = range ? range[1] : segs.length ? Math.max(...segs.map((s) => s.b)) : 1;
   const va = view?.[0] ?? a, vb = view?.[1] ?? b;
   g.current.a = a; g.current.b = b; g.current.w = w;
   const clampView = (lo: number, hi: number): [number, number] | null => {
@@ -421,9 +432,12 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
   })).current;
   const viewRef = useRef<[number, number] | null>(null);
   viewRef.current = view;
-  if (!segs.length) return null;
+  if (!segs.length && !range) return null;
   const span = Math.max(1, vb - va);
-  const rowH = height / 4;
+  // Com a atividade, o sono fica nos 3/4 de cima e as barras de passos numa faixa própria embaixo
+  const hasAct = !!activity?.some((p) => p.v > 0);
+  const actH = hasAct ? height * 0.24 : 0;
+  const rowH = (height - actH) / 4;
   const barH = rowH * 0.62;
   const X = (t: number) => ((t - va) / span) * w;
   // Na web (mouse): Ctrl + roda ou pinça do trackpad também amplia
@@ -453,7 +467,7 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
   // Horas cheias no eixo de baixo (de 2 em 2 se não couber)
   const hours: number[] = [];
   // Passo das marcas conforme o zoom: 15 min, 30 min, 1 h ou 2 h (o menor que deixa ~48 px entre elas)
-  const stepMin = [15, 30, 60, 120].find((m) => w <= 0 || (w / (span / (m * 60e3))) >= 48) ?? 120;
+  const stepMin = [15, 30, 60, 120, 180, 360].find((m) => w <= 0 || (w / (span / (m * 60e3))) >= 48) ?? 360;
   { const d0 = new Date(va); d0.setMinutes(Math.ceil(d0.getMinutes() / stepMin) * stepMin, 0, 0); let t = d0.getTime(); if (t <= va) t += stepMin * 60e3; while (t < vb) { hours.push(t); t += stepMin * 60e3; } }
   const ticks = [va, ...hours, vb].filter((t, i, arr) => i === 0 || i === arr.length - 1 || (X(t) > 40 && X(t) < w - 40));
   const chip = (k: 'hr' | 'o2', icon: IconName, label: string, color: string) => (
@@ -461,20 +475,28 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
       <Ionicons name={icon} size={16} color={ov === k ? '#fff' : color} /><Text style={{ fontSize: 13, fontWeight: '600', color: ov === k ? '#fff' : colors.text }}>{label}</Text>
     </Pressable>
   );
+  const actPts = act ? (activity ?? []).filter((p) => p.v > 0 && p.t + 3600e3 > a && p.t < b) : [];
+  const actMax = Math.max(1, ...actPts.map((p) => p.v));
+  const actChip = (
+    <Pressable onPress={() => setAct((x) => !x)} testID="hypno-activity" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: act ? MC.move : colors.border, backgroundColor: act ? MC.move : 'transparent' }}>
+      <Ionicons name="flame-outline" size={16} color={act ? '#fff' : MC.move} /><Text style={{ fontSize: 13, fontWeight: '600', color: act ? '#fff' : colors.text }}>Activity</Text>
+    </Pressable>
+  );
   const AX = line ? 34 : 0;
   return (
     <View style={{ gap: 10 }}>
-      <PlainText style={{ fontSize: 13, color: colors.muted }}>{clock(a)} – {clock(b)} · {Math.floor(span / 3600e3)}h {String(Math.round((span % 3600e3) / 60000)).padStart(2, '0')}m</PlainText>
-      {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1) && (
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+      {showSpan && <PlainText style={{ fontSize: 13, color: colors.muted }}>{clock(a)} – {clock(b)} · {Math.floor(span / 3600e3)}h {String(Math.round((span % 3600e3) / 60000)).padStart(2, '0')}m</PlainText>}
+      {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1 || !!activity?.some((p) => p.v > 0)) && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {hrPts.length > 1 && chip('hr', 'heart-outline', 'Heart rate', MC.heart)}
           {(spo2 != null || o2Pts.length > 1) && chip('o2', 'water-outline', 'SpO2', MC.spo2)}
+          {!!activity?.some((p) => p.v > 0) && actChip}
         </View>
       )}
       {view && (
         <Pressable onPress={() => setView(null)} testID="hypno-zoom-reset" style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Ionicons name="contract-outline" size={14} color={colors.primary} />
-          <PlainText style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{clock(va)} – {clock(vb)} · {tr('Show whole night')}</PlainText>
+          <PlainText style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{clock(va)} – {clock(vb)} · {tr(range ? 'Show whole day' : 'Show whole night')}</PlainText>
         </Pressable>
       )}
       {sel && (
@@ -496,6 +518,11 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
                 </Defs>
                 {/* Grade: linhas da escala ligada; sem linha ligada, as divisões dos estágios */}
                 {(line ? line.ticks.map((v) => Y(v)) : [0, 1, 2, 3, 4].map((i) => i * rowH)).map((y, i) => <Line key={i} x1={0} x2={w} y1={y} y2={y} stroke={colors.border} strokeWidth={1} />)}
+                {/* Atividade: passos de cada hora, na faixa de baixo */}
+                {actPts.map((p, i) => {
+                  const x0 = Math.max(0, X(p.t)), x1 = Math.min(w, X(p.t + 3600e3)), bh = Math.max(2, (p.v / actMax) * (actH - 4));
+                  return x1 - x0 > 1 ? <Rect key={`act${i}`} x={x0 + 1} y={height - bh} width={x1 - x0 - 2} height={bh} rx={3} fill={MC.move} opacity={0.75} /> : null;
+                })}
                 {/* Ligações entre um estágio e o seguinte (degraus) */}
                 {segs.slice(1).map((s, i) => {
                   const p = segs[i];
@@ -540,6 +567,12 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts }: { segs: Sle
             <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{STAGE_LABEL[k]}</Text>
           </View>
         ))}
+        {actPts.length > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: MC.move }} />
+            <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>Activity</Text>
+          </View>
+        )}
       </View>
       {/* Mínima, média e máxima da linha ligada */}
       {stat && (

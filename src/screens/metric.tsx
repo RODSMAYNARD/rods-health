@@ -25,6 +25,7 @@ import { nightLow, sampleHourly, type HourlyKind } from '../core/night';
 import { waterHours } from '../core/water';
 import { dayBounds } from '../core/time';
 import { SourceLine } from '../origin';
+import Day24Detail from './day24';
 
 /**
  * Detalhe de UMA métrica (Rod, 2026-12-09: como Apple Saúde, Garmin e Fitbit, cada widget abre a sua tela).
@@ -433,7 +434,7 @@ function Vo2Scale({ v }: { v: number }) {
 
 export default function MetricDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  return id === 'bp' ? <BpMetric /> : id === 'load' ? <LoadMetric /> : id === 'readiness' ? <ReadinessMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
+  return id === 'day24' ? <Day24Detail /> : id === 'bp' ? <BpMetric /> : id === 'load' ? <LoadMetric /> : id === 'readiness' ? <ReadinessMetric /> : id === 'stress' ? <StressMetric /> : <Detail id={id && METRICS[id] ? id : 'hrv'} />;
 }
 
 /** Estresse: a leitura do relógio vence; a nossa estimativa só aparece quando o relógio não mede (Rod, 2026-12-09). */
