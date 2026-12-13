@@ -190,11 +190,12 @@ const Big = ({ children, size = 34 }: { children: string; size?: number }) => (
  */
 const ARC_FONT = 25;
 const ArcNum = ({ children, k = 1 }: { children: string; k?: number }) => {
-  // Valor longo (pressão "125/77") encolhe para caber no miolo do arco (~86 px × escala); o resto fica no tamanho único.
-  const em = [...children].reduce((a, ch) => a + (/[0-9]/.test(ch) ? 0.6 : ch === '/' ? 0.4 : 0.3), 0);
-  const fs = ARC_FONT * k * Math.min(1, (86 * k) / Math.max(1, em * ARC_FONT * k));
+  // Pressão ("125/77") encolhe para caber no miolo do arco (~64 px × escala; no Android "125/77" em 25 px passava de 90 e vazava
+  // à esquerda, print do Rod 12/12). Os outros valores ficam no tamanho único.
+  const em = [...children].reduce((a, ch) => a + (/[0-9]/.test(ch) ? 0.62 : ch === '/' ? 0.4 : 0.3), 0);
+  const fs = children.includes('/') ? ARC_FONT * k * Math.min(1, 64 / (em * ARC_FONT)) : ARC_FONT * k;
   return (
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ maxWidth: 90 * k, fontSize: fs, lineHeight: Math.round(fs * 1.15), fontWeight: '600', letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ maxWidth: 84 * k, fontSize: fs, lineHeight: Math.round(fs * 1.15), fontWeight: '600', letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
   );
 };
 const Unit = ({ children, size = 14 }: { children?: string; size?: number }) => (children ? <Text style={{ fontSize: size, color: colors.muted, fontWeight: '600' }}>{` ${children}`}</Text> : null);
