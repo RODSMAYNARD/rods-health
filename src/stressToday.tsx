@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
-import { fmtNum, touchX, useTimeZoom, ZoomReset } from './kit';
+import { fmtNum, touchX, useTimeZoom, ZoomArea, ZoomReset } from './kit';
 import { colors, PlainText, Text, tr } from './host';
 import type { useHealth } from './health';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from './core/stress';
@@ -37,7 +37,7 @@ export function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
         <View style={{ width: AX, height: H }}>
           {[0, 30, 60, 80, 100].map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>)}
         </View>
-        <Pressable {...z.handlers} testID="stress-day" style={{ flex: 1, height: H, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        <ZoomArea handlers={z.handlers} testID="stress-day" style={{ flex: 1, height: H, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
           onPress={(e) => { if (!w) return; const i = Math.max(0, Math.min(n - 1, Math.floor(z.va + touchX(e) / bw))); setPick(pick === i || !(day.values[i] > 0) ? null : i); }}>
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
@@ -53,7 +53,7 @@ export function StressToday({ h }: { h: ReturnType<typeof useHealth> }) {
               </Svg>
             </View>
           )}
-        </Pressable>
+        </ZoomArea>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>
         {w > 0 && hTicks.map((hr) => (

@@ -263,7 +263,7 @@ export class QcBandDriver implements HealthBandDriver {
       return total > 0 && got >= total - 1;
     }, this.commandTimeoutMs, true);
     const parsed: HeartHistoryFrame[] = frames.map((f) => parseHeartHistory(f));
-    return buildHeartSamples(parsed);
+    return buildHeartSamples(parsed, dayStartUnix);
   }
 
   async stressToday(): Promise<number[]> {

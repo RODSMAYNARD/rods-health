@@ -145,7 +145,11 @@ export function parseHeartHistory(frame: ArrayLike<number>): HeartHistoryFrame {
 }
 
 /** Monta as amostras (só valores > 0) a partir dos quadros do histórico, na ordem recebida. */
-export function buildHeartSamples(frames: HeartHistoryFrame[]): HeartRateSample[] {
+/**
+ * `anchor` (segundos) = início do dia pedido. Com ele, a posição 0 vale 00:00 desse dia, como no estresse, em vez do
+ * horário que vem no pacote 1 (a H59 pode mandar a hora local como se fosse UTC). NÃO confirmado na pulseira (13/12/2026).
+ */
+export function buildHeartSamples(frames: HeartHistoryFrame[], anchor?: number): HeartRateSample[] {
   let interval = 5;
   let start = 0;
   const slots: number[] = [];
@@ -155,7 +159,8 @@ export function buildHeartSamples(frames: HeartHistoryFrame[]): HeartRateSample[
     else if (fr.kind === 'data') fr.values.forEach((v, i) => (slots[9 + (fr.packet - 2) * 13 + i] = v));
   }
   const out: HeartRateSample[] = [];
-  slots.forEach((v, i) => { if (v > 0) out.push({ time: start + i * interval * 60, bpm: v }); });
+  const t0 = anchor ?? start;
+  slots.forEach((v, i) => { if (v > 0) out.push({ time: t0 + i * interval * 60, bpm: v }); });
   return out;
 }
 

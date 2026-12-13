@@ -5,9 +5,10 @@
  * A tela de parear fica em `./screen`; o app só diz onde guardar (`configureBand`).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { EMPTY_BAND, mergeBandSeries, toBandSeries, type BandSeries } from '../core/band';
 import {
   addReading, createBandDriver, ensureBlePermissions, measureInBackground, mergeStressDay, STRESS_CONFIRMED,
-  type BloodPressureReading, type HealthBandDriver, type StressDay,
+  type BloodPressureReading, type DaySteps, type HealthBandDriver, type HeartRateSample, type StressDay,
 } from './device';
 
 /** Chaves do AsyncStorage da pulseira. */
@@ -22,8 +23,10 @@ export type BandKeys = {
   stress: string;
   /** FC e oxigenação do "Medir tudo" (opcional: sem a chave, fica em `<history>:vitals`) */
   vitals?: string;
+  /** Histórico da pulseira: FC de 5 em 5 min e passos de 15 em 15 min (opcional: sem a chave, fica em `<history>:series`) */
+  series?: string;
 };
-const NAMES: Record<keyof BandKeys, string> = { paired: 'paired', sync: 'last', oldBp: 'bp', history: 'bp-history', background: 'background', backgroundRun: 'background-run', stress: 'stress', vitals: 'vitals' };
+const NAMES: Record<keyof BandKeys, string> = { paired: 'paired', sync: 'last', oldBp: 'bp', history: 'bp-history', background: 'background', backgroundRun: 'background-run', stress: 'stress', vitals: 'vitals', series: 'series' };
 /** Chaves com prefixo fixo, para app sem várias contas no aparelho: 'proteinway:band' → 'proteinway:band:paired'… */
 export const bandKeysWithPrefix = (prefix: string): BandKeys =>
   Object.fromEntries(Object.entries(NAMES).map(([k, n]) => [k, `${prefix}:${n}`])) as BandKeys;
@@ -93,6 +96,55 @@ export async function appendVitals(v: VitalsReading): Promise<VitalsReading[]> {
   const k = await myBandKeys();
   if (k) await AsyncStorage.setItem(vitalsKey(k), JSON.stringify(next));
   return next;
+}
+
+export const seriesKey = (k: BandKeys) => k.series ?? `${k.history}:series`;
+
+/** FC e passos guardados da pulseira (últimos 14 dias). */
+export async function readBandSeries(): Promise<BandSeries> {
+  const k = await myBandKeys();
+  const raw = k ? await AsyncStorage.getItem(seriesKey(k)) : null;
+  return raw ? JSON.parse(raw) : EMPTY_BAND;
+}
+
+/** Meia-noite local de hoje e dos `n - 1` dias antes, em segundos (pedido do histórico de FC, um dia por vez). */
+const lastDayStarts = (n: number, now = Date.now()) =>
+  Array.from({ length: n }, (_, i) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); return Math.floor(d.getTime() / 1000); });
+
+/** Lê passos e FC dos últimos `days` dias na pulseira já conectada e guarda (junta ao que já havia). */
+export async function pullBandSeries(d: HealthBandDriver, k: BandKeys, days = 3): Promise<{ series: BandSeries; steps: DaySteps[] }> {
+  const steps = await d.syncSteps(days);
+  const hr: HeartRateSample[] = [];
+  for (const day of lastDayStarts(days)) hr.push(...(await d.heartHistory(day).catch(() => [] as HeartRateSample[])));
+  const next = mergeBandSeries(await readBandSeries(), toBandSeries(steps, hr));
+  // saiu da conta durante a leitura: não gravar de volta
+  if ((await myBandKeys())?.history === k.history) await AsyncStorage.setItem(seriesKey(k), JSON.stringify(next));
+  return { series: next, steps };
+}
+
+let seriesRun: Promise<BandSeries | null> | null = null;
+/** Lê FC e passos da pulseira pareada e guarda. Sem pulseira: devolve o guardado. null = não deu (Bluetooth, fora de alcance). */
+export function syncBandSeries(): Promise<BandSeries | null> {
+  seriesRun ??= (async () => {
+    const k = await myBandKeys();
+    const paired = k && (await AsyncStorage.getItem(k.paired));
+    const d = paired ? getBandDriver() : null;
+    if (!paired || !d) return readBandSeries();
+    const ours = !d.connected; // conexão já aberta pela tela Pulseira: usa e não derruba
+    if (ours && screenOpen) return null;
+    try {
+      if (ours) {
+        if (!(await ensureBlePermissions())) return null;
+        await d.connect((JSON.parse(paired) as { id: string }).id);
+      }
+      return (await pullBandSeries(d, k)).series;
+    } catch {
+      return null;
+    } finally {
+      if (ours && !screenOpen) await d.disconnect().catch(() => {});
+    }
+  })().finally(() => { seriesRun = null; });
+  return seriesRun;
 }
 
 export async function readStress(): Promise<StressDay[]> {
@@ -211,6 +263,7 @@ export async function runBandTask(): Promise<void> {
   const d = paired ? getBandDriver() : null;
   if (!paired || !d || screenOpen) return; // a tela mede sozinha
   await syncStress(); // a pulseira só guarda o dia corrente: aproveitar cada despertar
+  await syncBandSeries(); // FC e passos (a pulseira guarda poucos dias)
   const result = await measureInBackground(d, (JSON.parse(paired) as { id: string }).id, await readHistory());
   if (result.outcome === 'recent') return;
   // a conta mudou durante a medição: não gravar no histórico de outra
@@ -227,4 +280,6 @@ export const bandHealthBridge = () => ({
   bandInfo,
   readBloodPressure: readHistory,
   readBandVitals: readVitals,
+  readBandSeries,
+  syncBandSeries,
 });

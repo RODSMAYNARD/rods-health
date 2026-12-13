@@ -10,7 +10,7 @@ import { ActivityIndicator, AppState, KeyboardAvoidingView, Linking, Platform, S
 import { MC } from '../kit';
 import { Btn, colors, Header, locale, PlainText, radius, Screen, Text, tr, withApp } from '../host';
 import { bleAvailable, ensureBlePermissions, isEmptyReadings, measureAll, normalizeAddress, pickDay, shouldAutoMeasure, type AllReadings, type BandDevice, type BloodPressureReading, type HealthBandDriver } from './device';
-import { appendReading, appendVitals, bandBackground, vitalsKey, getBandDriver, myBandKeys, readHistory, setBandScreenOpen, syncStress, type BackgroundRun } from './store';
+import { appendReading, appendVitals, bandBackground, vitalsKey, getBandDriver, myBandKeys, pullBandSeries, readHistory, seriesKey, setBandScreenOpen, syncStress, type BackgroundRun } from './store';
 
 type Status = 'idle' | 'searching' | 'connecting' | 'connected';
 interface Paired { id: string; name: string }
@@ -85,10 +85,11 @@ export default function BandScreen() {
     try {
       const b = (await d.battery()).level;
       setBattery(b);
-      const day = pickDay(await d.syncSteps(3), todayIso());
+      const k = await myBandKeys();
+      // passos e FC dos últimos dias vão para a Saúde (cards, gráfico do dia, 24 horas)
+      const day = pickDay(k ? (await pullBandSeries(d, k)).steps : await d.syncSteps(3), todayIso());
       const next: LastSync = { at: Date.now(), steps: day?.steps ?? 0, distanceM: day?.distanceM ?? 0, battery: b };
       setLast(next);
-      const k = await myBandKeys();
       if (k) await AsyncStorage.setItem(k.sync, JSON.stringify(next));
       await syncStress(); // guarda o estresse de hoje enquanto está conectado
     } catch {
@@ -222,7 +223,7 @@ export default function BandScreen() {
   const forget = async () => {
     await driverRef.current?.disconnect();
     const k = await myBandKeys();
-    if (k) await AsyncStorage.multiRemove([k.paired, k.sync, k.oldBp, k.history, k.backgroundRun, k.stress, vitalsKey(k)]);
+    if (k) await AsyncStorage.multiRemove([k.paired, k.sync, k.oldBp, k.history, k.backgroundRun, k.stress, vitalsKey(k), seriesKey(k)]);
     await background?.sync();
     setBgRun(null);
     readingsRef.current = [];

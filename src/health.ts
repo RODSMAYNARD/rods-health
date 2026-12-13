@@ -20,7 +20,8 @@ import type { FetchResult, GroupRead } from './core/merge';
 import { logWater } from './core/water';
 import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
-import { readBandVitals } from './host';
+import { readBandSeries, readBandVitals, syncBandSeries } from './host';
+import { bandHourlySteps, bandHr, EMPTY_BAND, hasBandData, maxHourly, withBandDays, withBandToday, type BandSeries } from './core/band';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { hrvByNight, readinessInfo, vsBase } from './core/indicators';
 import { addDays, avg, dayBounds, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
@@ -487,7 +488,10 @@ export const healthSnapshot = () => store.get();
 
 /** Medições da pulseira do app ("Medir tudo") dentro do intervalo, como pontos de um gráfico. */
 async function bandPoints(kind: 'heartRate' | 'spo2', startMs: number, endMs: number): Promise<{ t: number; v: number }[]> {
-  return (await readBandVitals()).filter((x) => x.at >= startMs && x.at <= endMs && x[kind] != null).map((x) => ({ t: x.at, v: x[kind]! }));
+  const measured = (await readBandVitals()).filter((x) => x.at >= startMs && x.at <= endMs && x[kind] != null).map((x) => ({ t: x.at, v: x[kind]! }));
+  // FC também do histórico da pulseira (de 5 em 5 min)
+  const hist = kind === 'heartRate' ? bandHr(await readBandSeries(), startMs, endMs).map((p) => ({ t: p.t, v: p.bpm })) : [];
+  return [...measured, ...hist];
 }
 
 /** Batimentos durante um treino (início/fim), com as medições da pulseira do app. null = sem dados ou sem conexão. */
@@ -564,7 +568,13 @@ export async function intervalResp(startMs: number, endMs: number): Promise<Seri
 /** Soma por hora (24 valores) de uma métrica de atividade num dia, lida na hora; null se não conectado ou se falhar. */
 export async function hourlyOf(kind: HourlyKind, day: string): Promise<number[] | null> {
   await store.ready();
-  if (!store.get().connected || (await getStatus()) !== 'ready') return null;
+  // passos da pulseira do app: hora a hora vale o maior dos dois lados
+  const band = kind === 'steps' ? bandHourlySteps(await readBandSeries(), day) : null;
+  if (!store.get().connected || (await getStatus()) !== 'ready') return band;
+  return maxHourly(await sourceHourly(kind, day), band);
+}
+
+async function sourceHourly(kind: HourlyKind, day: string): Promise<number[] | null> {
   // Meia-noite a meia-noite LOCAL (23 h ou 25 h na troca do horário de verão)
   const [s0, s1] = dayBounds(day);
   const start = new Date(s0), end = new Date(Math.min(Date.now(), s1));
@@ -648,14 +658,35 @@ let selDay: string | null = null;
 const selSubs = new Set<() => void>();
 export function setSelDay(k: string | null) { selDay = k; selSubs.forEach((f) => f()); }
 
-let shown: { days: DayHealth[]; denied: Saved['denied']; water?: Saved['water']; out: DayHealth[] } | null = null;
+let shown: { days: DayHealth[]; denied: Saved['denied']; water?: Saved['water']; band?: BandSeries; out: DayHealth[] } | null = null;
+let shownToday: { today: Intraday | null; band: BandSeries; day: string; out: Intraday | null } | null = null;
+/** Hoje com a pulseira, o mesmo objeto enquanto nada muda (as telas comparam por referência). */
+function todayWithBand(today: Intraday | null) {
+  const day = todayKey();
+  if (shownToday?.today !== today || shownToday.band !== band || shownToday.day !== day) shownToday = { today, band, day, out: withBandToday(today, band, day) };
+  return shownToday.out;
+}
 /** Dias sem os dados dos tipos sem permissão (mesma lista enquanto nada mudar). */
 function shownDays(s: Saved) {
-  if (shown?.days !== s.days || shown.denied !== s.denied || shown.water !== s.water) {
-    const out = withWater(visibleDays(s.days, s.denied), s.water);
-    shown = { days: s.days, denied: s.denied, water: s.water, out };
+  if (shown?.days !== s.days || shown.denied !== s.denied || shown.water !== s.water || shown.band !== band) {
+    const out = withBandDays(withWater(visibleDays(s.days, s.denied), s.water), band);
+    shown = { days: s.days, denied: s.denied, water: s.water, band, out };
   }
   return shown.out;
+}
+
+/* Pulseira do app: FC e passos guardados, lidos ao abrir a Saúde e somados aos dias e a hoje. */
+let band: BandSeries = EMPTY_BAND;
+let bandSyncAt = 0;
+let bandRun: Promise<void> | null = null;
+/** Relê o guardado da pulseira e, se passaram 15 min, lê a pulseira de novo. Avisa as telas quando muda. */
+export function refreshBand(): Promise<void> {
+  bandRun ??= (async () => {
+    const set = (x: BandSeries | null) => { if (x && x !== band && (x.hr.length !== band.hr.length || x.steps.length !== band.steps.length || x.hr.at(-1)?.t !== band.hr.at(-1)?.t || x.steps.at(-1)?.steps !== band.steps.at(-1)?.steps)) { band = x; selSubs.forEach((f) => f()); } };
+    set(await readBandSeries());
+    if (Date.now() - bandSyncAt > 15 * 60000) { bandSyncAt = Date.now(); set(await syncBandSeries()); }
+  })().finally(() => { bandRun = null; });
+  return bandRun;
 }
 
 /** Junta a água anotada no app aos dias (cria o dia se ainda não existir). */
@@ -693,6 +724,7 @@ export function useHealth(): HealthView {
       // conta também a tentativa que falhou, para não reler a cada tela aberta
       if (x.connected && Date.now() - Math.max(x.syncedAt ?? 0, x.attemptAt ?? 0) > 30 * 60000) store.sync();
     });
+    refreshBand();
     return () => { on = false; selSubs.delete(f); off(); };
   }, []);
   const state = store.get();
@@ -701,5 +733,6 @@ export function useHealth(): HealthView {
     return { ...state, days: data.days, today: data.today, isSample: true, hasData: true, selDate: selDay ?? todayKey() };
   }
   const days = shownDays(state);
-  return { ...state, days, isSample: false, hasData: state.connected && days.length > 0, selDate: selDay ?? todayKey() };
+  const today = todayWithBand(state.today);
+  return { ...state, days, today, isSample: false, hasData: (state.connected && days.length > 0) || hasBandData(band), selDate: selDay ?? todayKey() };
 }

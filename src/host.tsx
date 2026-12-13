@@ -9,6 +9,7 @@ import React from 'react';
 import type { ComponentType } from 'react';
 import type { Href } from 'expo-router';
 import type { StressDay } from './core/stress';
+import { EMPTY_BAND, type BandSeries } from './core/band';
 
 export type Units = { weight: 'kg' | 'lbs'; distance: 'km' | 'mi'; body: 'cm' | 'in' };
 
@@ -62,6 +63,10 @@ export type HealthHost = {
   measureHeartRate?: () => Promise<{ bpm?: number; at?: number; error?: 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed' }>;
   /** FC e oxigenação medidas pela pulseira do app ("Medir tudo"); entram nos gráficos junto com as do Apple Saúde / Health Connect. */
   readBandVitals?: () => Promise<BandVitals[]>;
+  /** Histórico guardado da pulseira do app: FC de 5 em 5 min e passos de 15 em 15 min. */
+  readBandSeries?: () => Promise<BandSeries>;
+  /** Lê FC e passos na pulseira pareada e guarda; sem pulseira devolve o guardado; null = não deu. */
+  syncBandSeries?: () => Promise<BandSeries | null>;
   /** Pulseira pareada (para a linha "Pulseira H59 conectada · 62%" do Medir agora). Não deve conectar só para responder. */
   bandInfo?: () => Promise<{ name: string; connected: boolean; battery?: number } | null>;
   /** O app declarou READ_BLOOD_PRESSURE (Android) / pressão no HealthKit: o módulo pede e lê a pressão do Apple Saúde / Health Connect. */
@@ -144,6 +149,8 @@ export const canMeasureHr = () => !!H?.measureHeartRate;
 export const measureHeartRate = (): Promise<HrMeasureResult> => (H?.measureHeartRate ? H.measureHeartRate().catch((): HrMeasureResult => ({ error: 'failed' })) : Promise.resolve({ error: 'no-band' }));
 export type BandVitals = { at: number; heartRate: number | null; spo2: number | null };
 export const readBandVitals = (): Promise<BandVitals[]> => (H?.readBandVitals ? H.readBandVitals().catch(() => []) : Promise.resolve([]));
+export const readBandSeries = (): Promise<BandSeries> => (H?.readBandSeries ? H.readBandSeries().catch(() => EMPTY_BAND) : Promise.resolve(EMPTY_BAND));
+export const syncBandSeries = (): Promise<BandSeries | null> => (H?.syncBandSeries ? H.syncBandSeries().catch(() => null) : Promise.resolve(null));
 export const bandInfo = () => (H?.bandInfo ? H.bandInfo().catch(() => null) : Promise.resolve(null));
 
 export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));

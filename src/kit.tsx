@@ -3,10 +3,10 @@
  * Cores por métrica são fixas (iguais no claro e no escuro, como nos apps de saúde); fundo/texto vêm do tema.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { niceScale } from './core/axis';
 import { pctOfGoal } from './core/indicators';
-import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { PlainText, Text } from './host';
 import { locale, tr, weekdayShort } from './host';
@@ -306,8 +306,8 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
         <Text style={{ fontSize: 12, color: colors.muted }}>{shown ? shown.label : `${tr('Avg')} ${format(mean)}${unit}`}</Text>
         {shown && <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>{shown.value != null ? `${format(shown.value)}${unit}` : '–'}</Text>}
       </View>
-      <Pressable
-        {...z.handlers}
+      <ZoomArea
+        handlers={z.handlers}
         onLayout={(e) => setW(e.nativeEvent.layout.width)}
         onPress={(e) => { if (!w) return; const i = Math.min(n - 1, Math.max(0, Math.floor(z.va + touchX(e) / slot))); setSel(sel === i ? null : i); }}
         style={{ height, overflow: 'hidden' }}
@@ -345,7 +345,7 @@ export function TrendChart({ data, kind = 'bar', color, height = 140, goal, band
           </Svg>
           </View>
         )}
-      </Pressable>
+      </ZoomArea>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
         <Text style={{ color: colors.muted, fontSize: 11 }}>{data[first]?.label}</Text>
         {goal != null && <Text style={{ color: colors.muted, fontSize: 11 }}>- - {tr('Target')} {format(goal)}{unit}</Text>}
@@ -407,6 +407,8 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
   const touches = (e: GestureResponderEvent) => e.nativeEvent.touches as unknown as { locationX: number; pageX: number }[];
   const pr = useRef(PanResponder.create({
     onStartShouldSetPanResponder: (e) => touches(e).length >= 2,
+    onStartShouldSetPanResponderCapture: (e) => touches(e).length >= 2,
+    onMoveShouldSetPanResponderCapture: (e) => touches(e).length >= 2,
     onMoveShouldSetPanResponder: (e, gs) => touches(e).length >= 2 || (!!g.current.v0 && viewRef.current != null && Math.abs(gs.dx) > 6 && Math.abs(gs.dx) > Math.abs(gs.dy)),
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => {
@@ -510,7 +512,7 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
       {/* Unidade da escala em cima da coluna dos números, fora do gráfico */}
       {line && <PlainText style={{ alignSelf: 'flex-end', width: AX, paddingLeft: 6, marginBottom: -2, fontSize: 11, fontWeight: '600', color: colors.muted }}>{line.unit}</PlainText>}
       <View style={{ flexDirection: 'row', marginTop: line ? 4 : 0 }}>
-        <Pressable {...pr.panHandlers} {...(Platform.OS === 'web' ? { onWheel } as object : {})} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
+        <ZoomArea handlers={{ ...pr.panHandlers, ...(Platform.OS === 'web' ? { onWheel } : {}) }} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => pick(touchX(e))} testID="hypnogram">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={height}>
@@ -546,7 +548,7 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
               )}
             </View>
           )}
-        </Pressable>
+        </ZoomArea>
         {/* Escala da linha ligada, à direita, com a unidade no topo */}
         {line && (
           <View style={{ width: AX, height, paddingLeft: 6 }}>
@@ -629,6 +631,25 @@ export function LegendRow({ color, label, value, frac, range }: {
   );
 }
 
+/** Área de um gráfico com pinça e arrasto. Os gestos ficam nesta camada de fora e o toque (onPress) no Pressable de dentro:
+ * no mesmo Pressable, os manipuladores dele apagavam os da pinça (onResponderGrant/Move), e o gesto não ampliava nada.
+ * Na web, touch-action: pan-y deixa a rolagem vertical com o navegador e manda a pinça e o arrasto lateral para o gráfico
+ * (sem isso, a pinça ampliava a página inteira). */
+export function ZoomArea({ handlers, style, onLayout, onPress, testID, children }: {
+  handlers: object; style?: StyleProp<ViewStyle>; onLayout?: (e: LayoutChangeEvent) => void;
+  onPress?: (e: GestureResponderEvent) => void; testID?: string; children?: ReactNode;
+}) {
+  return (
+    <View {...handlers} ref={webPanY} style={style} onLayout={onLayout}>
+      <Pressable onPress={onPress} testID={testID} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>{children}</Pressable>
+    </View>
+  );
+}
+/** Web: o navegador cuida só da rolagem vertical neste elemento; pinça e arrasto lateral vão para o JS. */
+export const webPanY = (node: unknown) => {
+  if (Platform.OS === 'web' && node && (node as { style?: CSSStyleDeclaration }).style) (node as { style: CSSStyleDeclaration }).style.touchAction = 'pan-y';
+};
+
 /** Gráfico de linha do dia (ex.: batimentos de hoje) com eixo de horas 0-24. */
 export function DayLine({ points, color, height = 120, unit = '' }: { points: { t: number; v: number }[]; color: string; height?: number; unit?: string }) {
   return <DayChart points={points} color={color} height={height} unit={unit.trim()} stats={false} />;
@@ -651,6 +672,8 @@ export function useTimeZoom(a: number, b: number, w: number, minLen: number) {
   const touches = (e: GestureResponderEvent) => e.nativeEvent.touches as unknown as { locationX: number; pageX: number }[];
   const pr = useRef(PanResponder.create({
     onStartShouldSetPanResponder: (e) => touches(e).length >= 2,
+    onStartShouldSetPanResponderCapture: (e) => touches(e).length >= 2,
+    onMoveShouldSetPanResponderCapture: (e) => touches(e).length >= 2,
     onMoveShouldSetPanResponder: (e, gs) => touches(e).length >= 2 || (viewRef.current != null && Math.abs(gs.dx) > 6 && Math.abs(gs.dx) > Math.abs(gs.dy)),
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => {
@@ -755,7 +778,7 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
         <View style={{ width: AX, height }}>
           {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>)}
         </View>
-        <Pressable {...z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="daychart">
+        <ZoomArea handlers={z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="daychart">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={height}>
@@ -778,7 +801,7 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
               </View>
             </View>
           )}
-        </Pressable>
+        </ZoomArea>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>
         {w > 0 && xTicks.map((t, i) => (
@@ -846,7 +869,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
         <View style={{ width: AX, height }}>
           {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{fmtNum(v, step < 1 ? 1 : 0)}</PlainText>)}
         </View>
-        <Pressable {...z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="period-chart">
+        <ZoomArea handlers={z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="period-chart">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={height}>
@@ -883,7 +906,7 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
               </View>
             );
           })()}
-        </Pressable>
+        </ZoomArea>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>
         {w > 0 && labelIdx.map((i, k) => (
@@ -984,7 +1007,7 @@ export function CumulativeLine({ byHour, goal, color, untilHour = 23, height = 1
     <View style={{ gap: 6 }}>
       {z.view && <ZoomReset text={`${hh(z.va)} – ${hh(z.vb)} · ${tr('Show whole day')}`} onPress={z.reset} />}
       {pick != null && <PlainText testID="cumline-pick" style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{fmtNum(cum[pick])} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {tr('until')} {hh(pick + 1)}</PlainText></PlainText>}
-      <Pressable {...z.handlers} style={{ height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      <ZoomArea handlers={z.handlers} style={{ height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}
         onPress={(e) => { if (!w) return; const i = Math.max(0, Math.min(cum.length - 1, Math.round(z.va + (touchX(e) / w) * span) - 1)); setPick(pick === i ? null : i); }} testID="cumline">
         {w > 0 && (
           <View style={{ pointerEvents: 'none' }}>
@@ -997,7 +1020,7 @@ export function CumulativeLine({ byHour, goal, color, untilHour = 23, height = 1
             </Svg>
           </View>
         )}
-      </Pressable>
+      </ZoomArea>
       <View style={{ height: 14 }}>
         {w > 0 && ticks.map((h) => (
           <PlainText key={h} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 30, x(h) - 15)), width: 30, textAlign: 'center', fontSize: 11, color: colors.muted }}>{hh(h)}</PlainText>
@@ -1121,7 +1144,7 @@ export function DayReadings({ day, readings, hiColor, loColor, unit = '', height
         <View style={{ width: AX, height }}>
           {yTicks.map((v) => <PlainText key={v} style={{ position: 'absolute', right: 6, top: Y(v) - 7, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] }}>{v}</PlainText>)}
         </View>
-        <Pressable {...z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="day-readings">
+        <ZoomArea handlers={z.handlers} style={{ flex: 1, height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)} onPress={(e) => onTap(touchX(e))} testID="day-readings">
           {w > 0 && (
             <View style={{ pointerEvents: 'none' }}>
               <Svg width={w} height={height}>
@@ -1155,7 +1178,7 @@ export function DayReadings({ day, readings, hiColor, loColor, unit = '', height
               </View>
             );
           })()}
-        </Pressable>
+        </ZoomArea>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>
         {w > 0 && xTicks.map((t) => (
