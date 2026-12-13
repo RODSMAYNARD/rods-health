@@ -8,7 +8,7 @@ import { niceScale } from './core/axis';
 import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { PlainText, Text } from './host';
-import { locale, tr } from './host';
+import { locale, tr, weekdayShort } from './host';
 import type { SleepSeg } from './health';
 import { colors, radius } from './host';
 
@@ -1128,5 +1128,28 @@ export function DayReadings({ day, readings, hiColor, loColor, unit = '', height
         ))}
       </View>
     </View>
+  );
+}
+
+/** Um dia da faixa de dias da Saúde, igual à do Hoje do ProteinWay (Rod, 11/12/2026): o dia escolhido num cartão, anel neutro que
+ * enche com a % da meta de passos (`frac`, null = sem passos), hoje com o dia da semana em destaque e futuros apagados. */
+export function StripDay({ date, cw, frac, selected, today, past, onPress, testID }: { date: Date; cw: number; frac: number | null; selected: boolean; today: boolean; past: boolean; onPress?: () => void; testID?: string }) {
+  const future = !onPress;
+  const w = frac != null ? Math.min(100, Math.round(frac * 100)) : 0;
+  return (
+    <Pressable disabled={future} onPress={onPress} testID={testID} accessibilityRole="button" accessibilityState={{ selected }}
+      accessibilityLabel={`${weekdayShort(date)} ${date.getDate()}${future ? '' : frac != null ? ` · ${w}%` : ''}`}
+      style={{ width: cw, alignItems: 'center', gap: 7, paddingVertical: 9, borderRadius: 18, backgroundColor: selected ? colors.surface : 'transparent', borderWidth: 1, borderColor: selected ? colors.border : 'transparent', opacity: future && !selected ? 0.45 : 1 }}>
+      <PlainText style={{ fontSize: 12, fontWeight: selected || today ? '800' : '600', color: today ? colors.primary : colors.muted }}>{weekdayShort(date)}</PlainText>
+      <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+        {!future && (
+          <Svg width={36} height={36} viewBox="0 0 36 36" style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
+            <Circle cx={18} cy={18} r={15.5} fill="none" stroke={colors.border} strokeWidth={frac != null ? 2.4 : 1.6} />
+            {frac != null && <Circle cx={18} cy={18} r={15.5} fill="none" stroke={past ? colors.muted : colors.text} strokeWidth={2.4} strokeLinecap="round" strokeDasharray={`${(Math.min(1, w / 100) * 97.4).toFixed(1)} 97.4`} />}
+          </Svg>
+        )}
+        <PlainText style={{ fontSize: 15, fontWeight: selected || today ? '800' : '600', color: colors.text }}>{date.getDate()}</PlainText>
+      </View>
+    </Pressable>
   );
 }

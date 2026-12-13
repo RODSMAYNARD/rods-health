@@ -4,7 +4,7 @@ import { DayNav } from '../dayNav';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { BigNum, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLOR, LEVEL_COLORS, Delta, DayChart, PeriodChart, touchX, useTimeZoom, ZoomReset, fmtNum, HCard, HealthNotice, HTitle, MC, RANGE_OPTIONS, RangeTabs, TrendChart, type IconName, type RangeId, type TrendPoint } from '../kit';
-import { Btn, Header, PlainText, Screen, Text } from '../host';
+import { Btn, Header, PlainText, Screen, Text, TextLink } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, useHealth, type DayHealth } from '../health';
 import { colors, locale, readBloodPressure, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, withApp, type BpReading } from '../host';
 import { fitDomain } from '../core/axis';
@@ -18,7 +18,7 @@ import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
 import { StressToday } from '../stressToday';
-import { useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
+import { useDayHr, useHourly, useNightHrv, useNightResp, useNightSignals } from '../nightData';
 import { nightLow, type HourlyKind } from '../core/night';
 
 /**
@@ -232,17 +232,7 @@ export const METRICS: Record<string, Metric> = {
     about: ['Your average heart rate across the day.', 'It rises with activity, heat, caffeine and stress, so look at the trend, not one day.'],
     related: ['rhr', 'hrv', 'vo2'],
     extraTop: true,
-    extra: ({ h }) => {
-      const pts = h.selDate === todayKey() && h.today?.date === todayKey() ? h.today.hr : [];
-      if (pts.length < 2) return null;
-      const last = pts[pts.length - 1];
-      return (
-        <>
-          <DayChart points={pts.map((p) => ({ t: p.t, v: p.bpm }))} color={MC.heart} unit="bpm" />
-          <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}</PlainText>
-        </>
-      );
-    },
+    extra: ({ h }) => <HrDay h={h} />,
   },
   vo2: {
     title: 'VO₂ max', icon: 'speedometer', color: MC.vo2, unit: 'ml/kg/min', dec: 1, better: true, sparse: true, extraTop: true,
@@ -257,11 +247,39 @@ export const METRICS: Record<string, Metric> = {
     status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
     about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before. Lower HRV and higher resting heart rate push the score up.'],
     related: ['hrv', 'rhr', 'hr'],
-
+    // Sem estresse do aparelho não há leitura ao longo do dia: o lugar do gráfico do dia explica e leva à FC do dia.
+    extraTop: true,
+    extra: () => <StressNoDay />,
   },
 };
+function StressNoDay() {
+  return (
+    <View testID="stress-no-day" style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
+      <Text style={{ fontSize: 12, lineHeight: 17, color: colors.muted }}>Your device doesn't measure stress through the day, so this score is one per day, from your HRV and resting heart rate.</Text>
+      <TextLink title="See heart rate through the day" onPress={() => router.push('/health/metric?id=hr')} />
+    </View>
+  );
+}
 
 /** VFC da noite (deitar → acordar): as leituras do relógio com a hora, no mesmo gráfico da FC de hoje. */
+/** Gráfico do dia da Frequência cardíaca (00 a 24 h) em qualquer dia escolhido: hoje usa a curva já sincronizada; os outros dias leem do Health. */
+function HrDay({ h }: { h: ReturnType<typeof useHealth> }) {
+  const isToday = h.selDate === todayKey() && h.today?.date === todayKey();
+  const live = isToday ? h.today!.hr.map((p) => ({ t: p.t, v: p.bpm })) : [];
+  const read = useDayHr(h.selDate, h.isSample);
+  const pts = live.length > 1 ? live : read;
+  if (pts === undefined) return <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>;
+  if (!pts) return <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send heart rate readings for this day, only the daily value.</Text>;
+  const last = pts[pts.length - 1];
+  return (
+    <>
+      <DayChart points={pts} color={MC.heart} unit="bpm" />
+      <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr(isToday ? 'Latest' : 'Last reading')} {fmtNum(last.v)} bpm · {fmtClock(last.t)}</PlainText>
+    </>
+  );
+}
+
 /** SpO2 da noite do dia escolhido (deitar → acordar), com as leituras do relógio. */
 function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
   const night = [...h.days].reverse().find((d) => d.date <= h.selDate && d.bedtime != null && d.wakeTime != null);

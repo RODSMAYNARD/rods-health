@@ -86,7 +86,16 @@ function live<T extends object>(get: () => T): T {
   });
 }
 
-export const colors: any = live(() => host().colors);
+/** Fundo escuro? (pela luminância do `bg` do app; o módulo não recebe o tema). */
+const isDarkBg = (hex?: string) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128;
+};
+/** Aviso médio da Saúde em laranja nos dois apps (Rod, 11/12/2026, escolhido no ProteinWay: o amarelo se confunde com caloria e o terra ficava feio). */
+const WARN = { light: { warn: '#F26B1D', warnSoft: '#FFF0E6' }, dark: { warn: '#FF8A3D', warnSoft: '#3A2214' } };
+export const colors: any = live(() => { const c = host().colors; return { ...c, ...WARN[isDarkBg(c.bg) ? 'dark' : 'light'] }; });
 export const radius: any = live(() => host().radius);
 /** Tipadas como Href: em app com rotas tipadas (typedRoutes) um texto solto não passa no tsc. */
 export const routes: Record<keyof typeof DEFAULT_ROUTES, Href> = live(() => ({ ...DEFAULT_ROUTES, ...(host().routes ?? {}) }) as Record<keyof typeof DEFAULT_ROUTES, Href>);

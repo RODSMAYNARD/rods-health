@@ -71,3 +71,20 @@ export function useHourly(kind: HourlyKind, day: string, isSample: boolean, dayT
   }, [kind, day, isSample, dayTotal, key]);
   return state?.key === key ? state.data : undefined;
 }
+
+/** Batimentos do dia escolhido (00 a 24 h; hoje só até agora), para o gráfico do dia da Frequência cardíaca em qualquer dia,
+ * não só hoje. undefined = carregando; null = sem leituras. */
+export function useDayHr(day: string, isSample: boolean): { t: number; v: number }[] | null | undefined {
+  const [state, setState] = useState<{ key: string; data: { t: number; v: number }[] | null }>();
+  const key = `${day}-${isSample}`;
+  useEffect(() => {
+    let alive = true;
+    const done = (data: { t: number; v: number }[] | null) => { if (alive) setState({ key, data: data && data.length > 1 ? data : null }); };
+    const a = new Date(`${day}T00:00:00`).getTime(), b = Math.min(Date.now(), a + 864e5 - 1);
+    if (b <= a) { done(null); return () => { alive = false; }; }
+    if (isSample) done(sampleNight(a, b).hr.map((p) => ({ t: p.t, v: Math.round(p.v + 14 * Math.max(0, Math.sin(((p.t - a) / 864e5) * Math.PI))) })));
+    else workoutHeartRate(a, b).then((r) => done(r ? r.points.map((p) => ({ t: p.t, v: p.bpm })) : null)).catch(() => done(null));
+    return () => { alive = false; };
+  }, [day, isSample, key]);
+  return state?.key === key ? state.data : undefined;
+}

@@ -6,11 +6,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
 import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
 import { DashWidget, dashboardOf, hasMetricData, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
-import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, WeekRings, type IconName } from '../kit';
+import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, StripDay, VitalRanges, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../host';
@@ -224,12 +224,9 @@ export default function HealthHome() {
   ) : (
     <Header
       title="Health"
-      right={(
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <IconButton name="apps-outline" onPress={() => setMenu(true)} testID="health-arrange" />
-          <IconButton name="settings-outline" onPress={toIntegrations} testID="health-settings" />
-        </View>
-      )}
+      // Um botão só (⋯ no iPhone, ⋮ no Android) com tudo no menu: dispositivos e conexão, adicionar widget, editar e ajustes do painel
+      // (pedido do Rod, 11/12/2026; antes eram a grade e a engrenagem). Sem dados o menu só tem a conexão.
+      right={<IconButton name={Platform.OS === 'android' ? 'ellipsis-vertical' : 'ellipsis-horizontal'} size={22} onPress={() => setMenu(true)} testID="health-more" />}
     />
   );
 
@@ -259,6 +256,7 @@ export default function HealthHome() {
             </>
           )}
         </ScrollView>
+        <DashboardMenu visible={menu} onClose={() => setMenu(false)} onConnect={() => { setMenu(false); toIntegrations(); }} />
       </Screen>
     );
   }
@@ -530,14 +528,11 @@ export default function HealthHome() {
           <DayHeader day={new Date(`${sel}T12:00:00`)} onToday={() => setSel(todayKey())} testID="health-day-header" />
           {(
             <DateScroller width={winW - 32} focus={new Date(`${sel}T12:00:00`)} renderDay={({ d, off, cw }: { d: Date; off: number; cw: number }) => {
-              const k = dayKey(d);
-              const x = byDate.get(k);
-              return (
-                <View testID={`health-day-${k}`} style={{ width: cw, alignItems: 'center' }}>
-                  <WeekRings cellWidth={cw} selected={k === sel ? 0 : undefined} onPress={off > 0 ? undefined : () => setSel(k)}
-                    days={[{ label: weekdayShort(d), day: d.getDate(), rings: [{ value: x?.steps != null ? x.steps / Math.max(1, g.steps) : 0, color: MC.steps }], today: off === 0, future: off > 0 }]} />
-                </View>
-              );
+              // Mesmo desenho da faixa do Hoje do ProteinWay (Rod, 11/12/2026): o dia escolhido num cartão, anel neutro que enche
+              // com a % da meta de passos; hoje com o dia da semana em destaque; futuros apagados.
+              const k = dayKey(d), x = byDate.get(k), future = off > 0;
+              const f = x?.steps != null && x.steps > 0 ? x.steps / Math.max(1, g.steps) : null;
+              return <StripDay key={k} date={d} cw={cw} frac={f} selected={k === sel} today={off === 0} past={off < 0} onPress={future ? undefined : () => setSel(k)} testID={`health-day-${k}`} />;
             }} />
           )}
         </View>
@@ -605,7 +600,7 @@ export default function HealthHome() {
 
       {!!pick && <WidgetPicker c={ctx} pick={pick} cards={missingCards} onClose={() => setPick(null)} onChoose={choose} />}
 
-      <DashboardMenu visible={menu} onClose={() => setMenu(false)} onAdd={() => { setMenu(false); setDraft(saved); setPick({}); }} onEdit={startEdit} onSettings={() => { setMenu(false); setDashSettings(true); }} />
+      <DashboardMenu visible={menu} onClose={() => setMenu(false)} onConnect={() => { setMenu(false); toIntegrations(); }} onAdd={() => { setMenu(false); setDraft(saved); setPick({}); }} onEdit={startEdit} onSettings={() => { setMenu(false); setDashSettings(true); }} />
       <DashboardSettings
         visible={dashSettings} onClose={() => setDashSettings(false)} sample={h.isSample} connected={h.connected}
         onSample={(v) => setSample(v)} onReset={() => { setDashSettings(false); setAsk('reset'); }}

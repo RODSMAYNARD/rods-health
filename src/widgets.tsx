@@ -189,17 +189,25 @@ const Big = ({ children, size = 34 }: { children: string; size?: number }) => (
  * (arco de 120 px no card pequeno, escala 1; medido na moldura). Pressão usa duas linhas (119 / 80), no mesmo tamanho.
  */
 const ARC_FONT = 25;
-const ArcNum = ({ children, k = 1 }: { children: string; k?: number }) => (
-  <Text numberOfLines={1} style={{ fontSize: ARC_FONT * k, lineHeight: Math.round(ARC_FONT * k * 1.15), fontWeight: '600', letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
-);
+const ArcNum = ({ children, k = 1 }: { children: string; k?: number }) => {
+  // Valor longo (pressão "125/77") encolhe para caber no miolo do arco (~86 px × escala); o resto fica no tamanho único.
+  const em = [...children].reduce((a, ch) => a + (/[0-9]/.test(ch) ? 0.6 : ch === '/' ? 0.4 : 0.3), 0);
+  const fs = ARC_FONT * k * Math.min(1, (86 * k) / Math.max(1, em * ARC_FONT * k));
+  return (
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ maxWidth: 90 * k, fontSize: fs, lineHeight: Math.round(fs * 1.15), fontWeight: '600', letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] }}>{children}</Text>
+  );
+};
 const Unit = ({ children, size = 14 }: { children?: string; size?: number }) => (children ? <Text style={{ fontSize: size, color: colors.muted, fontWeight: '600' }}>{` ${children}`}</Text> : null);
 const Head = ({ s, short, onPress }: { s: WSpec; short?: boolean; onPress?: boolean }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-    <Ionicons name={s.icon} size={16} color={s.color} />
-    <Text numberOfLines={2} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{short ? s.short ?? s.label : s.label}</Text>
+  // A data ("7 de dez.") vai embaixo do título: na mesma linha ela espremia o título do card médio até partir a palavra ("Pres são").
+  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+    <Ionicons name={s.icon} size={16} color={s.color} style={{ marginTop: 1 }} />
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 17, fontWeight: '600', color: colors.muted }}>{short ? s.short ?? s.label : s.label}</Text>
+      {!!s.asOf && <PlainText numberOfLines={1} style={{ fontSize: 11, lineHeight: 15, color: colors.muted }}>{s.asOf}</PlainText>}
+    </View>
     {!!s.estimate && <Text numberOfLines={1} style={{ flexShrink: 0, fontSize: 11, fontWeight: '700', color: colors.muted, borderWidth: 1, borderColor: colors.border, borderRadius: 6, paddingHorizontal: 4 }}>Estimate</Text>}
-    {!!s.asOf && <PlainText numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{s.asOf}</PlainText>}
-    {onPress && <Ionicons name="chevron-forward" size={14} color={colors.faint} />}
+    {onPress && <Ionicons name="chevron-forward" size={14} color={colors.faint} style={{ marginTop: 2 }} />}
   </View>
 );
 const Status = ({ s }: { s: WSpec }) =>
