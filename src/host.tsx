@@ -58,6 +58,10 @@ export type HealthHost = {
    * Devolve a medição (já guardada pelo app) ou o motivo de não ter medido.
    */
   measureBloodPressure?: () => Promise<{ reading?: BpReading; error?: 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed' }>;
+  /** Medir a frequência cardíaca agora na pulseira do app (~15 s). */
+  measureHeartRate?: () => Promise<{ bpm?: number; at?: number; error?: 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed' }>;
+  /** Pulseira pareada (para a linha "Pulseira H59 conectada · 62%" do Medir agora). Não deve conectar só para responder. */
+  bandInfo?: () => Promise<{ name: string; connected: boolean; battery?: number } | null>;
   /** O app declarou READ_BLOOD_PRESSURE (Android) / pressão no HealthKit: o módulo pede e lê a pressão do Apple Saúde / Health Connect. */
   readsBloodPressure?: boolean;
   /** Estresse por dia guardado pelo app (48 leituras de 30 min, da pulseira) e a releitura na pulseira (null = não deu). */
@@ -132,6 +136,11 @@ export const canMeasureBp = () => !!H?.measureBloodPressure;
 export type BpMeasureResult = { reading?: BpReading; error?: 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed' };
 export const measureBloodPressure = (): Promise<BpMeasureResult> => (H?.measureBloodPressure ? H.measureBloodPressure().catch((): BpMeasureResult => ({ error: 'failed' })) : Promise.resolve({ error: 'no-band' }));
 export const bandRoute = () => host().routes?.band || null;
+export type MeasureError = 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed';
+export type HrMeasureResult = { bpm?: number; at?: number; error?: MeasureError };
+export const canMeasureHr = () => !!H?.measureHeartRate;
+export const measureHeartRate = (): Promise<HrMeasureResult> => (H?.measureHeartRate ? H.measureHeartRate().catch((): HrMeasureResult => ({ error: 'failed' })) : Promise.resolve({ error: 'no-band' }));
+export const bandInfo = () => (H?.bandInfo ? H.bandInfo().catch(() => null) : Promise.resolve(null));
 
 export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));
 /** O app anfitrião sabe ler estresse de um aparelho (o ProteinWay não: fica a tela antiga). */

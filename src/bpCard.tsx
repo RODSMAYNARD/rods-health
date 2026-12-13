@@ -3,10 +3,9 @@ import { useEffect, useState } from 'react';
 import { readAllBp } from './bpData';
 import { sampleBp } from './catalog';
 import { bpByDay, rangeKeys } from './core/metrics';
-import { router } from 'expo-router';
 import { View } from 'react-native';
 import { PROVIDER, PROVIDER_NAME, readsBloodPressure } from './health';
-import { bandRoute, Btn, canMeasureBp, colors, locale, measureBloodPressure, PlainText, Text, TextLink, tr, withApp, type BpReading } from './host';
+import { canMeasureBp, colors, locale, PlainText, Text, tr, withApp, type BpReading } from './host';
 import { MC, fmtNum, HCard, HTitle, LegendRow, TrendChart, type RangeId } from './kit';
 
 /** Aviso exigido pelas lojas onde a pressão aparece (mesma frase da tela da pulseira). */
@@ -66,36 +65,5 @@ export function BpEmpty({ sourceNames }: { sourceNames: string[] }) {
     <PlainText testID="bp-empty" style={muted}>
       {tr('No blood pressure reached')} {PROVIDER_NAME}.{sourceNames.length ? ` ${tr('Connected sources')}: ${sourceNames.join(', ')}.` : ''} {tr("If your device measures it, turn on blood pressure sharing in its app.")}
     </PlainText>
-  );
-}
-
-/** Medir a pressão agora na pulseira do app (Reps); mostra o andamento e o resultado na própria tela. */
-export function BpMeasure({ onMeasured }: { onMeasured: (r: BpReading) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
-  if (!canMeasureBp()) return null;
-  const ERR: Record<string, string> = {
-    'no-band': 'No band paired yet. Pair it in Fitness band.',
-    bluetooth: 'Turn on Bluetooth and allow nearby devices, then try again.',
-    busy: 'The band is busy with another reading. Try again in a minute.',
-    'no-reading': "Couldn't get a reading. Keep still, check the fit and try again.",
-    failed: "Couldn't reach the band. Wake it, keep it close and try again.",
-  };
-  const run = async () => {
-    if (busy) return;
-    setBusy(true); setMsg(null);
-    const r = await measureBloodPressure();
-    setBusy(false);
-    if (r.reading) { setMsg({ ok: true, text: `${tr('Measured at')} ${new Date(r.reading.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}: ${r.reading.systolic}/${r.reading.diastolic} mmHg` }); onMeasured(r.reading); }
-    else setMsg({ ok: false, text: tr(ERR[r.error ?? 'failed']) });
-  };
-  const route = bandRoute();
-  return (
-    <View style={{ gap: 6 }}>
-      <Btn title="Measure now" icon="pulse" loading={busy} onPress={run} testID="bp-measure" />
-      {busy && <Text style={{ fontSize: 13, textAlign: 'center', color: colors.muted }}>Measuring… keep still, it takes about a minute.</Text>}
-      {msg && <PlainText testID="bp-measure-result" style={{ fontSize: 13, textAlign: 'center', color: msg.ok ? colors.success : colors.warn }}>{msg.text}</PlainText>}
-      {msg && !msg.ok && route && <TextLink title="Open Fitness band" onPress={() => router.push(route as never)} />}
-    </View>
   );
 }

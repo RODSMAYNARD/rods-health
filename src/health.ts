@@ -121,6 +121,22 @@ export async function readHcBloodPressure(days = 365): Promise<{ systolic: numbe
   } catch { return []; }
 }
 
+/** Pressão arterial do Apple Saúde (sistólica e diastólica são amostras separadas com o mesmo horário). Só com `readsBloodPressure`. */
+export async function readHkBloodPressure(days = 365): Promise<{ systolic: number; diastolic: number; at: number; source?: string }[]> {
+  if (PROVIDER !== 'apple' || !HK || !READS_BP) return [];
+  try {
+    const filter = { date: { startDate: new Date(Date.now() - days * 86400000), endDate: new Date() } };
+    const q = (id: string) => HK!.queryQuantitySamples(id as any, { limit: 0, ascending: true, unit: 'mmHg', filter } as any) as Promise<any[]>;
+    const [sys, dia] = await Promise.all([q('HKQuantityTypeIdentifierBloodPressureSystolic'), q('HKQuantityTypeIdentifierBloodPressureDiastolic')]);
+    const byTime = new Map<number, any>();
+    dia.forEach((d) => byTime.set(new Date(d.startDate).getTime(), d));
+    return sys.map((x) => {
+      const at = new Date(x.startDate).getTime(); const d = byTime.get(at);
+      return d ? { systolic: Math.round(x.quantity), diastolic: Math.round(d.quantity), at, source: x.sourceRevision?.source?.name } : null;
+    }).filter((x): x is { systolic: number; diastolic: number; at: number; source: any } => !!x && x.systolic > 0 && x.diastolic > 0);
+  } catch { return []; }
+}
+
 /** Totais por dia pelo próprio Health Connect (ele tira duplicados entre relógio e celular). */
 async function hcDaily(type: 'HeartRate' | 'Steps' | 'ActiveCaloriesBurned' | 'TotalCaloriesBurned' | 'Distance' | 'FloorsClimbed' | 'ExerciseSession', start: Date, end: Date) {
   const rows: any[] = await HC!.aggregateGroupByPeriod({ recordType: type, timeRangeFilter: { operator: 'between', startTime: start.toISOString(), endTime: end.toISOString() }, timeRangeSlicer: { period: 'DAYS', length: 1 } } as any);
@@ -262,7 +278,8 @@ async function hkStatus(): Promise<Status> {
 async function hkConnect(): Promise<boolean> {
   if (!HK || (await hkStatus()) !== 'ready') return false;
   // O iOS nunca diz se a LEITURA foi liberada (privacidade): true = a janela foi mostrada.
-  return HK.requestAuthorization({ toRead: HK_READ as any, toShare: (WRITES_WORKOUTS ? ['HKWorkoutTypeIdentifier'] : []) as any });
+  const toRead = [...HK_READ, ...(READS_BP ? ['HKQuantityTypeIdentifierBloodPressureSystolic', 'HKQuantityTypeIdentifierBloodPressureDiastolic'] : [])];
+  return HK.requestAuthorization({ toRead: toRead as any, toShare: (WRITES_WORKOUTS ? ['HKWorkoutTypeIdentifier'] : []) as any });
 }
 
 async function hkFetch(startMs: number, endMs: number): Promise<FetchResult> {

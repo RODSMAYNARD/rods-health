@@ -14,7 +14,8 @@ import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvi
 import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
 import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
-import { BpEmpty, BpMeasure, BpNotice } from '../bpCard';
+import { BpEmpty, BpNotice } from '../bpCard';
+import { MeasureNow } from '../measure';
 import { bpByDay } from '../core/metrics';
 import { SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from '../core/stress';
 import { useStress } from '../stressData';
@@ -675,7 +676,7 @@ function BpMetric() {
           {cls && <Text testID="metric-status" style={{ fontSize: 20, fontWeight: '800', color: cls.c }}>{cls.t}</Text>}
           <BigNum value={last ? `${fmtNum(last.systolic)}/${fmtNum(last.diastolic)}` : '–'} unit={last ? 'mmHg' : undefined} />
           {!last && <BpEmpty sourceNames={(h.sources ?? []).map((x) => x.name)} />}
-          {!h.isSample && <BpMeasure onMeasured={(r) => setList((l) => [...l, r])} />}
+          {!h.isSample && <MeasureNow kind="bp" onMeasured={(m) => { if (m.kind === 'bp') { const r = m.reading; setList((l) => [...l, r]); } }} />}
           <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Through the day</Text>
             <DayReadings day={h.selDate} readings={ofDay.map((r) => ({ t: r.at, hi: r.systolic, lo: r.diastolic, color: bpClass(r.systolic, r.diastolic).c }))} hiColor={MC.bpSys} loColor={MC.bpDia} unit="mmHg" ticks={[80, 120]} />
@@ -749,6 +750,7 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
     : base;
   const h = useHealth();
   const [range, setRange] = useState<RangeId>(base.sparse ? '90' : '30');
+  const [liveHr, setLiveHr] = useState<{ bpm: number; at: number } | null>(null);
   const tb = h.today?.hr.map((p) => p.bpm) ?? [];
   const c: Ctx = { days: h.days, watch, today: h.today ? { date: h.today.date, avg: mean(tb) } : undefined, toW: (kg) => toDisplayWeight(kg, units), toD: (m) => toDisplayDist(m, units) };
   const fmt = (v?: number) => (isNum(v) ? fmtNum(v, m.dec ?? 0) : undefined);
@@ -807,6 +809,8 @@ function Detail({ id, watch }: { id: string; watch?: Map<string, number> }) {
           )}
           {!isNum(v) && <Text style={{ color: colors.muted }}>{h.hasData ? 'No data from your device for this day.' : 'No data from your device yet.'}</Text>}
           {isNum(v) && latest && latest.date !== ref && <PlainText style={{ fontSize: 12, color: colors.muted }}>{tr('No reading on this day. Showing the latest, from')} {dayLabel(latest.date)}.</PlainText>}
+          {id === 'hr' && !h.isSample && <MeasureNow kind="hr" onMeasured={(r) => { if (r.kind === 'hr') setLiveHr(r); }} />}
+          {liveHr && id === 'hr' && <PlainText testID="hr-measured" style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{tr('Now')} ({fmtClock(liveHr.at)}): {liveHr.bpm} bpm</PlainText>}
           {m.extraTop && m.extra?.({ h, range })}
           <SourceLine h={h} kind={SOURCE_KIND[id]} own={id === 'hydration'} text={id === 'stress' ? (watch ? withApp('your band, read by Reps') : tr('our estimate, from your HRV and resting heart rate')) : undefined} />
         </HCard>
