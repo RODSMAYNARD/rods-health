@@ -149,6 +149,8 @@ function Muted({ children }: { children: React.ReactNode }) {
 
 export default function Heart() {
   const h = useHealth();
+  // antes de qualquer return: gancho (curva de FC do dia visto, também em dias passados)
+  const pastHr = useDayHr(h.selDate, h.isSample);
   const { profile } = useHealthProfile();
   const [range, setRange] = useState<Range>('7');
   const openConnect = () => router.push(routes.integrations);
@@ -179,7 +181,6 @@ export default function Heart() {
   const isToday = ref === todayK;
   const dayRec = h.days.find((d) => d.date === ref);
   // Dia passado: batimentos lidos do Health Connect/Saúde daquele dia (Rod, 2026-12-12: a curva sumia fora de hoje)
-  const pastHr = useDayHr(ref, h.isSample);
   const pts = isToday && h.today?.date === todayK ? h.today.hr : !isToday && pastHr ? pastHr.map((p) => ({ t: p.t, bpm: p.v })) : [];
   const bpms = pts.map((p) => p.bpm);
   const minHr = dayRec?.minHr ?? (bpms.length ? Math.min(...bpms) : undefined);

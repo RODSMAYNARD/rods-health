@@ -19,3 +19,9 @@ test('todo detalhe mostra a fonte e a hora do dado', () => {
 test('métrica sem gráfico do dia diz quando é a leitura mostrada', () => {
   assert.match(src, /No reading on this day\. Showing the latest, from/);
 });
+
+test('Coração: o gancho da curva do dia vem antes de qualquer return (senão a tela quebra ao abrir)', () => {
+  const heart = readFileSync(new URL('../src/screens/heart.tsx', import.meta.url), 'utf8');
+  const body = heart.slice(heart.indexOf('export default function Heart'));
+  assert.ok(body.indexOf('useDayHr(') > 0 && body.indexOf('useDayHr(') < body.indexOf('return ('));
+});
