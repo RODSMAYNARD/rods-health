@@ -1,0 +1,205 @@
+/**
+ * Lado do app da pulseira, igual no Reps e no ProteinWay: onde a pulseira pareada e as medições ficam no aparelho,
+ * a conexão única (tela, "Medir agora" e tarefa em segundo plano dividem o mesmo driver) e as medições na hora.
+ * Sem tela, tema nem tradução: o Reps importa isto na tarefa em segundo plano (o Android acorda só o JavaScript).
+ * A tela de parear fica em `./screen`; o app só diz onde guardar (`configureBand`).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  addReading, createBandDriver, ensureBlePermissions, measureInBackground, mergeStressDay, STRESS_CONFIRMED,
+  type BloodPressureReading, type HealthBandDriver, type StressDay,
+} from './device';
+
+/** Chaves do AsyncStorage da pulseira. */
+export type BandKeys = {
+  paired: string; sync: string;
+  /** formato antigo (só a última medição) */
+  oldBp: string;
+  history: string;
+  /** '0' = a pessoa desligou a medição com o app fechado */
+  background: string; backgroundRun: string;
+  /** estresse por dia (48 leituras de 30 min) */
+  stress: string;
+};
+const NAMES: Record<keyof BandKeys, string> = { paired: 'paired', sync: 'last', oldBp: 'bp', history: 'bp-history', background: 'background', backgroundRun: 'background-run', stress: 'stress' };
+/** Chaves com prefixo fixo, para app sem várias contas no aparelho: 'proteinway:band' → 'proteinway:band:paired'… */
+export const bandKeysWithPrefix = (prefix: string): BandKeys =>
+  Object.fromEntries(Object.entries(NAMES).map(([k, n]) => [k, `${prefix}:${n}`])) as BandKeys;
+
+/** Medição com o app fechado: só no app que agenda a tarefa (Reps, Android). Sem isso a tela não mostra a chave. */
+export type BandBackground = {
+  available: boolean;
+  enabled: () => Promise<boolean>;
+  /** Devolve false se o sistema recusou. */
+  setEnabled: (on: boolean) => Promise<boolean>;
+  /** Agenda ou cancela conforme há pulseira pareada e a chave está ligada. */
+  sync: () => Promise<boolean>;
+};
+export type BandConfig = {
+  /** Chaves de quem está usando o aparelho agora; null = ninguém (nada para ler nem gravar). */
+  keys: () => Promise<BandKeys | null>;
+  background?: BandBackground;
+};
+let C: BandConfig | null = null;
+/** Liga a pulseira ao app. Chamar uma vez, antes da tela da pulseira ou do "Medir agora". */
+export function configureBand(c: BandConfig) { C = c; }
+export const myBandKeys = async (): Promise<BandKeys | null> => (C ? C.keys() : null);
+export const bandBackground = (): BandBackground | null => C?.background ?? null;
+
+export interface BackgroundRun { at: number; outcome: 'measured' | 'no-reading' | 'failed' }
+
+let driver: HealthBandDriver | null = null;
+/** Um só driver para a tela e a tarefa (o gerenciador Bluetooth é único no processo). */
+export function getBandDriver(): HealthBandDriver | null {
+  driver ??= createBandDriver();
+  return driver;
+}
+
+// Com a tela Pulseira aberta a conexão é dela: o resto não conecta por conta própria nem a derruba.
+let screenOpen = false;
+export const setBandScreenOpen = (open: boolean) => { screenOpen = open; };
+
+export async function readHistory(): Promise<BloodPressureReading[]> {
+  const k = await myBandKeys();
+  if (!k) return [];
+  const [h, old] = await Promise.all([AsyncStorage.getItem(k.history), AsyncStorage.getItem(k.oldBp)]);
+  return h ? JSON.parse(h) : old ? [JSON.parse(old)] : [];
+}
+
+/** Relê antes de gravar: a tela e a tarefa escrevem no mesmo histórico. */
+export async function appendReading(reading: BloodPressureReading): Promise<BloodPressureReading[]> {
+  const next = addReading(await readHistory(), reading);
+  const k = await myBandKeys();
+  if (k) await AsyncStorage.setItem(k.history, JSON.stringify(next));
+  return next;
+}
+
+export async function readStress(): Promise<StressDay[]> {
+  const k = await myBandKeys();
+  const raw = k ? await AsyncStorage.getItem(k.stress) : null;
+  return raw ? JSON.parse(raw) : [];
+}
+
+let stressRun: Promise<StressDay[] | null> | null = null;
+/** Lê o estresse de hoje na pulseira pareada e guarda. null = não deu (sem pulseira, sem Bluetooth, fora de alcance). */
+export function syncStress(): Promise<StressDay[] | null> {
+  if (!STRESS_CONFIRMED) return readStress(); // pedido ainda não confirmado: nem conectar
+  stressRun ??= (async () => {
+    const k = await myBandKeys();
+    const paired = k && (await AsyncStorage.getItem(k.paired));
+    const d = paired ? getBandDriver() : null;
+    if (!paired || !d) return readStress(); // sem pulseira não é falha
+    // conexão já aberta pela tela Pulseira: usa e não derruba
+    const ours = !d.connected;
+    if (ours && screenOpen) return null;
+    try {
+      if (ours) {
+        if (!(await ensureBlePermissions())) return null;
+        await d.connect((JSON.parse(paired) as { id: string }).id);
+      }
+      const readAt = Date.now(); // antes do pedido: a resposta pode chegar depois da meia-noite
+      const values = await d.stressToday();
+      const next = mergeStressDay(await readStress(), readAt, values);
+      // saiu da conta durante a leitura: não gravar de volta
+      if ((await myBandKeys())?.stress !== k.stress) return null;
+      await AsyncStorage.setItem(k.stress, JSON.stringify(next));
+      return next;
+    } catch {
+      return null;
+    } finally {
+      if (ours && !screenOpen) await d.disconnect().catch(() => {});
+    }
+  })().finally(() => { stressRun = null; });
+  return stressRun;
+}
+
+export type MeasureError = 'no-band' | 'bluetooth' | 'busy' | 'no-reading' | 'failed';
+export type MeasureNowResult = { reading?: BloodPressureReading; error?: MeasureError };
+let measureRun: Promise<unknown> | null = null;
+
+/**
+ * Uma medição por vez na pulseira pareada (botão "Medir agora" da Saúde, Rod 2026-12-12).
+ * Mesma regra do estresse: usa a conexão da tela Pulseira se estiver aberta (sem derrubar); senão conecta e desconecta.
+ */
+export function withBand<T>(fn: (d: HealthBandDriver, k: BandKeys) => Promise<T & { error?: MeasureError }>): Promise<T & { error?: MeasureError }> {
+  if (measureRun) return Promise.resolve({ error: 'busy' } as T & { error?: MeasureError });
+  const p = (async () => {
+    const k = await myBandKeys();
+    const paired = k && (await AsyncStorage.getItem(k.paired));
+    const d = paired ? getBandDriver() : null;
+    if (!k || !paired || !d) return { error: 'no-band' } as T & { error?: MeasureError };
+    const ours = !d.connected;
+    if (ours && screenOpen) return { error: 'busy' } as T & { error?: MeasureError };
+    try {
+      if (ours) {
+        if (!(await ensureBlePermissions())) return { error: 'bluetooth' } as T & { error?: MeasureError };
+        await d.connect((JSON.parse(paired) as { id: string }).id);
+      }
+      return await fn(d, k);
+    } catch {
+      return { error: 'failed' } as T & { error?: MeasureError };
+    } finally {
+      if (ours && !screenOpen) await d.disconnect().catch(() => {});
+    }
+  })().finally(() => { measureRun = null; });
+  measureRun = p;
+  return p;
+}
+
+/** Pressão agora (~25 s); guarda no histórico da pulseira. */
+export function measureNow(): Promise<MeasureNowResult> {
+  return withBand<MeasureNowResult>(async (d, k) => {
+    const r = await d.measureBloodPressure();
+    if (!r) return { error: 'no-reading' };
+    const reading: BloodPressureReading = { ...r, at: Date.now() };
+    // saiu da conta durante a medição: não gravar no histórico de outra
+    if ((await myBandKeys())?.history === k.history) await appendReading(reading);
+    return { reading };
+  });
+}
+
+/** Frequência cardíaca agora (~15 s). */
+export function measureHrNow(): Promise<{ bpm?: number; at?: number; error?: MeasureError }> {
+  return withBand<{ bpm?: number; at?: number }>(async (d) => {
+    const bpm = await d.measureHeartRate();
+    return bpm ? { bpm, at: Date.now() } : { error: 'no-reading' };
+  });
+}
+
+/** Pulseira pareada para a linha de estado do "Medir agora" (não conecta só para isso; bateria só com conexão aberta). */
+export async function bandInfo(): Promise<{ name: string; connected: boolean; battery?: number } | null> {
+  const k = await myBandKeys();
+  const paired = k && (await AsyncStorage.getItem(k.paired));
+  if (!paired) return null;
+  let name = 'H59';
+  try { name = (JSON.parse(paired) as { name?: string }).name || name; } catch { /* nome padrão */ }
+  const d = getBandDriver();
+  const connected = !!d?.connected;
+  let battery: number | undefined;
+  if (connected && !measureRun) { try { battery = (await d!.battery()).level; } catch { /* sem bateria */ } }
+  return { name, connected, battery };
+}
+
+/** Um despertar da tarefa em segundo plano (o app agenda com expo-background-task e chama isto). */
+export async function runBandTask(): Promise<void> {
+  const k = await myBandKeys();
+  const paired = k && (await AsyncStorage.getItem(k.paired));
+  const d = paired ? getBandDriver() : null;
+  if (!paired || !d || screenOpen) return; // a tela mede sozinha
+  await syncStress(); // a pulseira só guarda o dia corrente: aproveitar cada despertar
+  const result = await measureInBackground(d, (JSON.parse(paired) as { id: string }).id, await readHistory());
+  if (result.outcome === 'recent') return;
+  // a conta mudou durante a medição: não gravar no histórico de outra
+  if ((await myBandKeys())?.history !== k.history) return;
+  if (result.outcome === 'measured') await appendReading(result.reading);
+  const run: BackgroundRun = { at: Date.now(), outcome: result.outcome };
+  await AsyncStorage.setItem(k.backgroundRun, JSON.stringify(run));
+}
+
+/** Liga a pulseira à Saúde: o que o `configureHealth` precisa para o "Medir agora" e o widget da Pressão. */
+export const bandHealthBridge = () => ({
+  measureBloodPressure: measureNow,
+  measureHeartRate: measureHrNow,
+  bandInfo,
+  readBloodPressure: readHistory,
+});

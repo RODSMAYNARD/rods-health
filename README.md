@@ -50,6 +50,23 @@ Telas: `index` (Hoje), `sleep`, `heart`, `activity`, `body` em `/health/*`, e `i
   `READ_OXYGEN_SATURATION`, `READ_RESPIRATORY_RATE`, `READ_VO2_MAX`, `READ_WEIGHT`, `READ_BODY_FAT`, `READ_HEALTH_DATA_HISTORY`.
 - Cada app precisa da própria declaração de Health Connect no Google Play, da capability HealthKit na Apple e da política de privacidade citando dados de saúde.
 
+## Pulseira (H59 por Bluetooth) e "Medir agora"
+
+Igual nos dois apps desde 13/12/2026 (antes ficava só no Reps). Sem tela em `src/band` (pode rodar na tarefa em segundo plano)
+e a tela de parear em `src/band/screen`.
+
+```ts
+import { bandHealthBridge, bandKeysWithPrefix, configureBand } from 'rods-health/src/band';
+configureBand({ keys: async () => bandKeysWithPrefix('proteinway:band') }); // Reps: chaves por conta
+configureHealth({ ...resto, routes: { ...rotas, band: '/health/band' }, ...(Platform.OS === 'android' ? bandHealthBridge() : {}) });
+```
+
+- Rota: `src/app/health/band.tsx` com `export { default } from 'rods-health/src/band/screen';`.
+- Pacote `react-native-ble-plx` no app, com o plugin no app.json e as permissões BLUETOOTH_SCAN, BLUETOOTH_CONNECT e
+  ACCESS_FINE_LOCATION (até a API 30).
+- Medir com o app fechado (só o Reps): o app agenda a tarefa e passa `background` no `configureBand`; a tarefa chama `runBandTask()`.
+- Testes: `test/band/` (protocolo, leitura, driver com uma pulseira falsa e quadros reais).
+
 ## Textos
 
 Os textos-base estão em inglês (os mesmos do Reps). O app traduz pelo `tr` que entrega no `configureHealth`; as chaves novas ficam no

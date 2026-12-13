@@ -15,9 +15,14 @@
     "expo-router": "*",
     "react": "*",
     "react-native": "*",
-    "react-native-svg": "*"
+    "react-native-svg": "*",
+    "react-native-ble-plx": "*"
   },
-  "peerDependenciesMeta": {},
+  "peerDependenciesMeta": {
+    "react-native-ble-plx": {
+      "optional": true
+    }
+  },
   "scripts": {
     "test": "node --import ./test/register.mjs --test \"test/**/*.test.ts\""
   }
