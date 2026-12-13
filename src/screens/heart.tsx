@@ -6,6 +6,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, Delta, DayChart, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, PeriodChart, RANGE_OPTIONS, RangeTabs, type RangeId, type TrendPoint } from '../kit';
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
+import { useDayHr } from '../nightData';
 import { dayKey, fmtClock, hrZones, HR_ZONES, setSample, todayKey, useHealth, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
@@ -177,7 +178,9 @@ export default function Heart() {
   const ref = h.selDate; // o dia escolhido na tela Hoje
   const isToday = ref === todayK;
   const dayRec = h.days.find((d) => d.date === ref);
-  const pts = isToday && h.today?.date === todayK ? h.today.hr : [];
+  // Dia passado: batimentos lidos do Health Connect/Saúde daquele dia (Rod, 2026-12-12: a curva sumia fora de hoje)
+  const pastHr = useDayHr(ref, h.isSample);
+  const pts = isToday && h.today?.date === todayK ? h.today.hr : !isToday && pastHr ? pastHr.map((p) => ({ t: p.t, bpm: p.v })) : [];
   const bpms = pts.map((p) => p.bpm);
   const minHr = dayRec?.minHr ?? (bpms.length ? Math.min(...bpms) : undefined);
   const maxHrToday = dayRec?.maxHr ?? (bpms.length ? Math.max(...bpms) : undefined);

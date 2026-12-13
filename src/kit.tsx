@@ -132,7 +132,7 @@ export function Delta({ diff, unit = '', higherIsBetter = true, digits = 0 }: { 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
       <Ionicons name={diff > 0 ? 'arrow-up' : 'arrow-down'} size={12} color={tone} />
-      <Text style={{ fontSize: 12, color: tone, fontVariant: ['tabular-nums'] }}>{round}{unit}</Text>
+      <PlainText style={{ fontSize: 12, color: tone, fontVariant: ['tabular-nums'] }}>{fmtNum(round, digits)}{unit}</PlainText>
     </View>
   );
 }
