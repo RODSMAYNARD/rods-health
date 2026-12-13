@@ -235,7 +235,7 @@ export default function Heart() {
                 </View>
                 {last && (
                   <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] }}>
-                    {tr('Latest')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}
+                    {tr(isToday ? 'Latest' : 'Last reading')} {fmtNum(last.bpm)} bpm · {fmtClock(last.t)}
                   </Text>
                 )}
               </View>
@@ -248,7 +248,7 @@ export default function Heart() {
             <HTitle title="Heart rate zones" />
             <HCard>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>Time in each zone today</Text>
+                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.muted }}>{isToday ? 'Time in each zone today' : 'Time in each zone this day'}</Text>
                 <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] }}>
                   {fmtMin(zoneTotal)} {tr('total')}
                 </Text>
