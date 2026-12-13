@@ -20,6 +20,7 @@ import type { FetchResult, GroupRead } from './core/merge';
 import { logWater } from './core/water';
 import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
+import { readBandVitals } from './host';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { addDays, avg, dayBounds, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
 import type { DashItem, DayHealth, Goals, Group, HealthSource, HomeLayout, HrPoint, Intraday, Saved, SleepSeg, SleepStageName, Status, WorkoutHr } from './core/types';
@@ -468,10 +469,17 @@ export function sync(days?: number): Promise<void> { return store.sync(days); }
 /** Estado guardado agora (para comparar antes e depois de sincronizar). */
 export const healthSnapshot = () => store.get();
 
-/** Batimentos durante um treino (início/fim). null = sem dados ou sem conexão. */
+/** Medições da pulseira do app ("Medir tudo") dentro do intervalo, como pontos de um gráfico. */
+async function bandPoints(kind: 'heartRate' | 'spo2', startMs: number, endMs: number): Promise<{ t: number; v: number }[]> {
+  return (await readBandVitals()).filter((x) => x.at >= startMs && x.at <= endMs && x[kind] != null).map((x) => ({ t: x.at, v: x[kind]! }));
+}
+
+/** Batimentos durante um treino (início/fim), com as medições da pulseira do app. null = sem dados ou sem conexão. */
 export async function workoutHeartRate(startMs: number, endMs: number): Promise<WorkoutHr | null> {
   await store.ready();
-  if (!store.get().connected || (await getStatus()) !== 'ready') return null;
+  const band = await bandPoints('heartRate', startMs, endMs);
+  const withBand = (pts: HrPoint[]) => summarizeWorkoutHr([...pts, ...band.map((p) => ({ t: p.t, bpm: p.v }))].sort((a, b) => a.t - b.t), startMs, endMs);
+  if (!store.get().connected || (await getStatus()) !== 'ready') return band.length ? withBand([]) : null;
   const start = new Date(startMs), end = new Date(endMs);
   const points: HrPoint[] = [];
   try {
@@ -481,16 +489,17 @@ export async function workoutHeartRate(startMs: number, endMs: number): Promise<
     } else {
       eachHcHrSample(await hcRead('HeartRate', start, end))((t, bpm) => points.push({ t, bpm }));
     }
-  } catch { return null; }
-  return summarizeWorkoutHr(points, startMs, endMs);
+  } catch { return band.length ? withBand([]) : null; }
+  return withBand(points);
 }
 
 /** Oxigenação durante um intervalo (a noite). null = sem dados, sem permissão ou sem conexão. */
 export async function intervalSpo2(startMs: number, endMs: number): Promise<Series | null> {
   await store.ready();
-  if (!store.get().connected || (await getStatus()) !== 'ready') return null;
+  const band = await bandPoints('spo2', startMs, endMs);
+  if (!store.get().connected || (await getStatus()) !== 'ready') return band.length ? summarizeSpo2(band, startMs, endMs) : null;
   const start = new Date(startMs), end = new Date(endMs);
-  const points: Point[] = [];
+  const points: Point[] = [...band];
   try {
     if (PROVIDER === 'apple') {
       const rows = await HK!.queryQuantitySamples('HKQuantityTypeIdentifierOxygenSaturation', { limit: 0, ascending: true, unit: '%', filter: { date: { startDate: start, endDate: end } } });

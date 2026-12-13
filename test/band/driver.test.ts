@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BandError, QcBandDriver, normalizeAddress, type BleCharacteristicLike, type BleDeviceLike, type BleManagerLike } from '../../src/band/device/qc/driver';
-import { fromBase64, fromHex, toBase64, toHex, QC_NOTIFY_UUID, QC_SERVICE_UUID, QC_WRITE_UUID } from '../../src/band/device/qc/protocol';
+import { buildFrame, fromBase64, fromHex, toBase64, toHex, QC_NOTIFY_UUID, QC_SERVICE_UUID, QC_WRITE_UUID } from '../../src/band/device/qc/protocol';
 import { fixtureFrames } from './helpers';
 
 /** Pulseira falsa: responde aos comandos com quadros reais do log. */
@@ -199,4 +199,25 @@ test('endereço digitado: aceita com ou sem separadores e recusa o resto', () =>
   assert.equal(normalizeAddress('aa-bb-cc-dd-ee-ff'), 'AA:BB:CC:DD:EE:FF');
   assert.equal(normalizeAddress('AA:BB:CC:DD:EE'), null);
   assert.equal(normalizeAddress('GG:BB:CC:DD:EE:FF'), null);
+});
+
+test('oxigenação: pede 69 03, ignora FC e pressão de outro app, devolve 98 e encerra com 6a 03', async () => {
+  const { band, driver } = setup();
+  const spo2 = (v: number) => toHex(buildFrame(0x69, [0x03, 0x00, v]));
+  band.responder = (hex) => (hex.startsWith('6a') ? [] : hex.startsWith('69')
+    ? [spo2(0), '6901004b0000140300000000000000cc', '6905004b6c4417030000000000000083', spo2(98)]
+    : reply('', band)(hex));
+  await driver.connect('FAKE-ID');
+  assert.equal(await driver.measureSpo2({ timeoutMs: 500 }), 98);
+  assert.ok(band.written.includes(toHex(buildFrame(0x69, [0x03]))), 'enviou o início');
+  assert.ok(band.written.includes(toHex(buildFrame(0x6a, [0x03]))), 'enviou o encerramento');
+});
+
+test('oxigenação: pulseira que não responde ou valor implausível vira null', async () => {
+  const { band, driver } = setup();
+  band.responder = (hex) => (hex.startsWith('69') || hex.startsWith('6a') ? [] : reply('', band)(hex));
+  await driver.connect('FAKE-ID');
+  assert.equal(await driver.measureSpo2({ timeoutMs: 50 }), null);
+  band.responder = (hex) => (hex.startsWith('6a') ? [] : hex.startsWith('69') ? [toHex(buildFrame(0x69, [0x03, 0x00, 40]))] : reply('', band)(hex));
+  assert.equal(await driver.measureSpo2({ timeoutMs: 500 }), null);
 });

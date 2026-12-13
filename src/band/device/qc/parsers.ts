@@ -109,6 +109,11 @@ export function parseBloodPressure(frame: ArrayLike<number>): BloodPressureRealt
   return { error: f[2], heartRate: f[3], systolic: f[4], diastolic: f[5] };
 }
 
+/** Oxigenação plausível (descarta lixo): 70-100 %. A resposta ao `69 03` usa o mesmo formato da FC (byte 3 = valor). */
+export function isPlausibleSpo2(v: number): boolean {
+  return v >= 70 && v <= 100;
+}
+
 /** Valor plausível (descarta lixo): sistólica 60-260, diastólica 30-160 e sistólica maior que a diastólica. */
 export function isPlausibleBloodPressure(systolic: number, diastolic: number): boolean {
   return systolic >= 60 && systolic <= 260 && diastolic >= 30 && diastolic <= 160 && systolic > diastolic;

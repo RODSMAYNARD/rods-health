@@ -8,12 +8,12 @@
  * Só enviamos comandos confirmados no log (hora, bateria, passos, histórico de FC, FC em tempo real).
  */
 import {
-  buildHeartSamples, buildStressSlots, isPlausibleBloodPressure, parseBattery, parseBloodPressure, parseHeartHistory, parseHeartRealtime, parseSteps, parseStressHistory, summarizeSteps,
+  buildHeartSamples, buildStressSlots, isPlausibleBloodPressure, isPlausibleSpo2, parseBattery, parseBloodPressure, parseHeartHistory, parseHeartRealtime, parseSteps, parseStressHistory, summarizeSteps,
   type HeartHistoryFrame, type StepsFrame,
 } from './parsers';
 import type { Battery, BloodPressure, DaySteps, HeartRateSample } from '../types';
 import {
-  cmdBattery, cmdBloodPressureStart, cmdHeartHistory, cmdHeartRealtimeStart, cmdRealtimeStop, cmdSetTime, cmdSteps, cmdStressHistory, fromBase64, isValidFrame, toBase64, OP, REALTIME,
+  cmdBattery, cmdBloodPressureStart, cmdHeartHistory, cmdHeartRealtimeStart, cmdRealtimeStop, cmdSetTime, cmdSpo2Start, cmdSteps, cmdStressHistory, fromBase64, isValidFrame, toBase64, OP, REALTIME,
   QC_BIG_NOTIFY_UUID, QC_BIG_SERVICE_UUID, QC_NOTIFY_UUID, QC_SERVICE_UUID, QC_WRITE_UUID,
 } from './protocol';
 
@@ -65,6 +65,8 @@ export interface HealthBandDriver {
   measureHeartRate(opts?: { timeoutMs?: number }): Promise<number | null>;
   /** Mede a pressão arterial (leva ~25 s). Devolve null se não conseguiu a tempo ou se o valor não é plausível. */
   measureBloodPressure(opts?: { timeoutMs?: number }): Promise<BloodPressure | null>;
+  /** Mede a oxigenação (%). null se não conseguiu a tempo, se o valor não é plausível ou se a pulseira não mede. */
+  measureSpo2?(opts?: { timeoutMs?: number }): Promise<number | null>;
   disconnect(): Promise<void>;
   onDisconnected(cb: () => void): () => void;
 }
@@ -307,6 +309,24 @@ export class QcBandDriver implements HealthBandDriver {
       throw e;
     } finally {
       await this.writeOnly(cmdRealtimeStop(REALTIME.BLOOD_PRESSURE)); // o app de referência encerra a medição ao fim
+    }
+  }
+
+  async measureSpo2(opts: { timeoutMs?: number } = {}): Promise<number | null> {
+    const isSpo2 = (f: Uint8Array) => f[1] === REALTIME.SPO2;
+    try {
+      const frames = await this.request(cmdSpo2Start(), OP.HEART_REALTIME, (f) => {
+        if (!isSpo2(f)) return false; // FC ou pressão de outro app: ignora
+        const p = parseHeartRealtime(f);
+        return p.error !== 0 || p.bpm > 0;
+      }, opts.timeoutMs ?? 40000);
+      const last = parseHeartRealtime(frames.filter(isSpo2).pop()!);
+      return last.error === 0 && isPlausibleSpo2(last.bpm) ? last.bpm : null;
+    } catch (e) {
+      if (e instanceof BandError && e.code === 'timeout') return null;
+      throw e;
+    } finally {
+      await this.writeOnly(cmdRealtimeStop(REALTIME.SPO2));
     }
   }
 

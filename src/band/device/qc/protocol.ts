@@ -30,8 +30,11 @@ export const OP = {
   STRESS_HISTORY: 0x37,
 } as const;
 
-/** Tipos de medição em tempo real do comando 0x69. 0x01 = FC e 0x05 = pressão arterial (confirmados no log). */
-export const REALTIME = { HEART: 0x01, BLOOD_PRESSURE: 0x05 } as const;
+/**
+ * Tipos de medição em tempo real do comando 0x69. 0x01 = FC e 0x05 = pressão arterial (confirmados no log).
+ * 0x03 = oxigenação (SpO2): NÃO confirmado na H59; é o tipo que o Gadgetbridge usa nas pulseiras e anéis do mesmo fabricante.
+ */
+export const REALTIME = { HEART: 0x01, SPO2: 0x03, BLOOD_PRESSURE: 0x05 } as const;
 
 export function checksum(bytes: ArrayLike<number>, length = FRAME_LEN - 1): number {
   let sum = 0;
@@ -147,6 +150,9 @@ export const cmdRealtimeStop = (type: number): Uint8Array => buildFrame(OP.REALT
 
 /** `37 00…` pede o estresse de hoje. Só lê: não há comando de confirmação nem apaga nada. */
 export const cmdStressHistory = (): Uint8Array => buildFrame(OP.STRESS_HISTORY);
+
+/** `69 03 00…` inicia a medição de oxigenação (não confirmado na H59; ver REALTIME). */
+export const cmdSpo2Start = (): Uint8Array => buildFrame(OP.HEART_REALTIME, [REALTIME.SPO2]);
 
 /** `69 01 00…` inicia a medição de frequência cardíaca em tempo real. Igual ao log. */
 export const cmdHeartRealtimeStart = (): Uint8Array => buildFrame(OP.HEART_REALTIME, [0x01]);

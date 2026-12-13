@@ -7,9 +7,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, KeyboardAvoidingView, Linking, Platform, ScrollView, Switch, TextInput, View } from 'react-native';
+import { MC } from '../kit';
 import { Btn, colors, Header, locale, PlainText, radius, Screen, Text, tr, withApp } from '../host';
-import { bleAvailable, ensureBlePermissions, normalizeAddress, pickDay, shouldAutoMeasure, type BandDevice, type BloodPressureReading, type HealthBandDriver } from './device';
-import { appendReading, bandBackground, getBandDriver, myBandKeys, readHistory, setBandScreenOpen, syncStress, type BackgroundRun } from './store';
+import { bleAvailable, ensureBlePermissions, isEmptyReadings, measureAll, normalizeAddress, pickDay, shouldAutoMeasure, type AllReadings, type BandDevice, type BloodPressureReading, type HealthBandDriver } from './device';
+import { appendReading, appendVitals, bandBackground, vitalsKey, getBandDriver, myBandKeys, readHistory, setBandScreenOpen, syncStress, type BackgroundRun } from './store';
 
 type Status = 'idle' | 'searching' | 'connecting' | 'connected';
 interface Paired { id: string; name: string }
@@ -34,7 +35,8 @@ export default function BandScreen() {
   const readingsRef = useRef<BloodPressureReading[]>([]);
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
-  const [busy, setBusy] = useState<'sync' | 'hr' | 'bp' | null>(null);
+  const [busy, setBusy] = useState<'sync' | 'hr' | 'bp' | 'all' | null>(null);
+  const [all, setAll] = useState<(AllReadings & { at: number }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsSettings, setNeedsSettings] = useState(false);
   const [address, setAddress] = useState('');
@@ -106,6 +108,30 @@ export default function BandScreen() {
         readingsRef.current = next;
         setReadings(next);
       } else setError("Couldn't get a reading. Check the fit and try again.");
+    } catch {
+      setError('The band disconnected.');
+    }
+    busyRef.current = false; setBusy(null);
+  }, []);
+
+  /** Medir tudo: pressão (com a FC) e oxigenação, ~1 min. A pressão entra no histórico; FC e oxigenação nos gráficos. */
+  const measureEverything = useCallback(async () => {
+    const d = driverRef.current;
+    if (!d || busyRef.current) return;
+    busyRef.current = true; setBusy('all'); setError(null); setAll(null);
+    try {
+      const r = await measureAll(d);
+      const at = Date.now();
+      if (isEmptyReadings(r)) setError("Couldn't get a reading. Check the fit and try again.");
+      else {
+        setAll({ ...r, at });
+        if (r.bloodPressure) {
+          const next = await appendReading({ ...r.bloodPressure, at });
+          readingsRef.current = next;
+          setReadings(next);
+        }
+        await appendVitals({ at, heartRate: r.heartRate, spo2: r.spo2 });
+      }
     } catch {
       setError('The band disconnected.');
     }
@@ -196,7 +222,7 @@ export default function BandScreen() {
   const forget = async () => {
     await driverRef.current?.disconnect();
     const k = await myBandKeys();
-    if (k) await AsyncStorage.multiRemove([k.paired, k.sync, k.oldBp, k.history, k.backgroundRun, k.stress]);
+    if (k) await AsyncStorage.multiRemove([k.paired, k.sync, k.oldBp, k.history, k.backgroundRun, k.stress, vitalsKey(k)]);
     await background?.sync();
     setBgRun(null);
     readingsRef.current = [];
@@ -245,6 +271,18 @@ export default function BandScreen() {
             {status === 'connected' ? (
               <View style={{ gap: 8, marginTop: 14 }}>
                 <Btn title={tr('Sync')} icon="sync-outline" onPress={sync} loading={busy === 'sync'} disabled={busy !== null} />
+                <Btn title={tr('Measure all')} icon="scan-circle-outline" variant="secondary" onPress={measureEverything} loading={busy === 'all'} disabled={busy !== null} />
+                {busy === 'all' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Measuring heart rate, oxygen and blood pressure… about 1 minute. Stay still, with the band snug on your wrist and your arm at heart level.</Text>}
+                {all != null && (
+                  <View style={{ paddingVertical: 4 }}>
+                    <View style={{ flexDirection: 'row' }}>
+                      <Reading value={all.heartRate != null ? String(all.heartRate) : '—'} unit="bpm" color={MC.heart} />
+                      <Reading value={all.spo2 != null ? `${all.spo2}%` : '—'} unit={tr('oxygen')} color={MC.spo2} />
+                      <Reading value={all.bloodPressure ? `${all.bloodPressure.systolic}/${all.bloodPressure.diastolic}` : '—'} unit="mmHg" color={colors.text} />
+                    </View>
+                    <PlainText style={{ color: colors.muted, textAlign: 'center', marginTop: 6 }}>{`${tr('Today')}, ${new Date(all.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`}</PlainText>
+                  </View>
+                )}
                 <Btn title={tr('Measure heart rate')} icon="heart-outline" variant="secondary" onPress={measure} loading={busy === 'hr'} disabled={busy !== null} />
                 {busy === 'hr' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Measuring… keep the band snug on your wrist</Text>}
                 {hr != null && (
@@ -367,6 +405,16 @@ function Card({ children, tone }: { children: React.ReactNode; tone?: 'warn' | '
   return (
     <View style={{ backgroundColor: bg, borderRadius: radius.lg + 4, borderWidth: tone ? 0 : 1, borderColor: colors.border, padding: 16 }}>
       {children}
+    </View>
+  );
+}
+
+/** Um dos três números do "Medir tudo": grande, centrado, unidade embaixo (mesmo estilo do número da FC acima). */
+function Reading({ value, unit, color }: { value: string; unit: string; color: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <PlainText style={{ fontSize: 28, fontWeight: '800', color }} numberOfLines={1} adjustsFontSizeToFit>{value}</PlainText>
+      <PlainText style={{ color: colors.muted }}>{unit}</PlainText>
     </View>
   );
 }

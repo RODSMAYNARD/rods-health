@@ -20,8 +20,10 @@ export type BandKeys = {
   background: string; backgroundRun: string;
   /** estresse por dia (48 leituras de 30 min) */
   stress: string;
+  /** FC e oxigenação do "Medir tudo" (opcional: sem a chave, fica em `<history>:vitals`) */
+  vitals?: string;
 };
-const NAMES: Record<keyof BandKeys, string> = { paired: 'paired', sync: 'last', oldBp: 'bp', history: 'bp-history', background: 'background', backgroundRun: 'background-run', stress: 'stress' };
+const NAMES: Record<keyof BandKeys, string> = { paired: 'paired', sync: 'last', oldBp: 'bp', history: 'bp-history', background: 'background', backgroundRun: 'background-run', stress: 'stress', vitals: 'vitals' };
 /** Chaves com prefixo fixo, para app sem várias contas no aparelho: 'proteinway:band' → 'proteinway:band:paired'… */
 export const bandKeysWithPrefix = (prefix: string): BandKeys =>
   Object.fromEntries(Object.entries(NAMES).map(([k, n]) => [k, `${prefix}:${n}`])) as BandKeys;
@@ -71,6 +73,25 @@ export async function appendReading(reading: BloodPressureReading): Promise<Bloo
   const next = addReading(await readHistory(), reading);
   const k = await myBandKeys();
   if (k) await AsyncStorage.setItem(k.history, JSON.stringify(next));
+  return next;
+}
+
+/** Uma medição do "Medir tudo": FC e oxigenação vão para os gráficos da Saúde (a pressão fica no histórico acima). */
+export interface VitalsReading { at: number; heartRate: number | null; spo2: number | null }
+export const vitalsKey = (k: BandKeys) => k.vitals ?? `${k.history}:vitals`;
+
+export async function readVitals(): Promise<VitalsReading[]> {
+  const k = await myBandKeys();
+  const raw = k ? await AsyncStorage.getItem(vitalsKey(k)) : null;
+  return raw ? JSON.parse(raw) : [];
+}
+
+/** Relê antes de gravar; mais nova primeiro, até 500 (cerca de um ano medindo um pouco por dia). */
+export async function appendVitals(v: VitalsReading): Promise<VitalsReading[]> {
+  if (v.heartRate == null && v.spo2 == null) return readVitals();
+  const next = [v, ...(await readVitals()).filter((x) => x.at !== v.at)].sort((a, b) => b.at - a.at).slice(0, 500);
+  const k = await myBandKeys();
+  if (k) await AsyncStorage.setItem(vitalsKey(k), JSON.stringify(next));
   return next;
 }
 
@@ -162,7 +183,10 @@ export function measureNow(): Promise<MeasureNowResult> {
 export function measureHrNow(): Promise<{ bpm?: number; at?: number; error?: MeasureError }> {
   return withBand<{ bpm?: number; at?: number }>(async (d) => {
     const bpm = await d.measureHeartRate();
-    return bpm ? { bpm, at: Date.now() } : { error: 'no-reading' };
+    if (!bpm) return { error: 'no-reading' };
+    const at = Date.now();
+    await appendVitals({ at, heartRate: bpm, spo2: null }); // entra no gráfico do dia da FC
+    return { bpm, at };
   });
 }
 
@@ -202,4 +226,5 @@ export const bandHealthBridge = () => ({
   measureHeartRate: measureHrNow,
   bandInfo,
   readBloodPressure: readHistory,
+  readBandVitals: readVitals,
 });
