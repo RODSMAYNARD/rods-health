@@ -28,3 +28,22 @@ test('24 horas: hora cortada pela janela conta só a parte de dentro', () => {
   const o = dayOverview([], [{ t: a - H / 2, v: 6000 }], a, b); // metade da hora antes da janela
   assert.equal(o.activeMin, 30);
 });
+
+import { clockTotals } from '../src/core/day24';
+
+test('24 horas pequeno: sono e ativo de hoje até agora; dia passado sem passos por hora não inventa ativo', () => {
+  const sel = '2026-12-14';
+  const day0 = new Date(`${sel}T00:00:00`).getTime();
+  const now = day0 + 15 * H; // 15:00
+  const days = [
+    { date: sel, stages: [{ s: 'deep' as const, a: day0 - H, b: day0 + 6 * H }, { s: 'awake' as const, a: day0 + 6 * H, b: day0 + 7 * H }] },
+    { date: '2026-12-15', stages: [{ s: 'light' as const, a: day0 + 23 * H, b: day0 + 30 * H }] }, // hoje à noite: ainda no futuro
+  ];
+  const steps = Array.from({ length: 24 }, (_, h) => (h === 9 ? 3000 : h === 10 ? 6000 : 0));
+  const t = clockTotals(days, { date: sel, stepsByHour: steps }, sel, now);
+  assert.equal(t.sleepMin, 6 * 60); // 00:00–06:00 (antes da meia-noite e o acordado não contam)
+  assert.equal(t.activeMin, 30 + 60);
+  const past = clockTotals(days, { date: sel, stepsByHour: steps }, '2026-12-13', now);
+  assert.equal(past.activeMin, null);
+  assert.equal(past.sleepMin, 60); // a noite guardada no dia 14 começou 23:00 do dia 13: só essa 1 h entra no 13 (como no relógio)
+});

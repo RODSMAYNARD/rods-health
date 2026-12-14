@@ -8,7 +8,8 @@ import { Modal, Pressable, ScrollView, View, type ViewStyle } from 'react-native
 import { CARD_PREFIX, cardOf, DEFAULT_DASH, hasDataFor, isOn, METRIC, METRICS, settingOf, type CardDef, type Ctx, type MetricDef, type WItem } from './catalog';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { dashboardOf as buildDashboard } from './core/dashboard';
-import type { DashItem, DayHealth, HomeLayout } from './health';
+import { fmtSleep, type DashItem, type DayHealth, type HomeLayout } from './health';
+import { clockTotals } from './core/day24';
 import { colors, Header, radius, Screen, Text, tr } from './host';
 import { ActivityRings, fmtNum } from './kit';
 import { LegendList, Widget } from './widgets';
@@ -97,7 +98,8 @@ type Span = { h0: number; h1: number; color: string; o?: number };
  * 24 horas em relógio (variação 4, referência do Rod): dois anéis de 12 h (dentro = 0 a 12 h, fora = 12 a 24 h) ou um de 24 h.
  * Cinza = relógio no pulso (cada medida de frequência cardíaca conta por `hrMinutes`), verde = horas com passos, cores = sono.
  */
-function DualClock({ c, it }: { c: Ctx; it: WItem }) {
+/** `size` = relógio reduzido (widget de meia largura): mesma geometria, números das horas maiores na escala para continuarem legíveis. */
+function DualClock({ c, it, size }: { c: Ctx; it: WItem; size?: number }) {
   const k = DAY_COL();
   const mode24 = isOn(it, 'mode24');
   const bottom = mode24 && isOn(it, 'midnightBottom');
@@ -141,28 +143,61 @@ function DualClock({ c, it }: { c: Ctx; it: WItem }) {
   const track = mode24 ? [{ d: arc(R1, 0, 360), w: SW + 4 }] : [{ d: arc(R1, 0, 360), w: SW }, { d: arc(R2, 0, 360), w: SW }];
   // cinza primeiro, depois passos e sono por cima
   [...spans].sort((a, b) => (a.color === k.worn ? -1 : b.color === k.worn ? 1 : 0)).forEach(put);
+  // Reduzido: folga em volta (viewBox maior) e fonte que dá pelo menos 10,5 px na tela
+  const pad = size ? 18 : 0, VB = S + 2 * pad;
+  const fs = size ? Math.max(14, (10.5 * VB) / size) : 14;
+  const rOut = size ? R1 + (mode24 ? SW + 4 : SW) / 2 + fs * 0.62 + 2 : R1 + 22;
+  const rIn = size ? R2 - SW / 2 - fs * 0.62 - 2 : R2 - 24;
   const labels = mode24
-    ? [0, 6, 12, 18].map((h) => ({ h, ...P(R1 + 22, ang(h, 'one')) }))
-    : [...[12, 15, 18, 21].map((h) => ({ h, ...P(R1 + 22, ang(h, 'out')) })), ...[0, 3, 6, 9].map((h) => ({ h, ...P(R2 - 24, ang(h, 'in')) }))];
+    ? [0, 6, 12, 18].map((h) => ({ h, ...P(rOut, ang(h, 'one')) }))
+    : [...[12, 15, 18, 21].map((h) => ({ h, ...P(rOut, ang(h, 'out')) })), ...[0, 3, 6, 9].map((h) => ({ h, ...P(rIn, ang(h, 'in')) }))];
   const nowRing = mode24 ? 'one' : nowH >= 12 ? 'out' : 'in';
   const nowR = nowRing === 'in' ? R2 : R1;
   const na = ang(nowH, nowRing);
   return (
     <View style={{ alignItems: 'center' }}>
-      <Svg width={S} height={S}>
+      <Svg width={size ?? S} height={size ?? S} viewBox={`${-pad} ${-pad} ${VB} ${VB}`}>
         {track.map((t, i) => <Path key={`t${i}`} d={t.d} stroke={k.off} strokeOpacity={0.6} strokeWidth={t.w} fill="none" />)}
         {paths.map((p, i) => <Path key={i} d={p.d} stroke={p.color} strokeOpacity={p.o ?? 1} strokeWidth={p.w} fill="none" />)}
         {c.isToday && isOn(it, 'nowMark') && <Path d={arc(nowR, na - 1.6, na + 1.6)} stroke={colors.primary} strokeWidth={(mode24 ? SW + 4 : SW) + 8} fill="none" />}
-        {labels.map((l) => <SvgText key={l.h} x={l.x} y={l.y + 5} fontSize={14} fill={colors.muted} textAnchor="middle">{String(l.h)}</SvgText>)}
+        {labels.map((l) => <SvgText key={l.h} x={l.x} y={l.y + fs * 0.36} fontSize={fs} fill={colors.muted} textAnchor="middle">{String(l.h)}</SvgText>)}
       </Svg>
     </View>
   );
 }
 
 /** 24 horas (4 variações). */
-function DayWidget({ c, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {
-  // Só o relógio colorido (Rod, 2026-12-09): painéis salvos com as variações antigas (relógio, faixa, relógio pequeno) caem nele
+function DayWidget({ c, v, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {
+  // 1 = relógio grande (Rod, 2026-12-09); 2 = meia largura com o relógio reduzido e os totais (Rod, 14/12, opção A).
+  // Painéis salvos com as variações antigas 3 e 4 caem no grande.
   const [info, setInfo] = useState(false); // ⓘ mostra o que cada cor quer dizer
+  const [w, setW] = useState(0);
+  if (v === 2) {
+    const k = DAY_COL();
+    const t = clockTotals(c.days, c.today, c.sel, Date.now());
+    const line = (color: string, label: string, val: string) => (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+        <Text style={{ flex: 1, fontSize: 14, color: colors.text }}>{label} {val.replace(/ /g, '\u00A0')}</Text>{/* fonte grande: quebra entre o rótulo e o valor, nunca no meio de "6h 26m" */}
+      </View>
+    );
+    return (
+      <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }, style]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="calendar-outline" size={16} color={colors.muted} />
+          <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted }}>{it.s?.title?.trim() || tr('24 Hours')}</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </View>
+        <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ alignItems: 'center' }}>
+          {w > 0 && <DualClock c={c} it={it} size={Math.min(w, 200)} />}
+        </View>
+        <View style={{ gap: 4 }}>
+          {line(k.light, tr('Sleep'), fmtSleep(t.sleepMin))}
+          {t.activeMin != null && line(k.activity, tr('Active'), fmtSleep(t.activeMin))}
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={380} style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 10 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
