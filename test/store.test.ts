@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FetchResult } from '../src/core/merge';
-import { createHealthStore, EMPTY_SAVED, normalizeSaved } from '../src/core/store';
+import { createHealthStore, DASH_V, EMPTY_SAVED, normalizeSaved } from '../src/core/store';
 import type { HealthPlatform } from '../src/core/store';
 import { dayKey } from '../src/core/time';
 import type { Saved } from '../src/core/types';
@@ -152,7 +152,7 @@ test('painel salvo: antes de carregar a tela já vê o layout atual (não migra)
   const gate = deferred<void>();
   const kv = memoryKV(stored({ dash: PANEL, layout: { order: ['__unified'], hidden: [], tileOrder: [], tileHidden: [], dashV: 5 } }), { gate: gate.promise });
   const st = make(kv);
-  assert.equal(st.get().layout.dashV, 5); // a tela abre antes do disco responder: não pode achar que é painel antigo
+  assert.equal(st.get().layout.dashV, DASH_V); // a tela abre antes do disco responder: não pode achar que é painel antigo
   const ready = st.ready();
   gate.resolve();
   await ready;
@@ -163,7 +163,7 @@ test('painel salvo: antes de carregar a tela já vê o layout atual (não migra)
 test('painel antigo (antes da v5) volta ao padrão uma vez, ao ler do disco', () => {
   const s = normalizeSaved({ dash: PANEL, layout: { order: ['__unified'], hidden: ['week'], tileOrder: [], tileHidden: [] } });
   assert.equal(s.dash, undefined);
-  assert.deepEqual(s.layout, { order: [], hidden: [], tileOrder: [], tileHidden: [], dashV: 5 });
+  assert.deepEqual(s.layout, { order: [], hidden: [], tileOrder: [], tileHidden: [], dashV: DASH_V });
   const v5 = normalizeSaved({ dash: PANEL, layout: { order: ['__unified'], hidden: [], tileOrder: [], tileHidden: [], dashV: 5 } });
   assert.deepEqual(v5.dash, PANEL);
 });
