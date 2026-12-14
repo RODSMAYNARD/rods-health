@@ -7,7 +7,7 @@ import { BigNum, MinAvgMax, ZONE_COLORS, LEVEL_COLORS, Delta, DayChart, fmtNum, 
 import { Text } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { useDayHr } from '../nightData';
-import { dayKey, fmtClock, hrZones, HR_ZONES, maxHrFor, setSample, todayKey, typicalRange, typicalStatus, useHealth, type DayHealth, type TypicalKey } from '../health';
+import { dayKey, fmtClock, hrZones, HR_ZONES, maxHrFor, sampleAllowed, setSample, todayKey, typicalRange, typicalStatus, useHealth, type DayHealth, type TypicalKey } from '../health';
 import { DEFAULT_MAX_HR, sharePct, TYPICAL } from '../core/indicators';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
@@ -138,7 +138,7 @@ export default function Heart() {
             <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, textAlign: 'center' }}>No heart data yet</Text>
             <Text style={{ color: colors.muted, textAlign: 'center', lineHeight: 20 }}>See your heart rate through the day, resting heart rate, HRV, heart rate zones and cardio fitness from your device.</Text>
             <Btn title="Connect device" icon="watch-outline" onPress={openConnect} style={{ alignSelf: 'stretch' }} testID="health-heart-connect" />
-            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="health-heart-sample" />
+            {sampleAllowed() && <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="health-heart-sample" />}
           </HCard>
         </ScrollView>
       </Screen>

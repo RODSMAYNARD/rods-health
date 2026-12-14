@@ -109,3 +109,17 @@ export function toBandSeries(days: { date: string; intervals: { startMinute: num
 }
 
 export const hasBandData = (s: BandSeries) => s.hr.length > 0 || s.steps.length > 0;
+
+/** Pulseira do app: pareada (o app sabe o nome dela) e se já há FC ou passos guardados. */
+export type BandState = { paired: boolean; hasData: boolean };
+/**
+ * Mostra os dados de exemplo? Só no app de TESTE (`allowed`, ligado pelo app hospedeiro só em desenvolvimento), quando a
+ * pessoa pediu e não há nada real: sem Apple Saúde / Health Connect e sem a pulseira do app. Rod, 14/12: o cliente final
+ * nunca vê exemplo (um `sample: true` já salvo no aparelho é ignorado) e a pulseira pareada não pode ficar escondida.
+ */
+export const sampleShown = (s: { sample: boolean; connected: boolean }, b: BandState, allowed: boolean) =>
+  allowed && s.sample && !s.connected && !b.paired && !b.hasData;
+/** Parear a pulseira (ou ela já ter dados) desliga o exemplo guardado, como conectar o Health Connect já fazia. */
+export const sampleOffByBand = (sample: boolean, b: BandState) => sample && (b.paired || b.hasData);
+/** Tem dispositivo com dado ou pareado? Então a Saúde mostra o painel, não a tela que pede para conectar. */
+export const hasDevice = (connected: boolean, days: number, b: BandState) => (connected && days > 0) || b.paired || b.hasData;

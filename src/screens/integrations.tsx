@@ -6,7 +6,7 @@ import { RecoveryCard } from '../cards';
 import { SyncNow } from '../origin';
 import { Text, withApp } from '../host';
 import { BarChart, Btn, Dialog, Header, Screen, Section, Toggle } from '../host';
-import { connect, DEVICES, type HealthSource, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, useHealth, writesWorkouts, type Status } from '../health';
+import { connect, DEVICES, type HealthSource, sampleAllowed, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, useHealth, writesWorkouts, type Status } from '../health';
 import { locale, tr } from '../host';
 import { colors, radius } from '../host';
 
@@ -61,7 +61,7 @@ export default function Integrations() {
         {!PROVIDER ? (
           <>
             <Text style={{ padding: 16, color: colors.muted }}>Devices connect on the iPhone and Android app.</Text>
-            <Toggle label="Show sample data" subtitle="See the Health section with example numbers before connecting a device." value={h.sample} onChange={setSample} />
+            {sampleAllowed() && <Toggle label="Show sample data" subtitle="See the Health section with example numbers before connecting a device." value={h.sample} onChange={setSample} />}
           </>
         ) : (
           <>
@@ -105,7 +105,7 @@ export default function Integrations() {
               </>
             )}
 
-            {!h.connected && (
+            {!h.connected && sampleAllowed() && (
               <>
                 <Section title="Preview" />
                 <Toggle label="Show sample data" subtitle="See the Health section with example numbers before connecting a device." value={h.sample} onChange={setSample} />

@@ -20,8 +20,8 @@ import type { FetchResult, GroupRead } from './core/merge';
 import { logWater } from './core/water';
 import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
-import { readBandSeries, readBandVitals, syncBandSeries } from './host';
-import { bandHourlySteps, bandHr, EMPTY_BAND, hasBandData, maxHourly, withBandDays, withBandToday, type BandSeries } from './core/band';
+import { bandInfo, readBandSeries, readBandVitals, syncBandSeries } from './host';
+import { bandHourlySteps, bandHr, EMPTY_BAND, hasBandData, hasDevice, maxHourly, sampleOffByBand, sampleShown, withBandDays, withBandToday, type BandSeries } from './core/band';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { hrvByNight, readinessInfo, vsBase } from './core/indicators';
 import { addDays, avg, dayBounds, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
@@ -451,7 +451,11 @@ export async function connect(): Promise<boolean> {
 
 export function disconnect() { store.disconnect(); }
 export function setWriteWorkouts(v: boolean) { store.update({ writeWorkouts: v }); }
-export function setSample(v: boolean) { store.update({ sample: v }); }
+/** Dados de exemplo liberados pelo app (só em desenvolvimento, `configureHealth({ sampleData })`). Padrão: não. */
+let SAMPLE_ALLOWED = false;
+export function setSampleAllowed(v: boolean) { SAMPLE_ALLOWED = v; }
+export const sampleAllowed = () => SAMPLE_ALLOWED;
+export function setSample(v: boolean) { if (SAMPLE_ALLOWED || !v) store.update({ sample: v }); }
 export function setGoals(g: Partial<Goals>) { store.update((s) => ({ goals: { ...s.goals, ...g } })); }
 /** Guarda a ordem e o que está oculto na tela Hoje (só neste aparelho). */
 export function setLayout(p: Partial<HomeLayout>) { store.update((s) => ({ layout: { ...s.layout, ...p } })); }
@@ -677,14 +681,25 @@ function shownDays(s: Saved) {
 
 /* Pulseira do app: FC e passos guardados, lidos ao abrir a Saúde e somados aos dias e a hoje. */
 let band: BandSeries = EMPTY_BAND;
+let bandPaired = false;
 let bandSyncAt = 0;
 let bandRun: Promise<void> | null = null;
+const bandState = () => ({ paired: bandPaired, hasData: hasBandData(band) });
+/** Com a pulseira pareada ou com dados, o exemplo guardado é desligado (como ao conectar o Health Connect). */
+async function bandTurnsSampleOff() {
+  await store.ready();
+  if (sampleOffByBand(store.get().sample, bandState())) store.update({ sample: false });
+}
 /** Relê o guardado da pulseira e, se passaram 15 min, lê a pulseira de novo. Avisa as telas quando muda. */
 export function refreshBand(): Promise<void> {
   bandRun ??= (async () => {
     const set = (x: BandSeries | null) => { if (x && x !== band && (x.hr.length !== band.hr.length || x.steps.length !== band.steps.length || x.hr.at(-1)?.t !== band.hr.at(-1)?.t || x.steps.at(-1)?.steps !== band.steps.at(-1)?.steps)) { band = x; selSubs.forEach((f) => f()); } };
+    // Pulseira pareada conta como dispositivo (sem a tela de conectar por cima). Pareada uma vez, fica pareada até o app
+    // reabrir: assim bandInfo (que pode ler a bateria por Bluetooth) roda só enquanto não há pulseira.
+    if (!bandPaired && (await bandInfo())) { bandPaired = true; selSubs.forEach((f) => f()); }
     set(await readBandSeries());
-    if (Date.now() - bandSyncAt > 15 * 60000) { bandSyncAt = Date.now(); set(await syncBandSeries()); }
+    await bandTurnsSampleOff();
+    if (Date.now() - bandSyncAt > 15 * 60000) { bandSyncAt = Date.now(); set(await syncBandSeries()); await bandTurnsSampleOff(); }
   })().finally(() => { bandRun = null; });
   return bandRun;
 }
@@ -710,7 +725,7 @@ function sampleForToday() {
   return sampleCache.data;
 }
 
-/** Estado da integração para as telas. Carrega do aparelho e sincroniza se conectado; com `sample` mostra dados fictícios. */
+/** Estado da integração para as telas. Carrega do aparelho e sincroniza se conectado; exemplo só no app de teste (`sampleData`). */
 export function useHealth(): HealthView {
   const [, force] = useState(0);
   useEffect(() => {
@@ -728,11 +743,12 @@ export function useHealth(): HealthView {
     return () => { on = false; selSubs.delete(f); off(); };
   }, []);
   const state = store.get();
-  if (!state.connected && state.sample) {
+  // Dado real da pulseira nunca fica escondido pelo exemplo (Rod, 14/12)
+  if (sampleShown(state, bandState(), SAMPLE_ALLOWED)) {
     const data = sampleForToday();
     return { ...state, days: data.days, today: data.today, isSample: true, hasData: true, selDate: selDay ?? todayKey() };
   }
   const days = shownDays(state);
   const today = todayWithBand(state.today);
-  return { ...state, days, today, isSample: false, hasData: (state.connected && days.length > 0) || hasBandData(band), selDate: selDay ?? todayKey() };
+  return { ...state, days, today, isSample: false, hasData: hasDevice(state.connected, days.length, bandState()), selDate: selDay ?? todayKey() };
 }

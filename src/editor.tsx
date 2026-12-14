@@ -8,7 +8,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { cardOf, itemLabel, kindsOf, settingOf, settingsOf, variantCount, variantName, type Ctx, type WidgetSetting, type WItem } from './catalog';
 import { DashWidget, isFullWidget } from './grid';
-import { DEVICES, PROVIDER, PROVIDER_NAME, type DashItem, type HealthSource } from './health';
+import { DEVICES, PROVIDER, PROVIDER_NAME, sampleAllowed, type DashItem, type HealthSource } from './health';
 import { Btn, colors, Header, locale, PlainText, radius, Screen, Sheet, Text, Toggle, tr } from './host';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
@@ -41,7 +41,7 @@ export function DashboardMenu({ visible, onClose, onConnect, onAdd, onEdit, onSe
       {!!onConnect && <MenuRow icon="watch-outline" label="Devices and connection" sub={tr('Connect, data sources, disconnect')} onPress={onConnect} testID="health-menu-connect" />}
       {!!onAdd && <MenuRow icon="add" label="Add widget" sub={tr('Choose a new card or widget')} onPress={onAdd} testID="dash-menu-add" />}
       {!!onEdit && <MenuRow icon="brush-outline" label="Edit Dashboard" sub={tr('Move, change and add widgets')} onPress={onEdit} testID="dash-menu-edit" />}
-      {!!onSettings && <MenuRow icon="options-outline" label="Dashboard Settings" sub={tr('Sample data and reset')} onPress={onSettings} testID="dash-menu-settings" />}
+      {!!onSettings && <MenuRow icon="options-outline" label="Dashboard Settings" sub={sampleAllowed() ? tr('Sample data and reset') : tr('Back to the default cards and widgets')} onPress={onSettings} testID="dash-menu-settings" />}
     </Sheet>
   );
 }
@@ -52,7 +52,7 @@ export function DashboardSettings({ visible, onClose, sample, connected, onSampl
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} title="Dashboard Settings">
-      {!connected && <Toggle label="Sample data" subtitle="Fictional data to try the screens" value={sample} onChange={onSample} />}
+      {!connected && sampleAllowed() && <Toggle label="Sample data" subtitle="Fictional data to try the screens" value={sample} onChange={onSample} />}
       <MenuRow icon="refresh" label="Reset dashboard" sub={tr('Back to the default cards and widgets')} onPress={onReset} danger testID="dash-reset" />
     </Sheet>
   );

@@ -17,7 +17,7 @@ import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../host';
 import { toDisplayDist, toDisplayWeight } from '../host';
-import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, setSample, setSelDay, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
+import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, sampleAllowed, setSample, setSelDay, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
 import { locale, tr } from '../host';
 import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
 import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
@@ -246,7 +246,7 @@ export default function HealthHome() {
           ) : (
             <>
               <Btn title="Connect device" icon="watch-outline" onPress={toIntegrations} testID="health-connect-watch" />
-              <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="health-try-sample" />
+              {sampleAllowed() && <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="health-try-sample" />}
             </>
           )}
         </ScrollView>

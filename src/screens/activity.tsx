@@ -8,7 +8,7 @@ import { ActivityPanel, BigNum, CumulativeLine, fmtNum, HCard, HealthNotice, HTi
 import { Text } from '../host';
 import { Btn, Empty, Header, Screen } from '../host';
 import { toDisplayDist } from '../host';
-import { dayKey, setSample, sync, todayKey, useHealth, type DayHealth } from '../health';
+import { dayKey, sampleAllowed, setSample, sync, todayKey, useHealth, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { routes, useHealthProfile } from '../host';
 import { colors } from '../host';
@@ -110,7 +110,7 @@ export default function Activity() {
             action={(
               <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 4 }}>
                 <Btn title="Connect device" icon="watch-outline" onPress={openIntegrations} testID="activity-connect" />
-                <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="activity-sample" />
+                {sampleAllowed() && <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="activity-sample" />}
               </View>
             )}
           />

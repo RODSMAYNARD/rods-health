@@ -7,7 +7,7 @@ import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { inBedMin } from '../core/indicators';
-import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, setSample, setSelDay, sleepEfficiency, sleepScore, stageShares, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
+import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, sampleAllowed, setSample, setSelDay, sleepEfficiency, sleepScore, stageShares, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { colors } from '../host';
 import { MockBand } from '../mock';
@@ -127,7 +127,7 @@ export default function SleepScreen() {
             <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text, textAlign: 'center' }}>No sleep data yet</Text>
             <Text style={{ color: colors.muted, textAlign: 'center' }}>Wear your device to bed to see your sleep score, stages and trends.</Text>
             <Btn title="Connect device" icon="watch-outline" onPress={goConnect} style={{ alignSelf: 'stretch' }} testID="sleep-connect" />
-            <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="sleep-sample" />
+            {sampleAllowed() && <Btn title="Try with sample data" variant="outline" icon="flask-outline" onPress={() => setSample(true)} style={{ alignSelf: 'stretch' }} testID="sleep-sample" />}
           </HCard>
         </ScrollView>
       </Screen>

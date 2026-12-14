@@ -71,6 +71,11 @@ export type HealthHost = {
   bandInfo?: () => Promise<{ name: string; connected: boolean; battery?: number } | null>;
   /** O app declarou READ_BLOOD_PRESSURE (Android) / pressão no HealthKit: o módulo pede e lê a pressão do Apple Saúde / Health Connect. */
   readsBloodPressure?: boolean;
+  /**
+   * Dados de exemplo (30 dias fictícios) para TESTE das telas. Só em desenvolvimento (ex.: `__DEV__`); padrão: desligado.
+   * Rod, 14/12: o cliente final nunca vê dado de exemplo; sem dispositivo, a Saúde abre na tela que pede para conectar.
+   */
+  sampleData?: boolean;
   /** Estresse por dia guardado pelo app (48 leituras de 30 min, da pulseira) e a releitura na pulseira (null = não deu). */
   readStress?: () => Promise<StressDay[]>;
   syncStress?: () => Promise<StressDay[] | null>;
