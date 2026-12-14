@@ -8,14 +8,14 @@ import { commitSync, DATA_VERSION, GROUP_HC_TYPE, hasUsableData, HISTORY_DAYS, R
 import type { FetchResult } from './merge';
 import type { Goals, HomeLayout, Saved, Status } from './types';
 import { addDays, startOfDay } from './time';
-import { untouchedV5, withDay24 } from './dashboard';
+import { moveDay24, untouchedV5, untouchedV6, withDay24 } from './dashboard';
 
 export const DEFAULT_GOALS: Goals = { steps: 8000, moveKcal: 500, exerciseMin: 30, sleepMin: 480, floors: 10, distanceM: 5000 };
 /**
  * Versão do painel padrão. v5 = estresse ao lado do sono, FC em 3º, sem peso, gordura e FC em repouso (Rod, 2026-12-10);
- * v6 = 24 horas pequeno antes de Metas (Rod, 14/12).
+ * v6 = 24 horas pequeno antes de Metas (Rod, 14/12); v7 = o 24 horas passa para antes de Esta semana (Rod, 14/12).
  */
-export const DASH_V = 6;
+export const DASH_V = 7;
 export const EMPTY_LAYOUT: HomeLayout = { order: [], hidden: [], tileOrder: [], tileHidden: [], dashV: DASH_V };
 export const EMPTY_SAVED: Saved = { connected: false, writeWorkouts: true, sample: false, days: [], today: null, syncedAt: null, goals: DEFAULT_GOALS, layout: EMPTY_LAYOUT };
 
@@ -38,9 +38,10 @@ export function normalizeSaved(raw: unknown): Saved {
   // Painel salvo antes da v5 volta UMA vez ao padrão novo. Decidido aqui, com o que veio do disco: na tela, rodava antes
   // de o store carregar e apagava o painel arrumado a cada abertura do app (bug do Rod, 14/12).
   if (j.layout?.dashV === DASH_V) return s;
-  // v5 -> v6: só quem não arrumou o painel ganha o 24 horas; quem arrumou fica como montou. Feito UMA vez: depois o
-  // layout é v6 e, se a pessoa tirar o widget, ele não volta.
+  // v5 -> v7 e v6 -> v7: só quem não arrumou o painel ganha (v5) ou tem movido (v6) o 24 horas, que fica antes de Esta
+  // semana; quem arrumou fica como montou. Feito UMA vez: depois o layout é v7 e, se a pessoa tirar o widget, ele não volta.
   if (j.layout?.dashV === 5) return { ...s, dash: s.dash && untouchedV5(s.dash) ? withDay24(s.dash) : s.dash, layout: { ...s.layout, dashV: DASH_V } };
+  if (j.layout?.dashV === 6) return { ...s, dash: s.dash && untouchedV6(s.dash) ? moveDay24(s.dash) : s.dash, layout: { ...s.layout, dashV: DASH_V } };
   const { dash: _old, ...rest } = s; // eslint-disable-line @typescript-eslint/no-unused-vars
   return { ...rest, layout: EMPTY_LAYOUT };
 }

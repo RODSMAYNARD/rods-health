@@ -49,23 +49,31 @@ export function dashboardOf(
   return dash ? base : withDay24(base);
 }
 
-/** 24 horas pequeno no painel padrão, logo antes do card Metas (Rod, 14/12). */
+/**
+ * 24 horas pequeno no painel padrão, logo depois da grade de widgets e antes de "Esta semana vs a anterior"
+ * (Rod, 14/12; no 1º pedido do mesmo dia ficava antes de Metas, posição dos painéis v6).
+ */
 export const DAY24_SMALL: DashItem = { id: 'd-day24', m: 'day24', v: 2 };
+const WEEK = `${CARD_PREFIX}week`;
 const GOALS = `${CARD_PREFIX}goals`;
-/** Põe o 24 horas pequeno antes de Metas (no fim, sem Metas). Quem já tem um 24 horas fica como está. */
-export function withDay24(list: DashItem[]): DashItem[] {
+/** Põe o 24 horas pequeno antes do cartão `before` (no fim, sem ele). Quem já tem um 24 horas fica como está. */
+function placeDay24(list: DashItem[], before: string): DashItem[] {
   if (list.some((w) => w.m === 'day24')) return list;
-  const i = list.findIndex((w) => w.m === GOALS);
+  const i = list.findIndex((w) => w.m === before);
   return i < 0 ? [...list, DAY24_SMALL] : [...list.slice(0, i), DAY24_SMALL, ...list.slice(i)];
 }
+/** Põe o 24 horas pequeno antes de Esta semana (no fim, sem esse cartão). Quem já tem um 24 horas fica como está. */
+export const withDay24 = (list: DashItem[]): DashItem[] => placeDay24(list, WEEK);
+
+/** Painel padrão sem o 24 horas, sem nada salvo: a referência para saber se a pessoa mexeu no painel. */
+const plainDefault = () => baseDashboard({ layout: { order: [], hidden: [], tileOrder: [], tileHidden: [] } }, DEFAULT_DASH);
 
 /**
- * Painel salvo na v5 que a pessoa NÃO arrumou: o que o app salvou sozinho na 1ª sincronização (o padrão v5, sem os
- * widgets que ainda não tinham dado). Arrumado = moveu, trocou variação, adicionou ou tirou um cartão. Tirar só um
- * widget padrão não dá para separar do que o app tirou por falta de dado: conta como não arrumado.
+ * O painel salvo é o que o app salvou sozinho a partir de `ref` (na 1ª sincronização: o padrão, sem os widgets que
+ * ainda não tinham dado)? Arrumado = moveu, trocou variação, adicionou ou tirou um cartão. Tirar só um widget padrão
+ * não dá para separar do que o app tirou por falta de dado: conta como não arrumado.
  */
-export function untouchedV5(dash: DashItem[]): boolean {
-  const ref = baseDashboard({ layout: { order: [], hidden: [], tileOrder: [], tileHidden: [] } }, DEFAULT_DASH);
+function untouched(dash: DashItem[], ref: DashItem[]): boolean {
   let j = 0;
   for (const w of dash) {
     while (j < ref.length && ref[j].id !== w.id) j++;
@@ -73,6 +81,15 @@ export function untouchedV5(dash: DashItem[]): boolean {
     j++;
   }
   return ref.filter((w) => w.m.startsWith(CARD_PREFIX)).every((c) => dash.some((w) => w.id === c.id));
+}
+/** Painel salvo na v5 (sem 24 horas) que a pessoa não arrumou. */
+export const untouchedV5 = (dash: DashItem[]): boolean => untouched(dash, plainDefault());
+/** Painel salvo na v6 (24 horas antes de Metas) que a pessoa não arrumou. Sem o 24 horas também conta: ela pode tê-lo tirado. */
+export const untouchedV6 = (dash: DashItem[]): boolean => untouched(dash, placeDay24(plainDefault(), GOALS));
+/** v6 -> v7: o 24 horas de um painel v6 não arrumado passa para antes de Esta semana; quem o tirou continua sem. */
+export function moveDay24(dash: DashItem[]): DashItem[] {
+  if (!dash.some((w) => w.id === DAY24_SMALL.id)) return dash;
+  return withDay24(dash.filter((w) => w.id !== DAY24_SMALL.id));
 }
 
 /** Painel padrão (ou convertido do formato antigo), sem o 24 horas. */

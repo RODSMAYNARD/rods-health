@@ -53,19 +53,47 @@ const v5Saved = (dash: DashItem[]) => normalizeSaved({ dash, layout: { order: [U
 // painel que o app salvou sozinho na 1ª sincronização (v5): padrão sem o 24 horas, widgets sem dado já fora
 const autoSaved = (): DashItem[] => realDefault().filter((w) => w.m !== 'day24' && w.m !== 'vo2');
 
-test('painel padrão: 24 horas pequeno logo antes de Metas', () => {
+// Rod (14/12, 2º pedido): o 24 horas vai para ANTES de "Esta semana vs a anterior", logo depois da grade de widgets.
+const nextAfterDay24 = (d: DashItem[]) => d[d.findIndex((w) => w.m === 'day24') + 1]?.m;
+
+test('painel padrão: 24 horas pequeno logo depois dos widgets, antes de Esta semana', () => {
   const d = realDefault();
   const i = d.findIndex((w) => w.m === 'day24');
   assert.ok(i > 0, 'sem 24 horas no padrão');
   assert.deepEqual(d[i], { id: 'd-day24', m: 'day24', v: 2 });
-  assert.equal(d[i + 1].m, 'card:goals');
+  assert.equal(d[i - 1].m, 'bp');
+  assert.equal(nextAfterDay24(d), 'card:week');
 });
 
-test('painel salvo sem mexer (v5): ganha o 24 horas antes de Metas, uma vez', () => {
+test('painel salvo sem mexer (v5): ganha o 24 horas antes de Esta semana, uma vez', () => {
   const s = v5Saved(autoSaved());
-  const i = s.dash!.findIndex((w) => w.m === 'day24');
-  assert.equal(s.dash![i + 1].m, 'card:goals');
-  assert.equal(s.layout.dashV, 6);
+  assert.equal(nextAfterDay24(s.dash!), 'card:week');
+  assert.equal(s.layout.dashV, 7);
+});
+
+// Quem abriu o link de teste do c0893ed pode ter salvo o painel v6, com o 24 horas antes de Metas
+const v6Saved = (dash: DashItem[]) => normalizeSaved({ dash, layout: { order: [UNIFIED], hidden: [], tileOrder: [], tileHidden: [], dashV: 6 } });
+const v6Auto = (): DashItem[] => {
+  const base = autoSaved();
+  const g = base.findIndex((w) => w.m === 'card:goals');
+  return [...base.slice(0, g), { id: 'd-day24', m: 'day24', v: 2 }, ...base.slice(g)];
+};
+
+test('painel v6 sem mexer: o 24 horas passa para antes de Esta semana, uma vez', () => {
+  const s = v6Saved(v6Auto());
+  assert.equal(nextAfterDay24(s.dash!), 'card:week');
+  assert.equal(s.dash!.filter((w) => w.m === 'day24').length, 1);
+  assert.equal(s.layout.dashV, 7);
+  assert.deepEqual(s.dash!.filter((w) => w.m !== 'day24'), v6Auto().filter((w) => w.m !== 'day24'));
+});
+
+test('painel v6 que a pessoa arrumou não muda', () => {
+  const base = v6Auto();
+  const moved = [base[2], base[0], base[1], ...base.slice(3)];
+  const variant = base.map((w) => (w.m === 'day24' ? { ...w, v: 1 } : w));
+  const added = [...base, { id: 'abc1234', m: 'steps', v: 2 }];
+  const noCard = base.filter((w) => w.m !== 'card:insight');
+  for (const d of [moved, variant, added, noCard]) assert.deepEqual(v6Saved(d).dash, d);
 });
 
 test('painel que a pessoa arrumou (v5) não muda', () => {
@@ -79,7 +107,11 @@ test('painel que a pessoa arrumou (v5) não muda', () => {
 
 test('tirou o 24 horas: não volta sozinho ao reabrir', () => {
   const removed = realDefault().filter((w) => w.m !== 'day24');
-  const s = normalizeSaved({ dash: removed, layout: { order: [UNIFIED], hidden: [], tileOrder: [], tileHidden: [], dashV: 6 } });
-  assert.deepEqual(s.dash, removed);
+  for (const dashV of [6, 7]) {
+    const s = normalizeSaved({ dash: removed, layout: { order: [UNIFIED], hidden: [], tileOrder: [], tileHidden: [], dashV } });
+    assert.deepEqual(s.dash, removed);
+  }
+  const v6Removed = v6Auto().filter((w) => w.m !== 'day24');
+  assert.deepEqual(v6Saved(v6Removed).dash, v6Removed);
   assert.deepEqual(afterDone(removed), removed);
 });
