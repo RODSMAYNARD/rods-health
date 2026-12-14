@@ -13,11 +13,7 @@ import { colors, radius } from './host';
 const HOLD_MS = 110;
 const SLOP = 10;
 
-/** Ordem salva primeiro (só ids que ainda existem), depois os ids novos na ordem padrão. */
-export function applyOrder(defaults: string[], saved?: string[]): string[] {
-  const known = (saved ?? []).filter((k, i, a) => defaults.includes(k) && a.indexOf(k) === i);
-  return [...known, ...defaults.filter((k) => !known.includes(k))];
-}
+export { applyOrder } from './core/dashboard';
 /** Tira `key` de onde está e coloca na posição de `toKey`. */
 export function moveKey(order: string[], key: string, toKey: string): string[] {
   const from = order.indexOf(key), to = order.indexOf(toKey);

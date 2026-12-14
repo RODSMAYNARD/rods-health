@@ -10,7 +10,9 @@ import type { Goals, HomeLayout, Saved, Status } from './types';
 import { addDays, startOfDay } from './time';
 
 export const DEFAULT_GOALS: Goals = { steps: 8000, moveKcal: 500, exerciseMin: 30, sleepMin: 480, floors: 10, distanceM: 5000 };
-export const EMPTY_LAYOUT: HomeLayout = { order: [], hidden: [], tileOrder: [], tileHidden: [] };
+/** Versão do painel padrão (v5 = estresse ao lado do sono, FC em 3º, sem peso, gordura e FC em repouso; Rod, 2026-12-10). */
+export const DASH_V = 5;
+export const EMPTY_LAYOUT: HomeLayout = { order: [], hidden: [], tileOrder: [], tileHidden: [], dashV: DASH_V };
 export const EMPTY_SAVED: Saved = { connected: false, writeWorkouts: true, sample: false, days: [], today: null, syncedAt: null, goals: DEFAULT_GOALS, layout: EMPTY_LAYOUT };
 
 export type KV = { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<unknown> };
@@ -28,7 +30,12 @@ export type HealthStore = {
 
 export function normalizeSaved(raw: unknown): Saved {
   const j: any = raw && typeof raw === 'object' ? raw : {};
-  return { ...EMPTY_SAVED, ...j, days: Array.isArray(j.days) ? j.days : [], goals: { ...DEFAULT_GOALS, ...(j.goals ?? {}) }, layout: { ...EMPTY_LAYOUT, ...(j.layout ?? {}) } };
+  const s: Saved = { ...EMPTY_SAVED, ...j, days: Array.isArray(j.days) ? j.days : [], goals: { ...DEFAULT_GOALS, ...(j.goals ?? {}) }, layout: { ...EMPTY_LAYOUT, ...(j.layout ?? {}) } };
+  // Painel salvo antes da v5 volta UMA vez ao padrão novo. Decidido aqui, com o que veio do disco: na tela, rodava antes
+  // de o store carregar e apagava o painel arrumado a cada abertura do app (bug do Rod, 14/12).
+  if (j.layout?.dashV === DASH_V) return s;
+  const { dash: _old, ...rest } = s; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...rest, layout: EMPTY_LAYOUT };
 }
 
 export function createHealthStore(d: { storage: KV; key: () => string; platform: HealthPlatform; now?: () => number }): HealthStore {

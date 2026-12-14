@@ -143,3 +143,27 @@ test('meta de distância: quem já tinha metas guardadas ganha 5 km; a escolhida
   assert.equal(normalizeSaved({ goals: old }).goals.distanceM, 5000);
   assert.equal(normalizeSaved({ goals: { ...old, distanceM: 8000 } }).goals.distanceM, 8000);
 });
+
+// Bug do Rod (14/12): o painel arrumado sumia ao reabrir o app. A tela aplicava a migração v5 antes de o store
+// carregar (ainda com o layout vazio); o pedido ficava na fila e era aplicado por cima do painel lido do disco.
+const PANEL = [{ id: 'c-activity', m: 'card:activity', v: 1 }, { id: 'n1', m: 'day24', v: 1 }];
+
+test('painel salvo: antes de carregar a tela já vê o layout atual (não migra) e, depois, o painel continua', async () => {
+  const gate = deferred<void>();
+  const kv = memoryKV(stored({ dash: PANEL, layout: { order: ['__unified'], hidden: [], tileOrder: [], tileHidden: [], dashV: 5 } }), { gate: gate.promise });
+  const st = make(kv);
+  assert.equal(st.get().layout.dashV, 5); // a tela abre antes do disco responder: não pode achar que é painel antigo
+  const ready = st.ready();
+  gate.resolve();
+  await ready;
+  assert.deepEqual(st.get().dash, PANEL);
+  assert.deepEqual(st.get().layout.order, ['__unified']);
+});
+
+test('painel antigo (antes da v5) volta ao padrão uma vez, ao ler do disco', () => {
+  const s = normalizeSaved({ dash: PANEL, layout: { order: ['__unified'], hidden: ['week'], tileOrder: [], tileHidden: [] } });
+  assert.equal(s.dash, undefined);
+  assert.deepEqual(s.layout, { order: [], hidden: [], tileOrder: [], tileHidden: [], dashV: 5 });
+  const v5 = normalizeSaved({ dash: PANEL, layout: { order: ['__unified'], hidden: [], tileOrder: [], tileHidden: [], dashV: 5 } });
+  assert.deepEqual(v5.dash, PANEL);
+});

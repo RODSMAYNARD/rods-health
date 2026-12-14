@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 import { CARD_PREFIX, cardOf, DEFAULT_DASH, hasDataFor, isOn, METRIC, METRICS, settingOf, type CardDef, type Ctx, type MetricDef, type WItem } from './catalog';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
-import { applyOrder } from './customize';
+import { dashboardOf as buildDashboard } from './core/dashboard';
 import type { DashItem, DayHealth, HomeLayout } from './health';
 import { colors, Header, radius, Screen, Text, tr } from './host';
 import { ActivityRings, fmtNum } from './kit';
@@ -50,37 +50,9 @@ export function hasMetricData(m: string, c: Ctx): boolean {
 
 export const defaultWidgets = (_days: DayHealth[]): DashItem[] => DEFAULT_DASH.map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
 
-/**
- * Ordem antiga da tela Hoje ('tiles' = onde ficava a grade de widgets).
- * Sem 'vitals' desde 2026-12-08 (decisão do Rod): repetia os números dos widgets; a faixa e o "vs média" foram para os
- * widgets e o "N/M na faixa" para o cabeçalho do dia. O cartão continua em Adicionar widget e em painéis já salvos.
- */
-export const DEFAULT_CARDS = ['activity', 'readiness', 'insight', 'tiles', 'week', 'goals'];
-/** Marca em `layout.order`: o painel salvo já é a lista única (cartões + widgets), mesmo que a pessoa tenha tirado todos os cartões. */
-export const UNIFIED = '__unified';
-
-/**
- * Painel da tela Hoje = UMA lista (cartões e widgets juntos), na ordem em que aparecem. Quem ainda tem o formato antigo
- * (ordem/ocultos dos cartões em `layout` e os widgets em `dash`) é convertido aqui, sem perder o que já tinha arrumado.
- */
-export function dashboardOf(h0: { dash?: DashItem[]; days: DayHealth[]; layout: HomeLayout }): DashItem[] {
-  // Métricas que saíram do catálogo (ex.: PAI, 2026-12-09) somem do painel salvo, sem deixar buraco
-  // Na tela Hoje só o 1º card do sono e sem o 24 horas (Rod, 2026-12-10): saem também de painéis já salvos
-  const h = { ...h0, dash: h0.dash?.filter((w) => w.m !== 'sleepScore' && w.m !== 'day24' && (w.m.startsWith(CARD_PREFIX) || !!METRIC(w.m))) };
-  if (h.dash && (h.layout.order.includes(UNIFIED) || h.dash.some((w) => w.m.startsWith(CARD_PREFIX)))) return h.dash;
-  // Sem painel salvo: os indicadores da Hoje antiga seguem a ordem e os ocultos que a pessoa tinha (ids antigos -> métricas)
-  const OLD: Record<string, string> = { avghr: 'heart', kcal: 'activeCal', move: 'activeCal', total: 'calories', fat: 'bodyfat', exercise: 'active' };
-  const old = (ids?: string[]) => (ids ?? []).map((x) => OLD[x] ?? x);
-  const hidden = old(h.layout.tileHidden);
-  const widgets = (h.dash ?? (() => {
-    const base = defaultWidgets(h.days).filter((w) => !hidden.includes(w.m));
-    return applyOrder(base.map((w) => w.m), old(h.layout.tileOrder)).map((m) => base.find((w) => w.m === m)!).filter(Boolean);
-  })()).filter((w) => w.m !== 'sleepScore' && w.m !== 'day24');
-  // Sinais vitais fora da tela Hoje (Rod, 2026-12-09), também para quem tinha na ordem antiga; continua em Adicionar widget
-  return applyOrder(DEFAULT_CARDS, h.layout.order.filter((id) => id !== 'vitals'))
-    .filter((id) => id === 'tiles' || !h.layout.hidden.includes(id))
-    .flatMap((id) => (id === 'tiles' ? widgets : [{ id: `c-${id}`, m: `${CARD_PREFIX}${id}`, v: 1 }]));
-}
+export { DEFAULT_CARDS, UNIFIED } from './core/dashboard';
+/** Painel da tela Hoje = UMA lista (cartões e widgets juntos). A lógica fica em core/dashboard (testada). */
+export const dashboardOf = (h: { dash?: DashItem[]; days: DayHealth[]; layout: HomeLayout }): DashItem[] => buildDashboard(h, (m) => !!METRIC(m), DEFAULT_DASH);
 
 /** Metas em anéis (3 variações). */
 function GoalsWidget({ c, v, it, onPress, onLongPress, style }: { c: Ctx; v: number; it: WItem; onPress?: () => void; onLongPress?: () => void; style?: ViewStyle }) {

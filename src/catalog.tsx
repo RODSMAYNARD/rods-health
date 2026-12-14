@@ -43,7 +43,8 @@ export type MetricDef = {
 };
 /** Cartões fixos da tela Hoje: entram no painel como item `card:<id>` (uma variação só) e se movem, saem e voltam como os widgets. */
 export type CardDef = { id: string; label: string; icon: WSpec['icon']; color: string; kinds: string[] };
-export const CARD_PREFIX = 'card:';
+export { CARD_PREFIX } from './core/dashboard';
+import { CARD_PREFIX } from './core/dashboard';
 export const CARDS: CardDef[] = [
   { id: 'activity', label: 'Activity', icon: 'flame', color: MC.move, kinds: ['Steps'] },
   { id: 'readiness', label: 'Readiness', icon: 'speedometer', color: MC.hrv, kinds: ['Sleep', 'HRV', 'Resting heart rate'] },
