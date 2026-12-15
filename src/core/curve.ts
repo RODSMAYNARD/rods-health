@@ -1,13 +1,12 @@
 /** Curva de um dia nos cards: cada ponto na hora em que foi lido (0 = meia-noite, 1 = a meia-noite seguinte). */
 import { dayBounds } from './time';
+import { GAP } from './gaps';
 
 /** `at` = posição de cada valor no dia; `cuts` = índices onde a linha recomeça (ficou um intervalo sem leitura). */
 export type DayCurve = { data: number[]; at: number[]; cuts: number[] };
 
-/** Sem leitura por mais que isto, a linha quebra em vez de inventar o meio. */
-const GAP = 30 * 60000;
-
-export function dayCurve(points: readonly { t: number; v: number }[] | null | undefined, day: string, now: number, gap = GAP): DayCurve | undefined {
+/** Sem leitura por mais que `gap` (padrão: a FC, core/gaps), a linha quebra em vez de inventar o meio. */
+export function dayCurve(points: readonly { t: number; v: number }[] | null | undefined, day: string, now: number, gap: number = GAP.hr): DayCurve | undefined {
   const [a, b] = dayBounds(day);
   const ps = (points ?? []).filter((p) => p.t >= a && p.t < b && p.t <= now).sort((x, y) => x.t - y.t);
   if (ps.length < 2) return undefined;

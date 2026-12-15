@@ -1,4 +1,5 @@
 /** Estresse medido pelo relógio, na tela Coração: o dia (00 a 24 h), o tempo em cada estado e a média por dia no período. */
+import { GAP } from './core/gaps';
 import { View } from 'react-native';
 import { rangeKeys } from './core/metrics';
 import { rangeSummary, SLOT_MIN, stateOf, STRESS_STATES, stressSummary } from './core/stress';
@@ -37,7 +38,7 @@ export function StressCard({ range }: { range: RangeId }) {
             {s.avg != null && <Text style={{ fontSize: 13, color: colors.muted }}>{`${tr('Daily avg')} ${fmtNum(s.avg)}`}</Text>}
           </View>
         )}
-        {points.length > 1 && <DayChart points={points} color={st != null ? STRESS_STATES[st].color : colors.primary} domain={[0, 100]} />}
+        {points.length > 1 && <DayChart points={points} color={st != null ? STRESS_STATES[st].color : colors.primary} domain={[0, 100]} gap={GAP.stress} />}
         {!!s?.count && STRESS_STATES.map((x, i) => (
           <LegendRow key={x.label} color={x.color} label={tr(x.label)} value={dur(s.minutes[i])} frac={total ? s.minutes[i] / total : 0} />
         ))}

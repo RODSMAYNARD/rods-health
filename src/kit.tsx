@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { niceScale, dayAxis, pctAxis } from './core/axis';
 import { GAP_MS, nightShape } from './core/night';
+import { GAP, upToNow } from './core/gaps';
 import { pctOfGoal } from './core/indicators';
 import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, G as SvgG, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
@@ -726,8 +727,9 @@ export function DayChart(props: Parameters<typeof DayChartBody>[0]) {
   return <DayChartBody key={`${props.span?.[0] ?? d0.getTime()}-${props.span?.[1] ?? ''}`} {...props} />;
 }
 
-function DayChartBody({ points, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain, mark, statsOverride }: {
+function DayChartBody({ points: all, color, height = 180, unit = '', span: dom, resetLabel = 'Show whole day', stats = true, domain, mark, statsOverride, gap = GAP.hr }: {
   points: { t: number; v: number }[]; color: string; height?: number; unit?: string;
+  /** Buraco sem leitura que já quebra a linha (core/gaps; padrão: FC). */ gap?: number;
   /** Janela do eixo [início, fim] (padrão: o dia todo, 00 a 24 h). Ex.: a noite, deitar → acordar. */ span?: [number, number]; resetLabel?: string;
   /** false = sem a faixa Mais baixo / Média / Mais alto embaixo. */ stats?: boolean;
   /** Escala fixa [mín., máx.] (ex.: SpO2 85–100%). */ domain?: [number, number];
@@ -737,6 +739,8 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
 }) {
   const [w, setW] = useState(0);
   const [pick, setPick] = useState<{ t: number; v: number } | null>(null);
+  // Só leituras que já aconteceram (Rod, 15/12: às 14h27 apareceu uma das 14h40), em ordem de hora
+  const points = upToNow(all);
   const d0 = new Date(points[0]?.t ?? Date.now()); d0.setHours(0, 0, 0, 0);
   const a = dom?.[0] ?? d0.getTime(), b = dom?.[1] ?? a + 86400000;
   const z = useTimeZoom(a, b, w, 30 * 60e3);
@@ -752,8 +756,8 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
   const X = (t: number) => ((t - z.va) / span) * w;
   const Y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
   const vis = points.filter((p, i) => (p.t >= z.va && p.t <= z.vb) || (points[i + 1] && points[i + 1].t >= z.va && p.t < z.va) || (points[i - 1] && points[i - 1].t <= z.vb && p.t > z.vb));
-  const curve = w > 0 && vis.length > 1 ? smooth(vis.map((p) => [X(p.t), Y(p.v)])) : '';
-  const lastX = vis.length ? X(vis[vis.length - 1].t) : 0, firstX = vis.length ? X(vis[0].t) : 0;
+  // Trecho por trecho (core/gaps): onde não houve leitura a linha quebra, nunca liga o antes ao depois
+  const shape = w > 0 && vis.length > 1 ? nightShape(vis, gap, X, Y, height, smooth) : [];
   const clock = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`;
   const stepMin = [15, 30, 60, 120, 240].find((m) => w <= 0 || w / (span / (m * 60e3)) >= 52) ?? 240;
   const xTicks: number[] = [];
@@ -787,8 +791,9 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
                 <Defs><LinearGradient id="dcFill" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0.25} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
                 {yTicks.map((v) => <Line key={v} x1={0} x2={w} y1={Y(v)} y2={Y(v)} stroke={colors.border} strokeWidth={1} />)}
                 {xTicks.map((t) => <Line key={t} x1={X(t)} x2={X(t)} y1={0} y2={height} stroke={colors.border} strokeWidth={1} />)}
-                {!!curve && <Path d={`${curve} L${lastX},${height} L${firstX},${height} Z`} fill="url(#dcFill)" />}
-                {!!curve && <Path d={curve} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />}
+                {shape.map((r, i) => (r.area ? <Path key={`a${i}`} d={r.area} fill="url(#dcFill)" /> : null))}
+                {shape.map((r, i) => (r.line ? <Path key={`l${i}`} d={r.line} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+                  : r.dot ? <Circle key={`d${i}`} cx={r.dot[0]} cy={r.dot[1]} r={2.5} fill={color} /> : null))}
                 <Line x1={0} x2={w} y1={Y(stat.avg)} y2={Y(stat.avg)} stroke={color} strokeWidth={1.2} strokeDasharray="6 4" />
                 {pick && <Line x1={X(pick.t)} x2={X(pick.t)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
                 {mark && mark.t >= z.va && mark.t <= z.vb && <Circle cx={X(mark.t)} cy={Y(mark.v)} r={4.5} fill={colors.surface} stroke={color} strokeWidth={2.5} />}

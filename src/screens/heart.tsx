@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { upToNow } from '../core/gaps';
 import { router } from 'expo-router';
 import { DayNav } from '../dayNav';
 import { useState } from 'react';
@@ -151,7 +152,8 @@ export default function Heart() {
   const isToday = ref === todayK;
   const dayRec = h.days.find((d) => d.date === ref);
   // Dia passado: batimentos lidos do Health Connect/Saúde daquele dia (Rod, 2026-12-12: a curva sumia fora de hoje)
-  const pts = isToday && h.today?.date === todayK ? h.today.hr : !isToday && pastHr ? pastHr.map((p) => ({ t: p.t, bpm: p.v })) : [];
+  // Só o que já aconteceu (core/gaps): leitura com hora no futuro não entra no gráfico nem em "Mais recente"
+  const pts = upToNow(isToday && h.today?.date === todayK ? h.today.hr : !isToday && pastHr ? pastHr.map((p) => ({ t: p.t, bpm: p.v })) : []);
   const bpms = pts.map((p) => p.bpm);
   const minHr = dayRec?.minHr ?? (bpms.length ? Math.min(...bpms) : undefined);
   const maxHrToday = dayRec?.maxHr ?? (bpms.length ? Math.max(...bpms) : undefined);
