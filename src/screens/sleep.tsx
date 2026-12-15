@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
-import { BigNum, DayBar, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, PeriodChart, TrendChart, type IconName, type RangeId } from '../kit';
+import { DayNav } from '../dayNav';
+import { BigNum, Delta, fmtNum, HCard, HealthNotice, Hypnogram, HTitle, MC, RANGE_OPTIONS, RangeTabs, Ring, StackBar, STAGE_COLOR, PeriodChart, TrendChart, type IconName, type RangeId } from '../kit';
 import { PlainText, Text } from '../host';
 import { routes } from '../host';
 import { Btn, Header, Screen } from '../host';
 import { inBedMin } from '../core/indicators';
-import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, sampleAllowed, setSample, setSelDay, sleepEfficiency, sleepScore, stageShares, todayKey, useHealth, vsBaseline, type DayHealth } from '../health';
+import { bedtimeConsistency, dayKey, fmtClock, fmtSleep, sampleAllowed, setSample, sleepEfficiency, sleepScore, stageShares, useHealth, vsBaseline, type DayHealth } from '../health';
 import { locale, tr } from '../host';
 import { colors } from '../host';
 import { MockBand } from '../mock';
@@ -108,7 +109,6 @@ function RangePill({ status }: { status: RangeStatus }) {
 export default function SleepScreen() {
   const h = useHealth();
   const ref = h.selDate; // dia escolhido na tela Hoje
-  const setSel = (k: string) => setSelDay(k);
   const [range, setRange] = useState<Range>('7');
   const [trend, setTrend] = useState<'time' | 'score'>('time');
   const goal = h.goals.sleepMin;
@@ -136,9 +136,6 @@ export default function SleepScreen() {
 
   // Noite escolhida (padrão: a mais recente com sono)
   const night = nights.find((d) => d.date === ref) ?? [...nights].reverse().find((d) => d.date <= ref);
-  const pos = night ? nights.indexOf(night) : -1;
-  const prev = pos > 0 ? nights[pos - 1] : undefined;
-  const next = pos >= 0 && pos < nights.length - 1 ? nights[pos + 1] : undefined;
 
   // Período das tendências e médias
   const keys = lastKeys(Number(range), ref);
@@ -188,7 +185,7 @@ export default function SleepScreen() {
         ) : (
           <>
             {/* Seletor de noite */}
-            <DayBar testID="sleep" date={night.date} sub={night.date === todayKey() ? 'Last night' : undefined} onPrev={prev ? () => setSel(prev.date) : undefined} onNext={next ? () => setSel(next.date) : undefined} />
+            <DayNav h={h} />
 
             <NightHero night={night} goal={goal} days={h.days} />
 
