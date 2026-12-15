@@ -252,7 +252,16 @@ export function LegendList({ items }: { items: { c: string; l: string; v?: strin
 }
 
 /** O widget, em qualquer das variações. `legend` = mostra a legenda das cores embaixo. */
-export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, legend }: { spec: WSpec; variant: number; onPress?: () => void; onLongPress?: () => void; style?: StyleProp<ViewStyle>; testID?: string; legend?: boolean }) {
+/**
+ * Dia sem leitura (Rod, 15/12: todo widget fica no painel, com ou sem dado): em TODAS as variações, só "–" e "Sem dados",
+ * no lugar do estado; sem unidade, marcador, faixa típica, legenda nem gráfico, para não parecer quebrado nem dado inventado.
+ */
+export const noDataSpec = (s: WSpec): WSpec => ({
+  label: s.label, short: s.short, icon: s.icon, color: s.color, estimate: s.estimate, // arco cinza, sem faixas coloridas
+  value: '–', sub: tr('No data'), noData: true,
+});
+export function Widget({ spec: s0, variant, onPress, onLongPress, style, testID, legend }: { spec: WSpec; variant: number; onPress?: () => void; onLongPress?: () => void; style?: StyleProp<ViewStyle>; testID?: string; legend?: boolean }) {
+  const s = s0.noData ? noDataSpec(s0) : s0;
   const card: ViewStyle = { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 8, minWidth: 0 };
   // dia sem a informação não mostra gráfico (Rod, 14/12)
   const ser = s.noData ? undefined : s.series;
@@ -295,8 +304,10 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
       </View>
     );
   };
-  if (variant === 6) return wrap(<><Head s={s} short onPress={!!onPress} />{progress()}</>, { minHeight: 168 });
-  if (variant === 7) return wrap(<><Head s={s} short onPress={!!onPress} /><View style={{ alignItems: 'center' }}>{distArc()}</View></>, { minHeight: 168 });
+  // Variações sem linha de estado ganham "Sem dados" embaixo do medidor quando não há leitura
+  const noLine = s.noData ? <Status s={s} /> : null;
+  if (variant === 6) return wrap(<><Head s={s} short onPress={!!onPress} />{progress()}{noLine}</>, { minHeight: 168 });
+  if (variant === 7) return wrap(<><Head s={s} short onPress={!!onPress} /><View style={{ alignItems: 'center' }}>{distArc()}</View>{noLine}</>, { minHeight: 168 });
   if (variant === 8) return wrap(<>
     <Head s={s} short onPress={!!onPress} />
     <Text numberOfLines={1}><Big size={32}>{s.value}</Big><Unit>{s.unit}</Unit></Text>
@@ -318,11 +329,12 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
           </View>
         ))}
         {!!s.legendNote && <PlainText numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{s.legendNote}</PlainText>}
+        {noLine}
       </View>
     </View>
     {ser && <WChart s={ser} color={s.color} height={56} />}
   </>);
-  if (variant === 1) return wrap(<>{<Head s={s} short onPress={!!onPress} />}{center()}</>, { minHeight: 168 });
+  if (variant === 1) return wrap(<>{<Head s={s} short onPress={!!onPress} />}{center()}{noLine}</>, { minHeight: 168 });
   // 2 = card médio do painel, compacto (Rod, 2026-12-09): medidor menor, menos espaço e gráfico mais baixo
   if (variant === 2) return wrap(<>
     <Head s={s} short onPress={!!onPress} />
@@ -370,7 +382,7 @@ export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, 
           </View>
         ))}
         <View style={{ flex: 1 }} />
-        {s.status && <View style={{ flexShrink: 1, minWidth: 0 }}><Status s={s} /></View>}
+        {(s.status || s.noData) && <View style={{ flexShrink: 1, minWidth: 0 }}><Status s={s} /></View>}
       </View>
       {(s.bar || s.seg || (s.frac != null && !s.zones)) && <Track color={s.color} frac={s.frac} bar={s.bar} seg={s.seg} />}
       {!!s.legend?.length && (

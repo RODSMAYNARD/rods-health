@@ -12,7 +12,7 @@ import { ActivityIndicator, BackHandler, Platform, Pressable, RefreshControl, Sc
 import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
 import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
 import { DayStrip } from '../dayNav';
-import { DashWidget, dashboardOf, hasMetricData, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
+import { DashWidget, dashboardOf, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
 import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, type IconName } from '../kit';
 import { Text } from '../host';
 import { weekdayShort } from '../host';
@@ -272,16 +272,9 @@ export default function HealthHome() {
   /** Valor do dia contra a faixa típica do núcleo (só com 3+ medidas nos 14 dias anteriores). */
   const vsUsual = (key: TypicalKey) => typicalStatus(h.days, sel, key) ?? null;
   const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days, sessions: sessionsFor, dayHr, readings };
-  // Card sem dado no dia NÃO some (Rod, 15/12: parece erro): fora da edição, widget de métrica que já teve leitura alguma vez
-  // fica com "–" e "Sem dados" e se atualiza quando o dado chega; métrica que nunca teve dado fica só em Adicionar widget.
-  // Na edição aparecem todos, para mover ou tirar.
-  const withData = new Map<string, boolean>(); // por render (sem hook: esta parte vem depois de um return antecipado)
-  const shows = (w: WItem) => {
-    if (arranging) return true;
-    if (!withData.has(w.m)) withData.set(w.m, hasMetricData(w.m, ctx));
-    return withData.get(w.m)!;
-  };
-  const list = ((draft ?? saved) as WItem[]).filter(shows);
+  // Todos os widgets do painel ficam SEMPRE visíveis, com ou sem dado (Rod, 15/12): sem leitura no dia, "–" e "Sem dados",
+  // e o card se atualiza sozinho quando o dado chega. Quem não quiser um widget tira em Editar painel.
+  const list = (draft ?? saved) as WItem[];
   if (!draft) firstList.current = list;
 
   // Anéis grandes do dia: legenda curta para caber em 360 px também na web (o ícone já diz que são passos)
