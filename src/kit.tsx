@@ -7,6 +7,7 @@ import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { niceScale, dayAxis, pctAxis } from './core/axis';
 import { GAP_MS, nightShape } from './core/night';
 import { GAP, upToNow } from './core/gaps';
+import { axisLabels } from './core/axis';
 import { pctOfGoal } from './core/indicators';
 import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, G as SvgG, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
@@ -474,7 +475,9 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
   // Passo das marcas conforme o zoom: 15 min, 30 min, 1 h ou 2 h (o menor que deixa ~48 px entre elas)
   const stepMin = [15, 30, 60, 120, 180, 360].find((m) => w <= 0 || (w / (span / (m * 60e3))) >= 48) ?? 360;
   { const d0 = new Date(va); d0.setMinutes(Math.ceil(d0.getMinutes() / stepMin) * stepMin, 0, 0); let t = d0.getTime(); if (t <= va) t += stepMin * 60e3; while (t < vb) { hours.push(t); t += stepMin * 60e3; } }
-  const ticks = [va, ...hours, vb].filter((t, i, arr) => i === 0 || i === arr.length - 1 || (X(t) > 40 && X(t) < w - 40));
+  // Rótulos de hora pela regra única (core/axis): início e fim sempre, marca do meio só se não encostar (Rod, 15/12: "21:2200:00")
+  const ticks = [va, ...hours, vb];
+  const tickLabels = w > 0 ? axisLabels(ticks, X, w, 34) : [];
   const chip = (k: 'hr' | 'o2', icon: IconName, label: string, color: string) => (
     <Pressable onPress={() => toggle(k)} testID={k === 'hr' ? 'hypno-hr' : 'hypno-spo2'} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: ov === k ? color : colors.border, backgroundColor: ov === k ? color : 'transparent' }}>
       <Ionicons name={icon} size={16} color={ov === k ? '#fff' : color} /><Text style={{ fontSize: 13, fontWeight: '600', color: ov === k ? '#fff' : colors.text }}>{label}</Text>
@@ -562,8 +565,8 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
         )}
       </View>
       <View style={{ height: 14, marginTop: -4, marginRight: AX }}>
-        {w > 0 && ticks.map((t, i) => (
-          <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 34, X(t) - 17)), width: 34, textAlign: i === 0 ? 'left' : i === ticks.length - 1 ? 'right' : 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t)}</PlainText>
+        {tickLabels.map(({ t, left }, i) => (
+          <PlainText key={i} numberOfLines={1} maxFontSizeMultiplier={1} style={{ position: 'absolute', left, width: 34, textAlign: i === 0 ? 'left' : i === tickLabels.length - 1 ? 'right' : 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t)}</PlainText>
         ))}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16, rowGap: 4 }}>
@@ -811,8 +814,8 @@ function DayChartBody({ points: all, color, height = 180, unit = '', span: dom, 
         </ZoomArea>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>
-        {w > 0 && xTicks.map((t, i) => (
-          <PlainText key={i} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, X(t) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t === b ? b - 60000 : t).replace('23:59', '24:00')}</PlainText>
+        {w > 0 && axisLabels(xTicks, X, w, 36).map(({ t, left }) => (
+          <PlainText key={t} numberOfLines={1} maxFontSizeMultiplier={1} style={{ position: 'absolute', left, width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{clock(t === b ? b - 60000 : t).replace('23:59', '24:00')}</PlainText>
         ))}
       </View>
       {stats && <MinAvgMax testID="daychart-stats" min={fmtNum(statsOverride?.min ?? stat.min)} avg={fmtNum(statsOverride?.avg ?? stat.avg)} max={fmtNum(statsOverride?.max ?? stat.max)} unit={unit} />}
@@ -1030,8 +1033,8 @@ export function CumulativeLine({ byHour, goal, color, untilHour = 23, height = 1
         )}
       </ZoomArea>
       <View style={{ height: 14 }}>
-        {w > 0 && ticks.map((h) => (
-          <PlainText key={h} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 30, x(h) - 15)), width: 30, textAlign: 'center', fontSize: 11, color: colors.muted }}>{hh(h)}</PlainText>
+        {w > 0 && axisLabels(ticks, x, w, 30).map(({ t: h, left }) => (
+          <PlainText key={h} numberOfLines={1} maxFontSizeMultiplier={1} style={{ position: 'absolute', left, width: 30, textAlign: 'center', fontSize: 11, color: colors.muted }}>{hh(h)}</PlainText>
         ))}
       </View>
     </View>
@@ -1189,8 +1192,8 @@ export function DayReadings({ day, readings, hiColor, loColor, unit = '', height
         </ZoomArea>
       </View>
       <View style={{ height: 14, marginLeft: AX }}>
-        {w > 0 && xTicks.map((t) => (
-          <PlainText key={t} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 36, X(t) - 18)), width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{t >= b ? '24:00' : clock(t)}</PlainText>
+        {w > 0 && axisLabels(xTicks, X, w, 36).map(({ t, left }) => (
+          <PlainText key={t} numberOfLines={1} maxFontSizeMultiplier={1} style={{ position: 'absolute', left, width: 36, textAlign: 'center', fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] }}>{t >= b ? '24:00' : clock(t)}</PlainText>
         ))}
       </View>
     </View>

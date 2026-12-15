@@ -39,3 +39,22 @@ export function pctAxis(values: readonly number[]): Axis {
   const lo = Math.min(90, Math.floor((Math.min(...values) - 2) / 5) * 5), hi = 100;
   return { lo, hi, ticks: ticksFrom(lo, hi, hi - lo > 20 ? 10 : 5) };
 }
+
+/**
+ * Regra ÚNICA dos rótulos de hora no eixo X dos gráficos de série (Rod, 15/12: "21:2200:00" no gráfico 24 horas).
+ * Cada rótulo é uma caixa de `labelW` px centrada na marca e presa dentro do gráfico. O primeiro e o último
+ * (início e fim do trecho) sempre aparecem; uma marca do meio só entra se não encostar no rótulo antes dela
+ * nem no último, com `minGap` px de folga. Nunca dois rótulos sobrepostos.
+ */
+export function axisLabels(ticks: readonly number[], X: (t: number) => number, w: number, labelW: number, minGap = 6): { t: number; left: number }[] {
+  const at = (t: number) => ({ t, left: Math.max(0, Math.min(w - labelW, X(t) - labelW / 2)) });
+  if (ticks.length < 2) return ticks.map(at);
+  const first = at(ticks[0]), last = at(ticks[ticks.length - 1]);
+  const out = [first];
+  for (const t of ticks.slice(1, -1)) {
+    const l = at(t);
+    if (l.left >= out[out.length - 1].left + labelW + minGap && l.left + labelW + minGap <= last.left) out.push(l);
+  }
+  if (last.left >= out[out.length - 1].left + labelW + minGap) out.push(last);
+  return out;
+}
