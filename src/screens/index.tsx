@@ -11,7 +11,7 @@ import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
 import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
-import { DashWidget, dashboardOf, hasMetricData, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
+import { DashWidget, dashboardOf, hasDayData, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
 import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, StripDay, VitalRanges, type IconName } from '../kit';
 import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
@@ -270,12 +270,12 @@ export default function HealthHome() {
   /** Valor do dia contra a faixa típica do núcleo (só com 3+ medidas nos 14 dias anteriores). */
   const vsUsual = (key: TypicalKey) => typicalStatus(h.days, sel, key) ?? null;
   const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days, sessions: sessionsFor, dayHr, readings };
-  // Fora da edição, o widget PADRÃO (id d-*) aparece quando o relógio já entregou aquele dado alguma vez; chega o dado, ele aparece sozinho.
-  // Os que a pessoa adicionou ficam sempre. Na edição aparecem todos, para ela poder mover ou tirar.
+  // Sem informação de verdade, nada na Saúde (Rod, 14/12): fora da edição, widget sem leitura no dia escolhido não aparece,
+  // seja do painel padrão ou adicionado pela pessoa; chega o dado, ele volta sozinho. Na edição aparecem todos, para mover ou tirar.
   const withData = new Map<string, boolean>(); // por render (sem hook: esta parte vem depois de um return antecipado)
   const shows = (w: WItem) => {
-    if (arranging || !w.id.startsWith('d-')) return true;
-    if (!withData.has(w.m)) withData.set(w.m, hasMetricData(w.m, ctx));
+    if (arranging) return true;
+    if (!withData.has(w.m)) withData.set(w.m, hasDayData(w.m, ctx));
     return withData.get(w.m)!;
   };
   const list = ((draft ?? saved) as WItem[]).filter(shows);

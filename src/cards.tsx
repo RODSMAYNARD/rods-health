@@ -59,17 +59,20 @@ export function RecoveryCard({ style }: { style?: object }) {
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </View>
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Metric icon="moon" label="Sleep" value={fmtSleep(today.sleepMin)} color={col('sleep')} />
-          {/* Só o número no valor; o estado vai no rótulo (em pt "19 · Relaxado" cortava). O rótulo quebra em 2 linhas se precisar. */}
-          <Metric icon="happy-outline" label={st && !st.noData && st.status ? `${tr('Stress')} · ${st.status.text}` : 'Stress'} value={st && !st.noData && st.value ? st.value : '–'} color={st?.color ?? col('stress')} />
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Metric icon="heart" label="Heart rate" value={hr && !hr.noData && hr.value ? `${hr.value} bpm` : '–'} color={hr?.color ?? col('heart')} />
-          <Metric icon="pulse" label="HRV" value={today.hrv ? `${today.hrv} ms` : '–'} color={col('hrv')} />
-        </View>
-      </View>
+      {/* Sem leitura de verdade, o número não aparece (Rod, 14/12): nada de "–"; só os que têm valor, de 2 em 2 */}
+      {(() => {
+        const tiles = [
+          today.sleepMin != null && <Metric key="sleep" icon="moon" label="Sleep" value={fmtSleep(today.sleepMin)} color={col('sleep')} />,
+          // Só o número no valor; o estado vai no rótulo (em pt "19 · Relaxado" cortava). O rótulo quebra em 2 linhas se precisar.
+          !!(st && !st.noData && st.value) && <Metric key="stress" icon="happy-outline" label={st!.status ? `${tr('Stress')} · ${st!.status.text}` : 'Stress'} value={st!.value} color={st!.color ?? col('stress')} />,
+          !!(hr && !hr.noData && hr.value) && <Metric key="hr" icon="heart" label="Heart rate" value={`${hr!.value} bpm`} color={hr!.color ?? col('heart')} />,
+          !!today.hrv && <Metric key="hrv" icon="pulse" label="HRV" value={`${today.hrv} ms`} color={col('hrv')} />,
+        ].filter(Boolean);
+        if (!tiles.length) return null;
+        const rows = [];
+        for (let i = 0; i < tiles.length; i += 2) rows.push(<View key={i} style={{ flexDirection: 'row', gap: 8 }}>{tiles.slice(i, i + 2)}</View>);
+        return <View style={{ gap: 8 }}>{rows}</View>;
+      })()}
     </Pressable>
   );
 }

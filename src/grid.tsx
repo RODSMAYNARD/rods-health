@@ -49,6 +49,14 @@ export function hasMetricData(m: string, c: Ctx): boolean {
   return ok;
 }
 
+/** Tem leitura de verdade no dia escolhido (`c.sel`)? Cartões e especiais (metas, 24 horas) decidem sozinhos. */
+export function hasDayData(m: string, c: Ctx): boolean {
+  if (m.startsWith(CARD_PREFIX)) return true;
+  const def = METRICS.find((x) => x.id === m);
+  if (!def || def.special) return true;
+  try { return !def.build(c).noData; } catch { return false; }
+}
+
 export const defaultWidgets = (_days: DayHealth[]): DashItem[] => DEFAULT_DASH.map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
 
 export { DEFAULT_CARDS, UNIFIED } from './core/dashboard';
@@ -260,9 +268,8 @@ export function WidgetPicker({ c, pick, cards = [], onClose, onChoose }: { c: Ct
               {cards.length > 0 && heading('Cards')}
               {cards.map(cardRow)}
               {heading('Widgets')}
+              {/* Só o que já tem leitura de verdade (Rod, 14/12: sem informação, nada na Saúde) */}
               {METRICS.filter((x) => hasDataFor(x, c)).map(row)}
-              {heading('No data yet')}
-              {METRICS.filter((x) => !hasDataFor(x, c)).map(row)}
             </>
           )}
           {!!m && Array.from({ length: nVariants(m) }, (_, i) => i + 1).map((v) => (
