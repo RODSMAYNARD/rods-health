@@ -158,6 +158,8 @@ export const readBandSeries = (): Promise<BandSeries> => (H?.readBandSeries ? H.
 export const syncBandSeries = (): Promise<BandSeries | null> => (H?.syncBandSeries ? H.syncBandSeries().catch(() => null) : Promise.resolve(null));
 export const bandInfo = () => (H?.bandInfo ? H.bandInfo().catch(() => null) : Promise.resolve(null));
 /** O app tem pulseira por Bluetooth (ponte ligada e tela própria): mostra o caminho até ela. */
+/** O app lê o histórico da pulseira pelo módulo? (o Reps tem pulseira própria e não lê: lá não há o que "falhar") */
+export const canSyncBand = () => !!H?.syncBandSeries;
 export const hasBand = () => !!H?.bandInfo && !!H?.routes?.band;
 
 export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));

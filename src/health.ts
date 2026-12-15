@@ -20,7 +20,7 @@ import type { FetchResult, GroupRead } from './core/merge';
 import { logWater } from './core/water';
 import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
-import { bandInfo, readBandSeries, readBandVitals, syncBandSeries, syncStress } from './host';
+import { bandInfo, canSyncBand, readBandSeries, readBandVitals, syncBandSeries, syncStress } from './host';
 import { bandDue, bandHourlySteps, bandHr, EMPTY_BAND, hasBandData, hasDevice, maxHourly, sampleOffByBand, sampleShown, withBandDays, withBandToday, type BandSeries } from './core/band';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { hrvByNight, readinessInfo, vsBase } from './core/indicators';
@@ -712,6 +712,8 @@ async function readBand(force: boolean): Promise<boolean> {
   if (!bandPaired && (await bandInfo())) { bandPaired = true; selSubs.forEach((f) => f()); }
   set(await readBandSeries());
   await bandTurnsSampleOff();
+  // App sem leitura do histórico da pulseira pelo módulo (o Reps): nada a ler, então nunca "falhou" (antes o aviso ficava para sempre)
+  if (!canSyncBand()) return true;
   if (!bandDue({ now: Date.now(), ok: bandOkAt, failed: bandFailAt, force })) return !bandFailed();
   const read = await syncBandSeries();
   if (read) {
