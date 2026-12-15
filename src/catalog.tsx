@@ -2,6 +2,7 @@
  * Catálogo de widgets da Saúde: para cada métrica, monta o `WSpec` do dia escolhido a partir dos dados do aparelho.
  * Sem dado = valor "–" e faixa vazia (nunca 0 inventado). Estresse, prontidão e carga de treino são indicadores NOSSOS (não médicos).
  */
+import { dayCurve, hoursCurve } from './core/curve';
 import { fmtSleep, readiness, readinessInfo, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC, STATUS_COLOR } from './kit';
 import { stressEstimate, stressState, typicalRange, TYPICAL, type TypicalKey } from './core/indicators';
@@ -13,7 +14,8 @@ import type { Href } from 'expo-router';
 
 export type Ctx = { days: DayHealth[]; today: Intraday | null; goals: Goals; sel: string; isToday: boolean; units: { weight: 'kg' | 'lbs'; distance: 'km' | 'mi' }; toDist: (m: number) => number; toWeight: (kg: number) => number; bp?: BpReading[];
   /** Estresse medido pelo relógio (por dia) e os ajustes do widget que está sendo desenhado. */ stress?: StressDay[]; opt?: Record<string, string>;
-  /** Treinos do app (séries de trabalho), para a carga de treino. */ sessions?: Session[] };
+  /** Treinos do app (séries de trabalho), para a carga de treino. */ sessions?: Session[];
+  /** Leituras do dia escolhido (FC com hora e passos por hora), para os gráficos de dia. */ dayHr?: { t: number; v: number }[] | null; dayHours?: number[] | null };
 /** Ajuste próprio de um widget (a lista de cada um será definida depois; a tela Configuration já mostra o que vier aqui). */
 export type WidgetSetting = {
   id: string; label: string; kind: 'text' | 'choice' | 'toggle'; icon?: WSpec['icon']; hint?: string;
@@ -195,9 +197,9 @@ export const METRICS: MetricDef[] = [
   } },
   { id: 'steps', label: 'Steps', icon: 'footsteps', color: MC.steps, to: '/health/metric?id=steps', build: (c) => {
     const h = helpers(c), v = h.day?.steps;
-    let cum: number[] | undefined;
-    if (c.isToday && c.today?.date === c.sel) { let t = 0; cum = c.today.stepsByHour.map((x) => (t += x)); }
-    const series: Series = cum ? { kind: 'area', data: cum, goal: c.goals.steps, labels: ['00', '06', '12', '18', '24'] } : { kind: 'bars', data: h.w7((d) => d.steps), labels: h.wl, goal: c.goals.steps };
+    // todo dia igual: a curva das horas daquele dia; sem leitura, sem gráfico
+    const curve = hoursCurve(c.isToday && c.today?.date === c.sel ? c.today.stepsByHour : c.dayHours, c.sel, Date.now());
+    const series: Series | undefined = curve && { kind: 'area', ...curve, goal: c.goals.steps, labels: ['00', '06', '12', '18', '24'] };
     return { label: tr('Steps'), icon: 'footsteps', color: MC.steps, value: n(v), ...goalSpec(v, c.goals.steps, (x) => n(x)), noData: v == null, series,
       stats: [{ v: `${n(v)}`, l: tr('Steps') }, { v: `${n(c.toDist(h.day?.distanceM ?? 0), 1)} ${c.units.distance}`, l: tr('Distance') }, { v: `${n(h.day?.exerciseMin)} min`, l: tr('Active time') }, { v: n(Math.max(0, c.goals.steps - (v ?? 0))), l: tr('To goal') }] };
   } },
@@ -211,11 +213,12 @@ export const METRICS: MetricDef[] = [
   { id: 'heart', label: 'Heart rate', short: 'Rate', // o coração já diz que é cardíaca (Rod)
     icon: 'heart', color: MC.heart, to: '/health/metric?id=hr', build: (c) => {
     const h = helpers(c), v = h.day?.avgHr;
-    const line = c.isToday && c.today?.date === c.sel && c.today.hr.length > 3 ? c.today.hr.map((p) => p.bpm) : undefined;
+    const live = c.isToday && c.today?.date === c.sel && c.today.hr.length > 1 ? c.today.hr.map((p) => ({ t: p.t, v: p.bpm })) : c.dayHr;
+    const curve = dayCurve(live, c.sel, Date.now());
     const zones: Zone[] = [{ to: 0.2, color: '#9CA3AF' }, { to: 0.4, color: G.blue }, { to: 0.6, color: G.green }, { to: 0.8, color: G.amber }, { to: 1, color: G.red }];
     return { label: tr('Heart rate'), short: tr('Rate'), icon: 'heart', color: MC.heart, value: n(v), unit: 'bpm', frac: v != null ? (v - 40) / 140 : undefined, zones,
       status: h.day?.restingHr != null ? { text: `${tr('Resting')} ${n(h.day.restingHr)}`, color: MC.heart } : undefined, noData: v == null,
-      series: line ? { kind: 'area', data: line, goal: h.day?.restingHr, labels: ['00', '06', '12', '18', '24'] } : { kind: 'bars', data: h.w7((d) => d.avgHr), labels: h.wl },
+      series: curve && { kind: 'area', ...curve, goal: h.day?.restingHr, labels: ['00', '06', '12', '18', '24'] },
       stats: [{ v: `${n(v)} bpm`, l: '' }, { v: `${n(h.day?.restingHr)} bpm`, l: tr('Resting') }, { v: `${n(h.day?.minHr)} bpm`, l: tr('Minimum') }, { v: `${n(h.day?.maxHr)} bpm`, l: tr('Maximum') }] };
   } },
   { id: 'rhr', label: 'Resting HR', icon: 'heart', color: MC.heart, to: '/health/metric?id=rhr', build: (c) => {

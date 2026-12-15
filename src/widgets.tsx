@@ -14,7 +14,7 @@ export type Zone = { to: number; color: string };
 export type Series =
   | { kind: 'bars'; data: (number | undefined)[]; labels?: string[]; colors?: (string | undefined)[]; goal?: number; band?: [number, number]; max?: number; /** rótulos soltos (00 06 12 18 24), não um por barra */ spread?: boolean }
   | { kind: 'stack'; data: { a: number; b: number }[]; labels?: string[]; colorA: string; colorB: string; goal?: number }
-  | { kind: 'line' | 'area'; data: number[]; labels?: string[]; goal?: number; band?: [number, number]; bands?: { from: number; to: number; color: string }[] }
+  | { kind: 'line' | 'area'; data: number[]; /** posição de cada valor no eixo (0–1); sem ela, espaços iguais */ at?: number[]; cuts?: number[]; labels?: string[]; goal?: number; band?: [number, number]; bands?: { from: number; to: number; color: string }[] }
   | { kind: 'stages'; segs: { s: 'awake' | 'light' | 'deep' | 'rem'; a: number; b: number }[]; labels?: string[] }
   | { kind: 'range'; data: { hi?: number; lo?: number }[]; labels?: string[]; colorHi: string; colorLo: string };
 export type WSpec = {
@@ -130,17 +130,18 @@ export function WChart({ s, color, height, labels = true }: { s: Series; color: 
       if (d.length < 2) return null;
       const all = [...d, ...(s.band ?? []), ...(s.bands?.flatMap((b) => [b.from, b.to]) ?? [])];
       const lo = Math.min(...all), hi = Math.max(...all), span = Math.max(1e-9, hi - lo);
-      const X = (i: number) => 4 + (i / (d.length - 1)) * (w - 8);
+      const X = (i: number) => 4 + (s.at?.[i] ?? i / (d.length - 1)) * (w - 8);
       const Y = (v: number) => H - 5 - ((v - lo) / span) * (H - 10);
-      const pts = d.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
+      // trechos separados onde ficou tempo sem leitura
+      const runs = [0, ...(s.cuts ?? [])].map((from, k) => d.slice(from, s.cuts?.[k] ?? d.length).map((v, i) => `${X(from + i)},${Y(v)}`));
       const last = { x: X(d.length - 1), y: Y(d[d.length - 1]) };
       return (
         <Svg width={w} height={H}>
           {s.bands?.map((b, i) => <Rect key={i} x={0} y={Y(b.to)} width={w} height={Math.max(1, Y(b.from) - Y(b.to))} fill={b.color} opacity={0.22} />)}
           {s.band && <Rect x={0} y={Y(s.band[1])} width={w} height={Math.max(2, Y(s.band[0]) - Y(s.band[1]))} fill={color} opacity={0.14} />}
           {s.goal != null && <Line x1={0} x2={w} y1={Y(s.goal)} y2={Y(s.goal)} stroke={colors.faint} strokeWidth={1} strokeDasharray="4 4" />}
-          {s.kind === 'area' && <Path d={`M ${X(0)} ${H} L ${pts.split(' ').join(' L ')} L ${last.x} ${H} Z`} fill={color} opacity={0.14} />}
-          <Polyline points={pts} fill="none" stroke={s.bands ? colors.text : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {s.kind === 'area' && runs.map((r, k) => <Path key={k} d={`M ${r[0].split(',')[0]} ${H} L ${r.join(' L ')} L ${r[r.length - 1].split(',')[0]} ${H} Z`} fill={color} opacity={0.14} />)}
+          {runs.map((r, k) => <Polyline key={k} points={(r.length > 1 ? r : [r[0], r[0]]).join(' ')} fill="none" stroke={s.bands ? colors.text : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
           <Circle cx={last.x} cy={last.y} r={3.5} fill={s.bands ? colors.text : color} />
         </Svg>
       );
@@ -253,7 +254,8 @@ export function LegendList({ items }: { items: { c: string; l: string; v?: strin
 /** O widget, em qualquer das variações. `legend` = mostra a legenda das cores embaixo. */
 export function Widget({ spec: s, variant, onPress, onLongPress, style, testID, legend }: { spec: WSpec; variant: number; onPress?: () => void; onLongPress?: () => void; style?: StyleProp<ViewStyle>; testID?: string; legend?: boolean }) {
   const card: ViewStyle = { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 14, gap: 8, minWidth: 0 };
-  const ser = s.series;
+  // dia sem a informação não mostra gráfico (Rod, 14/12)
+  const ser = s.noData ? undefined : s.series;
   // Variações que já desenham a legenda (5 e 9) não repetem
   const extraLegend = legend && !(s.legend?.length && (variant === 5 || variant === 9)) ? <LegendList items={legendOf(s)} /> : null;
   const wrap = (kids: React.ReactNode, extra?: ViewStyle) => (

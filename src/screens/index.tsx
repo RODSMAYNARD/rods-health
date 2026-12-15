@@ -17,6 +17,7 @@ import { Text } from '../host';
 import { DateScroller, DayHeader, weekdayShort } from '../host';
 import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../host';
 import { toDisplayDist, toDisplayWeight } from '../host';
+import { useDayHr, useHourly } from '../nightData';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, sampleAllowed, setSample, setSelDay, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
 import { locale, tr } from '../host';
 import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
@@ -124,6 +125,9 @@ export default function HealthHome() {
   const goalView = (x: (typeof GOALS)[number]) => (x.dist ? { fmt: (m: number) => n1(toDisplayDist(m, units)), unit: units.distance as string } : { fmt: x.fmt, unit: x.unit });
   const g = h.goals;
   const sel = h.selDate;
+  // leituras do dia escolhido para os gráficos de dia (FC e passos): o mesmo cálculo para hoje e dias passados
+  const dayHr = useDayHr(sel, h.isSample);
+  const dayHours = useHourly('steps', sel, h.isSample, h.days.find((d) => d.date === sel)?.steps);
   const setSel = setSelDay;
   const { width: winW } = useWindowDimensions(); // faixa de dias = largura da tela menos o padding de 16 de cada lado
   const [info, setInfo] = useState(false);
@@ -264,7 +268,7 @@ export default function HealthHome() {
   const rhrBase = rInfo.rhrBase;
   /** Valor do dia contra a faixa típica do núcleo (só com 3+ medidas nos 14 dias anteriores). */
   const vsUsual = (key: TypicalKey) => typicalStatus(h.days, sel, key) ?? null;
-  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days, sessions: sessionsFor };
+  const ctx: Ctx = { days: h.days, today: h.today, goals: g, sel, isToday, units, toDist: (m) => toDisplayDist(m, units), toWeight: (kg) => toDisplayWeight(kg, units), bp: h.isSample && !bp.length ? sampleBpMemo : bp, stress: stress.days, sessions: sessionsFor, dayHr, dayHours };
   // Fora da edição, o widget PADRÃO (id d-*) aparece quando o relógio já entregou aquele dado alguma vez; chega o dado, ele aparece sozinho.
   // Os que a pessoa adicionou ficam sempre. Na edição aparecem todos, para ela poder mover ou tirar.
   const withData = new Map<string, boolean>(); // por render (sem hook: esta parte vem depois de um return antecipado)
