@@ -22,6 +22,7 @@ import { useDayHr, useDayReadings } from '../nightData';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, sampleAllowed, setSample, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
 import { locale, tr } from '../host';
 import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading, hasBand } from '../host';
+import { packColumns } from '../core/dashboard';
 import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
 import { useStress } from '../stressData';
 import { EditItem, moveKey, useSortable } from '../customize';
@@ -119,6 +120,8 @@ function FactText({ f, first }: { f: Fact; first: boolean }) {
 }
 
 export default function HealthHome() {
+  // Altura de cada card médio do painel, para pôr o próximo na coluna mais curta
+  const [dashHts, setDashHts] = useState<Record<string, number>>({});
   const h = useHealth();
   const { profile } = useHealthProfile();
   const units = profile.units;
@@ -559,7 +562,7 @@ export default function HealthHome() {
                 {node}
               </EditItem>
             );
-          })}
+          }, dashHts, (id, h) => setDashHts((o) => (o[id] === h ? o : { ...o, [id]: h })))}
         </View>
 
         {arranging && (
@@ -703,15 +706,21 @@ const isHalf = (w: { m: string; v: number }) => !isFullWidget(w as never) && !ca
  * continuam ocupando a linha inteira entre os grupos. A ordem da lista (e do arrastar) é a mesma de antes.
  * Cada card médio fica na altura do próprio conteúdo: sem igualar com o vizinho e sem faixas 200/225/250 (Rod, 2026-12-11).
  */
-function inColumns<T extends { id: string; m: string; v: number }>(list: T[], half: (w: T) => boolean, render: (w: T, i: number) => ReactNode): ReactNode[] {
+function inColumns<T extends { id: string; m: string; v: number }>(list: T[], half: (w: T) => boolean, render: (w: T, i: number) => ReactNode,
+  hts: Record<string, number> = {}, onHeight?: (id: string, h: number) => void): ReactNode[] {
   const out: ReactNode[] = [];
   let run: [T, number][] = [];
   const flush = () => {
     if (!run.length) return;
-    const cols = [run.filter((_, k) => k % 2 === 0), run.filter((_, k) => k % 2 === 1)];
+    // Cada card vai para a coluna mais curta (Rod, 15/12: o "24 horas" ficava embaixo da esquerda com a direita vazia)
+    const nodes = new Map(run.map(([w, i]) => [w.id, render(w, i)] as const));
+    const cols = packColumns(run, ([w]) => (nodes.get(w.id) ? hts[w.id] : 0));
     out.push(
       <View key={`cols-${run[0][0].id}`} style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        {cols.map((col, c) => <View key={c} style={{ width: '48.5%', gap: 12 }}>{col.map(([w, i]) => render(w, i))}</View>)}
+        {cols.map((col, c) => <View key={c} style={{ width: '48.5%', gap: 12 }}>{col.map(([w]) => {
+          const node = nodes.get(w.id);
+          return node ? <View key={w.id} onLayout={(e) => onHeight?.(w.id, Math.round(e.nativeEvent.layout.height))}>{node}</View> : null;
+        })}</View>)}
       </View>,
     );
     run = [];

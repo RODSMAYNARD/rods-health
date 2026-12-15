@@ -120,3 +120,20 @@ function baseDashboard(h0: { dash?: DashItem[]; layout: HomeLayout }, defaults: 
     .filter((id) => id === 'tiles' || !h0.layout.hidden.includes(id))
     .flatMap((id) => (id === 'tiles' ? widgets : [{ id: `c-${id}`, m: `${CARD_PREFIX}${id}`, v: 1 }]));
 }
+
+/**
+ * Painel em duas colunas sem buraco (Rod, 15/12): cada card médio, na ordem da lista, vai para a coluna mais curta
+ * até ali (empate: esquerda). Enquanto falta a altura de algum card (primeiro desenho), alterna esquerda/direita.
+ */
+export function packColumns<T>(items: readonly T[], height: (x: T) => number | undefined, gap = 12): [T[], T[]] {
+  const hs = items.map(height);
+  if (hs.some((h) => h === undefined)) return [items.filter((_, k) => k % 2 === 0), items.filter((_, k) => k % 2 === 1)];
+  const cols: [T[], T[]] = [[], []];
+  const sum = [0, 0];
+  items.forEach((x, k) => {
+    const c = sum[1] < sum[0] ? 1 : 0;
+    cols[c].push(x);
+    if (hs[k]! > 0) sum[c] += hs[k]! + gap;
+  });
+  return cols;
+}
