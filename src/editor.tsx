@@ -34,10 +34,11 @@ export function MenuRow({ icon, label, sub, onPress, danger, disabled, chevron, 
 }
 
 /** Seis pontos do cabeçalho. */
-export function DashboardMenu({ visible, onClose, onConnect, onAdd, onEdit, onSettings }: { visible: boolean; onClose: () => void; onConnect?: () => void; onAdd?: () => void; onEdit?: () => void; onSettings?: () => void }) {
+export function DashboardMenu({ visible, onClose, onBand, onConnect, onAdd, onEdit, onSettings }: { visible: boolean; onClose: () => void; onBand?: () => void; onConnect?: () => void; onAdd?: () => void; onEdit?: () => void; onSettings?: () => void }) {
   // Menu único da Saúde (botão ⋯/⋮ do cabeçalho): a conexão (o que era a engrenagem) em cima das ações do painel.
   return (
     <Sheet visible={visible} onClose={onClose} title="Health">
+      {!!onBand && <MenuRow icon="bluetooth" label="Fitness band" sub={tr('Connect by Bluetooth')} onPress={onBand} testID="health-menu-band" />}
       {!!onConnect && <MenuRow icon="watch-outline" label="Devices and connection" sub={tr('Connect, data sources, disconnect')} onPress={onConnect} testID="health-menu-connect" />}
       {!!onAdd && <MenuRow icon="add" label="Add widget" sub={tr('Choose a new card or widget')} onPress={onAdd} testID="dash-menu-add" />}
       {!!onEdit && <MenuRow icon="brush-outline" label="Edit Dashboard" sub={tr('Move, change and add widgets')} onPress={onEdit} testID="dash-menu-edit" />}

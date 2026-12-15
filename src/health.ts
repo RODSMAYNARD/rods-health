@@ -13,15 +13,15 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { downsample, eachHcHrSample, eachPoint, summarizeWorkoutHr } from './core/hr';
 import { coverFrom, GROUP_HC_TYPE, readAllPages, RECENT_DAYS, runRead, STAGE_NIGHTS, HISTORY_DAYS, visibleDays } from './core/merge';
 import type { FetchResult, GroupRead } from './core/merge';
 import { logWater } from './core/water';
 import { bucketHours, summarizeHrv, summarizeResp, summarizeSpo2, type HourlyKind, type Point, type Series } from './core/night';
 import { applySleep, hcSleepSamples, hkSleepSamples, SLEEP_PAD_MS, sleepDays } from './core/sleep';
-import { bandInfo, readBandSeries, readBandVitals, syncBandSeries } from './host';
-import { bandHourlySteps, bandHr, EMPTY_BAND, hasBandData, hasDevice, maxHourly, sampleOffByBand, sampleShown, withBandDays, withBandToday, type BandSeries } from './core/band';
+import { bandInfo, readBandSeries, readBandVitals, syncBandSeries, syncStress } from './host';
+import { bandDue, bandHourlySteps, bandHr, EMPTY_BAND, hasBandData, hasDevice, maxHourly, sampleOffByBand, sampleShown, withBandDays, withBandToday, type BandSeries } from './core/band';
 import { createHealthStore, DEFAULT_GOALS, EMPTY_LAYOUT } from './core/store';
 import { hrvByNight, readinessInfo, vsBase } from './core/indicators';
 import { addDays, avg, dayBounds, dayKey, pct, r0, r1, startOfDay, todayKey, valuesByDay } from './core/time';
@@ -486,7 +486,11 @@ const store = createHealthStore({
  * Sincroniza e ACUMULA no aparelho. Sem `days`: a 1ª vez lê 180 dias (histórico), as seguintes só 30 (os dias
  * mais antigos já estão guardados). Uma sincronização por vez.
  */
-export function sync(days?: number): Promise<void> { return store.sync(days); }
+export async function sync(days?: number): Promise<boolean> {
+  // Na mão: Health Connect / Apple Health e a pulseira, juntos. false = há pulseira pareada e não deu para ler.
+  const [, band] = await Promise.all([store.sync(days), refreshBand(true)]);
+  return band;
+}
 /** Estado guardado agora (para comparar antes e depois de sincronizar). */
 export const healthSnapshot = () => store.get();
 
@@ -682,26 +686,42 @@ function shownDays(s: Saved) {
 /* Pulseira do app: FC e passos guardados, lidos ao abrir a Saúde e somados aos dias e a hoje. */
 let band: BandSeries = EMPTY_BAND;
 let bandPaired = false;
-let bandSyncAt = 0;
-let bandRun: Promise<void> | null = null;
+let bandOkAt = 0, bandFailAt = 0;
+let bandQueue: Promise<unknown> = Promise.resolve();
+const bandFailed = () => bandPaired && bandFailAt > bandOkAt;
 const bandState = () => ({ paired: bandPaired, hasData: hasBandData(band) });
 /** Com a pulseira pareada ou com dados, o exemplo guardado é desligado (como ao conectar o Health Connect). */
 async function bandTurnsSampleOff() {
   await store.ready();
   if (sampleOffByBand(store.get().sample, bandState())) store.update({ sample: false });
 }
-/** Relê o guardado da pulseira e, se passaram 15 min, lê a pulseira de novo. Avisa as telas quando muda. */
-export function refreshBand(): Promise<void> {
-  bandRun ??= (async () => {
-    const set = (x: BandSeries | null) => { if (x && x !== band && (x.hr.length !== band.hr.length || x.steps.length !== band.steps.length || x.hr.at(-1)?.t !== band.hr.at(-1)?.t || x.steps.at(-1)?.steps !== band.steps.at(-1)?.steps)) { band = x; selSubs.forEach((f) => f()); } };
-    // Pulseira pareada conta como dispositivo (sem a tela de conectar por cima). Pareada uma vez, fica pareada até o app
-    // reabrir: assim bandInfo (que pode ler a bateria por Bluetooth) roda só enquanto não há pulseira.
-    if (!bandPaired && (await bandInfo())) { bandPaired = true; selSubs.forEach((f) => f()); }
-    set(await readBandSeries());
-    await bandTurnsSampleOff();
-    if (Date.now() - bandSyncAt > 15 * 60000) { bandSyncAt = Date.now(); set(await syncBandSeries()); await bandTurnsSampleOff(); }
-  })().finally(() => { bandRun = null; });
-  return bandRun;
+/**
+ * Relê o guardado da pulseira e, na hora certa (`bandDue`) ou na mão (`force`), lê a pulseira. Uma leitura por vez.
+ * false = há pulseira pareada e não deu para ler (as telas avisam, em vez de mostrar dado velho calado).
+ */
+export function refreshBand(force = false): Promise<boolean> {
+  const run = bandQueue.then(() => readBand(force));
+  bandQueue = run.catch(() => {});
+  return run;
+}
+
+async function readBand(force: boolean): Promise<boolean> {
+  const set = (x: BandSeries | null) => { if (x && x !== band && (x.hr.length !== band.hr.length || x.steps.length !== band.steps.length || x.hr.at(-1)?.t !== band.hr.at(-1)?.t || x.steps.at(-1)?.steps !== band.steps.at(-1)?.steps)) { band = x; selSubs.forEach((f) => f()); } };
+  // Pulseira pareada conta como dispositivo (sem a tela de conectar por cima). Pareada uma vez, fica pareada até o app
+  // reabrir: assim bandInfo (que pode ler a bateria por Bluetooth) roda só enquanto não há pulseira.
+  if (!bandPaired && (await bandInfo())) { bandPaired = true; selSubs.forEach((f) => f()); }
+  set(await readBandSeries());
+  await bandTurnsSampleOff();
+  if (!bandDue({ now: Date.now(), ok: bandOkAt, failed: bandFailAt, force })) return !bandFailed();
+  const read = await syncBandSeries();
+  if (read) {
+    bandOkAt = Date.now();
+    set(read);
+    await syncStress(); // junto, na mesma hora (a pulseira só guarda o estresse de hoje)
+  } else bandFailAt = Date.now();
+  await bandTurnsSampleOff();
+  selSubs.forEach((f) => f());
+  return !bandFailed();
 }
 
 /** Junta a água anotada no app aos dias (cria o dia se ainda não existir). */
@@ -716,7 +736,7 @@ export function addWater(date: string, liters: number) {
   store.update((s) => { const cur = s.water?.[date] ?? 0; const v = Math.max(0, Math.round((cur + liters) * 100) / 100); return { water: { ...s.water, [date]: v }, waterLog: logWater(s.waterLog, date, liters, Date.now()) }; });
 }
 
-export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string };
+export type HealthView = Saved & { isSample: boolean; hasData: boolean; selDate: string; /** há pulseira pareada e a última leitura falhou */ bandFailed?: boolean };
 let sampleCache: { key: string; data: ReturnType<typeof sampleData> } | null = null;
 /** Dados de exemplo do dia (gerados uma vez por dia, fora do render). */
 function sampleForToday() {
@@ -733,14 +753,19 @@ export function useHealth(): HealthView {
     selSubs.add(f);
     const off = store.subscribe(f);
     let on = true;
-    store.ready().then(() => {
-      if (on) f();
-      const x = store.get();
-      // conta também a tentativa que falhou, para não reler a cada tela aberta
-      if (x.connected && Date.now() - Math.max(x.syncedAt ?? 0, x.attemptAt ?? 0) > 30 * 60000) store.sync();
-    });
-    refreshBand();
-    return () => { on = false; selSubs.delete(f); off(); };
+    const wake = () => {
+      store.ready().then(() => {
+        if (on) f();
+        const x = store.get();
+        // conta também a tentativa que falhou, para não reler a cada tela aberta
+        if (x.connected && Date.now() - Math.max(x.syncedAt ?? 0, x.attemptAt ?? 0) > 30 * 60000) store.sync();
+      });
+      refreshBand();
+    };
+    wake();
+    // voltar ao app lê de novo (a aba fica montada: só abrir a tela uma vez deixava o dia parado na manhã)
+    const back = AppState.addEventListener('change', (st) => { if (st === 'active') wake(); });
+    return () => { on = false; selSubs.delete(f); off(); back.remove(); };
   }, []);
   const state = store.get();
   // Dado real da pulseira nunca fica escondido pelo exemplo (Rod, 14/12)
@@ -750,5 +775,5 @@ export function useHealth(): HealthView {
   }
   const days = shownDays(state);
   const today = todayWithBand(state.today);
-  return { ...state, days, today, isSample: false, hasData: hasDevice(state.connected, days.length, bandState()), selDate: selDay ?? todayKey() };
+  return { ...state, days, today, isSample: false, hasData: hasDevice(state.connected, days.length, bandState()), bandFailed: bandFailed(), selDate: selDay ?? todayKey() };
 }

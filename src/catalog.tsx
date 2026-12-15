@@ -7,7 +7,7 @@ import { GAP_MS, type HourlyKind } from './core/night';
 import type { DayReadings } from './nightData';
 import { fmtSleep, readiness, readinessInfo, sleepScore, type DayHealth, type Goals, type Intraday } from './health';
 import { MC, STATUS_COLOR } from './kit';
-import { stressEstimate, stressState, typicalRange, TYPICAL, type TypicalKey } from './core/indicators';
+import { stressState, typicalRange, TYPICAL, type TypicalKey } from './core/indicators';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, trainAdvice, trainingLoad, type Session } from './core/load';
 import { stateOf, STRESS_STATES, stressSummary, stressValue, type StressDay } from './core/stress';
 import { colors, locale, tr, weekdayShort, type BpReading } from './host';
@@ -124,8 +124,6 @@ function helpers(c: Ctx) {
   return { byDate, day, week, wl, w7, upto, l30, span, usual, stat, vital, delta30, asOf };
 }
 
-/** Estimativa de estresse do dia (núcleo `stressEstimate`), na mesma escala 1–100 e nos mesmos estados do relógio. */
-export const stressOf = (days: DayHealth[], d: DayHealth) => stressEstimate(days, d);
 export const stressName = (v: number) => stressState(v).label;
 export const stressCol = (v: number) => stressState(v).color;
 
@@ -190,19 +188,8 @@ export const METRICS: MetricDef[] = [
     const prev = (() => { const x = new Date(`${c.sel}T12:00:00`); x.setDate(x.getDate() - 1); return dkey(x); })();
     const measured = [...(c.stress ?? [])].sort((a, b) => b.date.localeCompare(a.date)).find((d) => d.date <= c.sel && d.date >= prev && stressSummary(d.values).count > 0);
     if (measured) return bandStress(c, measured);
-    const h = helpers(c), v = h.day ? stressOf(c.days, h.day) : undefined;
-    const bars = h.week.map((d) => { const x = h.byDate.get(dkey(d)); return x ? stressOf(c.days, x) : undefined; });
-    // Quantos dos últimos 7 dias caíram em cada estado (ainda não há estresse ao longo do dia: o "tempo em cada estado" é em dias)
-    const cnt = [0, 0, 0, 0];
-    bars.forEach((b) => { if (b != null) cnt[stateOf(Math.max(1, b)) ?? 0] += 1; });
-    const days = (k: number) => `${n(k)} ${tr(k === 1 ? 'day' : 'days')}`;
-    const sc = STRESS_STATES.map((x) => x.color);
-    return { label: tr('Stress'), icon: 'happy-outline', color: MC.stress, value: n(v), frac: v != null ? v / 100 : undefined, zones: ZSTRESS,
-      status: v != null ? { text: tr(stressName(v)), color: stressCol(v) } : undefined, sub: v == null ? tr('No data') : tr('Estimate'), noData: v == null,
-      bar: { zones: ZSTRESS, at: v != null ? v / 100 : undefined },
-      legend: STRESS_STATES.map((x, i) => ({ c: x.color, l: tr(x.label), v: days(cnt[i]) })),
-      dist: cnt.map((k, i) => ({ v: k, color: sc[i] })), legendNote: tr('Last 7 days'), arcColor: v != null ? stressCol(v) : undefined,
-      stats: [] };
+    // sem leitura de verdade, nada de estimativa (Rod, 14/12)
+    return NO({ label: tr('Stress'), icon: 'happy-outline', color: MC.stress });
   } },
   { id: 'hrv', label: 'HRV', icon: 'pulse', color: MC.hrv, to: '/health/metric?id=hrv', build: (c) => {
     const h = helpers(c), s = h.stat('hrv');
@@ -328,7 +315,7 @@ export const METRICS: MetricDef[] = [
       status: sc != null ? { text: tr(ADVICE_LABEL[trainAdvice(sc, L.state)]), color: col } : undefined,
       sub: pend ? tr('{a} of {b} days').replace('{a}', n(pend.have)).replace('{b}', n(pend.need)) : undefined,
       series: { kind: 'bars', data: h.week.map((d) => { const x = readiness(c.days, dkey(d), c.goals.sleepMin); return x?.score; }), labels: h.wl },
-      legend: [{ c: G.green, l: tr('HRV'), v: `${n(h.day?.hrv)} ms` }, { c: G.green, l: tr('Sleep'), v: n(h.day ? sleepScore(h.day, c.goals.sleepMin) : null) }, { c: '#6B7280', l: tr('Resting HR'), v: `${n(h.day?.restingHr)} bpm` }, { c: '#38BDF8', l: tr('Stress'), v: n(h.day ? stressOf(c.days, h.day) : undefined) }],
+      legend: [{ c: G.green, l: tr('HRV'), v: `${n(h.day?.hrv)} ms` }, { c: G.green, l: tr('Sleep'), v: n(h.day ? sleepScore(h.day, c.goals.sleepMin) : null) }, { c: '#6B7280', l: tr('Resting HR'), v: `${n(h.day?.restingHr)} bpm` }],
       stats: [{ v: n(sc), l: '' }] };
   } },
   { id: 'load', label: 'Training load', short: 'Training load', icon: 'trending-up', color: MC.exercise, to: '/health/metric?id=load', build: (c) => {

@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { readAllBp } from '../bpData';
 import { SyncNow } from '../origin';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
@@ -20,7 +20,7 @@ import { toDisplayDist, toDisplayWeight } from '../host';
 import { useDayHr, useDayReadings } from '../nightData';
 import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, sampleAllowed, setSample, setSelDay, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
 import { locale, tr } from '../host';
-import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading } from '../host';
+import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading, hasBand } from '../host';
 import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
 import { useStress } from '../stressData';
 import { EditItem, moveKey, useSortable } from '../customize';
@@ -206,6 +206,8 @@ export default function HealthHome() {
   }, [byDate, tk]);
 
   const toIntegrations = () => router.push(routes.integrations);
+  // pulseira por Bluetooth: sem este caminho ninguém conseguia parear no ProteinWay (Rod, 14/12)
+  const toBand = hasBand() ? () => { setMenu(false); router.push(routes.band as Href); } : undefined;
   const onSync = async () => {
     setSyncing(true);
     try { await sync(); } finally { setSyncing(false); }
@@ -251,11 +253,12 @@ export default function HealthHome() {
           ) : (
             <>
               <Btn title="Connect device" icon="watch-outline" onPress={toIntegrations} testID="health-connect-watch" />
+              {toBand && <Btn title="Connect band by Bluetooth" icon="bluetooth" variant="secondary" onPress={toBand} testID="health-connect-band" />}
               {sampleAllowed() && <Btn title="Try with sample data" icon="flask-outline" variant="secondary" onPress={() => setSample(true)} testID="health-try-sample" />}
             </>
           )}
         </ScrollView>
-        <DashboardMenu visible={menu} onClose={() => setMenu(false)} onConnect={() => { setMenu(false); toIntegrations(); }} />
+        <DashboardMenu visible={menu} onClose={() => setMenu(false)} onBand={toBand} onConnect={() => { setMenu(false); toIntegrations(); }} />
       </Screen>
     );
   }
@@ -513,9 +516,16 @@ export default function HealthHome() {
         testID="health-index"
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}
         scrollEnabled={!sort.dragKey}
-        refreshControl={h.connected && !arranging ? <RefreshControl refreshing={syncing} onRefresh={onSync} /> : undefined}
+        refreshControl={(h.connected || h.hasData) && !arranging ? <RefreshControl refreshing={syncing} onRefresh={onSync} /> : undefined}
       >
         {h.isSample && <HealthNotice isSample onPress={toIntegrations} />}
+        {/* pulseira pareada que não respondeu: dizer, em vez de mostrar o dado velho calado (Rod, 14/12) */}
+        {h.bandFailed && !arranging && (
+          <Pressable onPress={() => router.push(routes.band as Href)} testID="health-band-failed" style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            <Ionicons name="warning-outline" size={20} color={colors.warn} />
+            <Text style={{ flex: 1, fontSize: 13, color: colors.text }}>Couldn't connect. Wake the band, keep it close and try again.</Text>
+          </Pressable>
+        )}
 
         {/* Dias da Saúde (AS1): mesma faixa que desliza da H2 (DateScroller); o anel enche com a % da meta de passos.
             Dias sem dado ficam com o trilho vazio; futuros apagados. Toque escolhe o dia (sel). */}
@@ -595,7 +605,7 @@ export default function HealthHome() {
 
       {!!pick && <WidgetPicker c={ctx} pick={pick} cards={missingCards} onClose={() => setPick(null)} onChoose={choose} />}
 
-      <DashboardMenu visible={menu} onClose={() => setMenu(false)} onConnect={() => { setMenu(false); toIntegrations(); }} onAdd={() => { setMenu(false); setDraft(saved); setPick({}); }} onEdit={startEdit} onSettings={() => { setMenu(false); setDashSettings(true); }} />
+      <DashboardMenu visible={menu} onClose={() => setMenu(false)} onBand={toBand} onConnect={() => { setMenu(false); toIntegrations(); }} onAdd={() => { setMenu(false); setDraft(saved); setPick({}); }} onEdit={startEdit} onSettings={() => { setMenu(false); setDashSettings(true); }} />
       <DashboardSettings
         visible={dashSettings} onClose={() => setDashSettings(false)} sample={h.isSample} connected={h.connected}
         onSample={(v) => setSample(v)} onReset={() => { setDashSettings(false); setAsk('reset'); }}

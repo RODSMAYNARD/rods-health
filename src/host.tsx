@@ -157,6 +157,8 @@ export const readBandVitals = (): Promise<BandVitals[]> => (H?.readBandVitals ? 
 export const readBandSeries = (): Promise<BandSeries> => (H?.readBandSeries ? H.readBandSeries().catch(() => EMPTY_BAND) : Promise.resolve(EMPTY_BAND));
 export const syncBandSeries = (): Promise<BandSeries | null> => (H?.syncBandSeries ? H.syncBandSeries().catch(() => null) : Promise.resolve(null));
 export const bandInfo = () => (H?.bandInfo ? H.bandInfo().catch(() => null) : Promise.resolve(null));
+/** O app tem pulseira por Bluetooth (ponte ligada e tela própria): mostra o caminho até ela. */
+export const hasBand = () => !!H?.bandInfo && !!H?.routes?.band;
 
 export const readStress = (): Promise<StressDay[]> => (H?.readStress ? H.readStress().catch(() => []) : Promise.resolve([]));
 /** O app anfitrião sabe ler estresse de um aparelho (o ProteinWay não: fica a tela antiga). */

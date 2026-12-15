@@ -123,3 +123,6 @@ export const sampleShown = (s: { sample: boolean; connected: boolean }, b: BandS
 export const sampleOffByBand = (sample: boolean, b: BandState) => sample && (b.paired || b.hasData);
 /** Tem dispositivo com dado ou pareado? Então a Saúde mostra o painel, não a tela que pede para conectar. */
 export const hasDevice = (connected: boolean, days: number, b: BandState) => (connected && days > 0) || b.paired || b.hasData;
+
+/** Hora de ler a pulseira de novo? Na mão: sempre. Sozinho: 5 min depois de ler, 1 min depois de falhar. */
+export const bandDue = (x: { now: number; ok: number; failed: number; force: boolean }) => x.force || (x.now - x.ok >= 5 * 60000 && x.now - x.failed >= 60000);

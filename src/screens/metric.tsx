@@ -13,7 +13,7 @@ import { headlineDay, priorBase, usualRange } from '../core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
 import { fmtSleep, readiness, sleepScore } from '../health';
 import { MockBand } from '../mock';
-import { bpClass, sampleBp, stressCol, stressName, stressOf } from '../catalog';
+import { bpClass, sampleBp, stressCol, stressName } from '../catalog';
 import { BpEmpty, BpNotice } from '../bpCard';
 import { MeasureNow } from '../measure';
 import { bpByDay } from '../core/metrics';
@@ -254,9 +254,9 @@ export const METRICS: Record<string, Metric> = {
   },
   stress: {
     title: 'Stress', icon: 'happy-outline', color: MC.stress, unit: '', better: false, domain: [0, 100], bars: { color: (v) => STRESS_STATES[stateOf(v) ?? 0].color, ticks: [30, 60, 80] },
-    value: (d, c) => (c.watch ? c.watch.get(d.date) : stressOf(c.days, d)),
+    value: (d, c) => c.watch?.get(d.date), // só o medido: sem estimativa (Rod, 14/12)
     status: (v) => ({ text: tr(stressName(v)), color: stressCol(v) }),
-    about: ['Our own score from 0 to 100, not a medical measure.', 'How we calculate it: your HRV and resting heart rate of the day against your average of the 14 days before (at least 3 days). Lower HRV and higher resting heart rate push the score up.', 'Same scale as the watch: Relaxed 1–29, Mild 30–59, Moderate stress 60–79, High 80–100.'],
+    about: ['Read by your band, from 0 to 100. Days without a reading stay empty.'],
     related: ['hrv', 'rhr', 'hr'],
     // Sem estresse do aparelho não há leitura ao longo do dia: o lugar do gráfico do dia explica e leva à FC do dia.
     extraTop: true,

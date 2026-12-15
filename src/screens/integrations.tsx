@@ -8,7 +8,8 @@ import { Text, withApp } from '../host';
 import { BarChart, Btn, Dialog, Header, Screen, Section, Toggle } from '../host';
 import { connect, DEVICES, type HealthSource, sampleAllowed, setSample, disconnect, getStatus, installHealthConnect, openSystemSettings, PROVIDER, PROVIDER_NAME, setWriteWorkouts, useHealth, writesWorkouts, type Status } from '../health';
 import { locale, tr } from '../host';
-import { colors, radius } from '../host';
+import { colors, radius, hasBand, routes } from '../host';
+import { router, type Href } from 'expo-router';
 
 /** Quem escreveu dados no Health Connect: a pulseira aparece pelo app dela (QWatch, Gadgetbridge...). */
 function SourcesList({ sources }: { sources?: HealthSource[] }) {
@@ -66,6 +67,7 @@ export default function Integrations() {
         ) : (
           <>
             <View style={{ padding: 16, gap: 12 }}>
+              {hasBand() && <Btn title="Connect band by Bluetooth" icon="bluetooth" variant="secondary" onPress={() => router.push(routes.band as Href)} testID="health-band-pair" />}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: MC.healthApp, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="heart" size={26} color="#fff" /></View>
                 <View style={{ flex: 1 }}>

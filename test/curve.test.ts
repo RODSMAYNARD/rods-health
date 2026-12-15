@@ -47,3 +47,18 @@ test('leituras espaçadas (SpO2 de hora em hora) seguem ligadas com o intervalo 
   const c = dayCurve([{ t: at(1), v: 97 }, { t: at(2), v: 98 }], '2026-12-14', at(21), 90 * 60000)!;
   assert.deepEqual(c.cuts, []);
 });
+
+// Rod, 14/12: a pulseira só era lida quando a tela abria; "sincronizar" não a lia.
+import { bandDue } from '../src/core/band';
+
+test('sincronizar na mão lê a pulseira na hora, mesmo tendo acabado de ler', () => {
+  assert.equal(bandDue({ now: 1000, ok: 999, failed: 0, force: true }), true);
+});
+
+test('sozinho, relê depois de 5 minutos; depois de falhar, em 1 minuto', () => {
+  const m = 60000, now = 100 * m;
+  assert.equal(bandDue({ now, ok: now - 4 * m, failed: 0, force: false }), false);
+  assert.equal(bandDue({ now, ok: now - 6 * m, failed: 0, force: false }), true);
+  assert.equal(bandDue({ now, ok: 0, failed: now - 30000, force: false }), false);
+  assert.equal(bandDue({ now, ok: 0, failed: now - 2 * m, force: false }), true);
+});
