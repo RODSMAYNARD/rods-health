@@ -8,7 +8,7 @@ import { BigNum, LabeledValue, MinAvgMax, RelatedChips, DayReadings, STATUS_COLO
 import { Btn, Header, PlainText, Screen, Text, TextLink } from '../host';
 import { addWater, dayKey, fmtClock, todayKey, readinessInfo, typicalRange, typicalStatus, useHealth, type DayHealth, type TypicalKey } from '../health';
 import { colors, locale, routes, toDisplayDist, toDisplayWeight, tr, useHealthProfile, useTrainingSessions, withApp, type BpReading } from '../host';
-import { fitDomain } from '../core/axis';
+import { fitDomain, pctAxis } from '../core/axis';
 import { headlineDay, priorBase, usualRange } from '../core/detail';
 import { ADVICE_LABEL, LOAD_HIGH, LOAD_LOW, dayAdvice, sampleSessions, trainAdvice, trainingLoad, type LoadState } from '../core/load';
 import { fmtSleep, readiness, sleepScore } from '../health';
@@ -302,7 +302,7 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={fitDomain(s.spo2.points.map((p) => p.v), [85, 100])} resetLabel="Show whole night" />
+        : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={(({ lo, hi }) => [lo, hi] as [number, number])(pctAxis(s.spo2.points.map((p) => p.v)))} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send SpO2 readings for this night, only the daily value.</Text>}
     </View>
   );

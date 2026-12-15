@@ -4,7 +4,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
-import { niceScale } from './core/axis';
+import { niceScale, dayAxis, pctAxis } from './core/axis';
 import { GAP_MS, nightShape } from './core/night';
 import { pctOfGoal } from './core/indicators';
 import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
@@ -462,8 +462,8 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
     setSel(hit && sel && hit.a === sel.a && hit.s === sel.s ? null : hit);
   };
   // Linha ligada: pontos, escala e cor
-  const line = ov === 'hr' ? { pts: hrPts, lo: 40, hi: 100, ticks: [100, 90, 80, 70, 60, 50, 40], unit: 'bpm', color: '#EF4444' }
-    : ov === 'o2' ? { pts: o2Pts, lo: 85, hi: 100, ticks: [100, 95, 90, 85], unit: '%', color: '#E57373' } : null;
+  const line = ov === 'hr' ? { pts: hrPts, ...dayAxis(hrPts.map((p) => p.v)), unit: 'bpm', color: '#EF4444' }
+    : ov === 'o2' ? { pts: o2Pts, ...pctAxis(o2Pts.map((p) => p.v)), unit: '%', color: '#E57373' } : null;
   const Y = (v: number) => (line ? height - ((Math.max(line.lo, Math.min(line.hi, v)) - line.lo) / (line.hi - line.lo)) * height : 0);
   const vals = line?.pts.map((p) => p.v) ?? [];
   const stat = vals.length ? { min: Math.min(...vals), avg: vals.reduce((x, y) => x + y, 0) / vals.length, max: Math.max(...vals) } : null;
@@ -743,10 +743,10 @@ function DayChartBody({ points, color, height = 180, unit = '', span: dom, reset
   if (points.length < 2) return <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 30 }}>No data yet</Text>;
   const vs = points.map((p) => p.v);
   const stat = { min: Math.min(...vs), avg: vs.reduce((x, y) => x + y, 0) / vs.length, max: Math.max(...vs) };
-  // Escala: de 20 em 20 cobrindo os valores com folga
-  const step = stat.max - stat.min > 60 ? 20 : 10;
-  const dStep = domain ? (domain[1] - domain[0] > 20 ? 10 : 5) : step;
-  const lo = domain ? domain[0] : Math.floor((stat.min - 5) / step) * step, hi = domain ? domain[1] : Math.ceil((stat.max + 5) / step) * step;
+  // Escala: segue os valores (core/axis); fixa só quando a tela passa `domain`
+  const auto = dayAxis(vs);
+  const lo = domain ? domain[0] : auto.lo, hi = domain ? domain[1] : auto.hi;
+  const dStep = domain ? (domain[1] - domain[0] > 20 ? 10 : 5) : auto.ticks[1] - auto.ticks[0];
   const yTicks: number[] = []; for (let v = lo; v <= hi; v += dStep) yTicks.push(v);
   const span = z.vb - z.va;
   const X = (t: number) => ((t - z.va) / span) * w;
@@ -841,8 +841,9 @@ export function PeriodChart({ data, color, height = 170, unit = '', band, dec = 
   const fv = (v: number) => `${fmtNum(v, dec)}${unit ? ` ${unit}` : ''}`;
   // Passo "redondo" (core/axis); escala fixa quando a métrica pede
   const sc = niceScale(mn, mx, { bar: kind === 'bar' });
-  const step = domain ? (domain[1] - domain[0]) / 4 : sc.step;
-  const lo = domain ? domain[0] : sc.lo, hi = domain ? domain[1] : sc.hi;
+  // escala fixa nunca corta leitura abaixo do piso (SpO2 80% com piso 85)
+  const lo = domain ? (mn < domain[0] ? Math.floor((mn - 2) / 5) * 5 : domain[0]) : sc.lo, hi = domain ? domain[1] : sc.hi;
+  const step = domain ? (domain[1] - lo) / 4 : sc.step;
   const yTicks: number[] = []; if (ticks) yTicks.push(lo, ...ticks.filter((t) => t > lo && t < hi), hi); else if (domain) for (let v = lo; v <= hi + 1e-9; v += step) yTicks.push(+v.toFixed(3)); else yTicks.push(...sc.ticks);
   // Em barras cada dia ocupa uma vaga inteira (meio vão de folga nas pontas)
   const X = (i: number) => (kind === 'bar' ? ((i + 0.5 - z.va) / Math.max(1e-6, z.vb - z.va + 1)) * w : n <= 1 ? w / 2 : ((i - z.va) / Math.max(1e-6, z.vb - z.va)) * w);

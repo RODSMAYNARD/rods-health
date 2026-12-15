@@ -19,3 +19,23 @@ export function fitDomain(values: readonly number[], [lo, hi]: [number, number])
   if (!values.length) return [lo, hi];
   return [Math.min(lo, Math.floor(Math.min(...values)) - 2), Math.max(hi, Math.ceil(Math.max(...values)) + 2)];
 }
+
+export type Axis = { lo: number; hi: number; ticks: number[] };
+
+const ticksFrom = (lo: number, hi: number, step: number) => { const t: number[] = []; for (let v = lo; v <= hi; v += step) t.push(v); return t; };
+
+/** Eixo das curvas do dia: segue as leituras, com folga de 5 (Rod, 15/12: "o eixo não pode ser fixo"). */
+export function dayAxis(values: readonly number[]): Axis {
+  if (!values.length) return { lo: 0, hi: 1, ticks: [] };
+  const mn = Math.min(...values), mx = Math.max(...values);
+  const step = mx - mn > 60 ? 20 : 10;
+  const lo = Math.floor((mn - 5) / step) * step, hi = Math.ceil((mx + 5) / step) * step;
+  return { lo, hi, ticks: ticksFrom(lo, hi, step) };
+}
+
+/** Eixo de percentual com teto físico em 100 (SpO2): o piso desce até a menor leitura, mostrando ao menos 10 pontos. */
+export function pctAxis(values: readonly number[]): Axis {
+  if (!values.length) return { lo: 0, hi: 1, ticks: [] };
+  const lo = Math.min(90, Math.floor((Math.min(...values) - 2) / 5) * 5), hi = 100;
+  return { lo, hi, ticks: ticksFrom(lo, hi, hi - lo > 20 ? 10 : 5) };
+}
