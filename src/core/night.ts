@@ -103,3 +103,14 @@ export function bucketHours(rows: readonly { t: number; v: number }[], startMs: 
   for (const r of rows) if (r.t >= startMs && r.t < endMs && isFinite(r.v)) out[new Date(r.t).getHours()] += r.v;
   return out;
 }
+
+/** Desenho de cada trecho contínuo: linha e área (fechada embaixo dele mesmo), ou um ponto quando a leitura está sozinha. */
+export function nightShape(points: readonly Point[], maxGapMs: number, X: (t: number) => number, Y: (v: number) => number, bottom: number,
+  draw: (xy: [number, number][]) => string): { line?: string; area?: string; dot?: [number, number] }[] {
+  return lines(points, maxGapMs).map((run) => {
+    const xy = run.map((p) => [X(p.t), Y(p.v)] as [number, number]);
+    if (xy.length < 2) return { dot: xy[0] };
+    const d = draw(xy);
+    return { line: d, area: `${d} L${xy[xy.length - 1][0]},${bottom} L${xy[0][0]},${bottom} Z` };
+  });
+}

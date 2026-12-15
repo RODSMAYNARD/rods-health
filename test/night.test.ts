@@ -84,3 +84,21 @@ test('mínimo da noite: média de 3 leituras e fase da noite', async () => {
   assert.equal(late?.phase, 'late');
   assert.equal(nightLow([{ t: 1, v: 50 }], 0, 10), null);
 });
+
+// Sono (print do Rod, 14/12): com leituras só no fim da noite, o preenchimento saía do canto esquerdo e virava uma rampa.
+import { nightShape } from '../src/core/night';
+
+const line = (xy: [number, number][]) => `M${xy.map((p) => p.join(',')).join(' L')}`;
+
+test('o preenchimento fecha embaixo do próprio trecho, nunca no canto do gráfico', () => {
+  const s = nightShape([{ t: 90, v: 84 }, { t: 97, v: 54 }], 30, (t) => t, (v) => v, 170, line);
+  assert.equal(s.length, 1);
+  assert.equal(s[0].area, 'M90,84 L97,54 L97,170 L90,170 Z');
+});
+
+test('sem leitura no meio, a linha quebra; leitura solta vira ponto', () => {
+  const s = nightShape([{ t: 0, v: 60 }, { t: 10, v: 62 }, { t: 100, v: 70 }], 30, (t) => t, (v) => v, 170, line);
+  assert.equal(s.length, 2);
+  assert.deepEqual(s[1].dot, [100, 70]);
+  assert.equal(s[1].area, undefined);
+});

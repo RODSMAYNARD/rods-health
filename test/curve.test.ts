@@ -42,3 +42,8 @@ test('dia passado vai até o fim do dia', () => {
   const c = hoursCurve(hours, '2026-12-11', at(21))!;
   assert.equal(c.at.at(-1), 1);
 });
+
+test('leituras espaçadas (SpO2 de hora em hora) seguem ligadas com o intervalo maior', () => {
+  const c = dayCurve([{ t: at(1), v: 97 }, { t: at(2), v: 98 }], '2026-12-14', at(21), 90 * 60000)!;
+  assert.deepEqual(c.cuts, []);
+});

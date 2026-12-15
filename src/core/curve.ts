@@ -7,11 +7,11 @@ export type DayCurve = { data: number[]; at: number[]; cuts: number[] };
 /** Sem leitura por mais que isto, a linha quebra em vez de inventar o meio. */
 const GAP = 30 * 60000;
 
-export function dayCurve(points: readonly { t: number; v: number }[] | null | undefined, day: string, now: number): DayCurve | undefined {
+export function dayCurve(points: readonly { t: number; v: number }[] | null | undefined, day: string, now: number, gap = GAP): DayCurve | undefined {
   const [a, b] = dayBounds(day);
   const ps = (points ?? []).filter((p) => p.t >= a && p.t < b && p.t <= now).sort((x, y) => x.t - y.t);
   if (ps.length < 2) return undefined;
-  return { data: ps.map((p) => p.v), at: ps.map((p) => (p.t - a) / (b - a)), cuts: ps.flatMap((p, i) => (i && p.t - ps[i - 1].t > GAP ? [i] : [])) };
+  return { data: ps.map((p) => p.v), at: ps.map((p) => (p.t - a) / (b - a)), cuts: ps.flatMap((p, i) => (i && p.t - ps[i - 1].t > gap ? [i] : [])) };
 }
 
 /** Acumulado hora a hora (passos): para na hora atual; dia passado vai até o fim. */

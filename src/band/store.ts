@@ -112,7 +112,7 @@ const lastDayStarts = (n: number, now = Date.now()) =>
   Array.from({ length: n }, (_, i) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); return Math.floor(d.getTime() / 1000); });
 
 /** Lê passos e FC dos últimos `days` dias na pulseira já conectada e guarda (junta ao que já havia). */
-export async function pullBandSeries(d: HealthBandDriver, k: BandKeys, days = 3): Promise<{ series: BandSeries; steps: DaySteps[] }> {
+export async function pullBandSeries(d: HealthBandDriver, k: BandKeys, days = 7): Promise<{ series: BandSeries; steps: DaySteps[] }> {
   const steps = await d.syncSteps(days);
   const hr: HeartRateSample[] = [];
   for (const day of lastDayStarts(days)) hr.push(...(await d.heartHistory(day).catch(() => [] as HeartRateSample[])));

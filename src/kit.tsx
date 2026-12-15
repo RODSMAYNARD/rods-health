@@ -5,9 +5,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { niceScale } from './core/axis';
+import { GAP_MS, nightShape } from './core/night';
 import { pctOfGoal } from './core/indicators';
 import { PanResponder, Platform, Pressable, View, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G as SvgG, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { PlainText, Text } from './host';
 import { locale, tr, weekdayShort } from './host';
 import type { SleepSeg } from './health';
@@ -462,11 +463,11 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
   };
   // Linha ligada: pontos, escala e cor
   const line = ov === 'hr' ? { pts: hrPts, lo: 40, hi: 100, ticks: [100, 90, 80, 70, 60, 50, 40], unit: 'bpm', color: '#EF4444' }
-    : ov === 'o2' ? { pts: o2Pts.length > 1 ? o2Pts : spo2 != null ? [{ t: a, v: spo2 }, { t: b, v: spo2 }] : [], lo: 85, hi: 100, ticks: [100, 95, 90, 85], unit: '%', color: '#E57373' } : null;
+    : ov === 'o2' ? { pts: o2Pts, lo: 85, hi: 100, ticks: [100, 95, 90, 85], unit: '%', color: '#E57373' } : null;
   const Y = (v: number) => (line ? height - ((Math.max(line.lo, Math.min(line.hi, v)) - line.lo) / (line.hi - line.lo)) * height : 0);
   const vals = line?.pts.map((p) => p.v) ?? [];
   const stat = vals.length ? { min: Math.min(...vals), avg: vals.reduce((x, y) => x + y, 0) / vals.length, max: Math.max(...vals) } : null;
-  const curve = line && w > 0 && line.pts.length > 1 ? smooth(line.pts.map((p) => [X(p.t), Y(p.v)])) : '';
+  const shape = line && w > 0 && line.pts.length > 1 ? nightShape(line.pts, ov === 'o2' ? GAP_MS.spo2 : GAP_MS.hr, X, Y, height, smooth) : [];
   // Horas cheias no eixo de baixo (de 2 em 2 se não couber)
   const hours: number[] = [];
   // Passo das marcas conforme o zoom: 15 min, 30 min, 1 h ou 2 h (o menor que deixa ~48 px entre elas)
@@ -489,10 +490,10 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
   return (
     <View style={{ gap: 10 }}>
       {showSpan && <PlainText style={{ fontSize: 13, color: colors.muted }}>{clock(a)} – {clock(b)} · {Math.floor(span / 3600e3)}h {String(Math.round((span % 3600e3) / 60000)).padStart(2, '0')}m</PlainText>}
-      {(hrPts.length > 1 || spo2 != null || o2Pts.length > 1 || !!activity?.some((p) => p.v > 0)) && (
+      {(hrPts.length > 1 || o2Pts.length > 1 || !!activity?.some((p) => p.v > 0)) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {hrPts.length > 1 && chip('hr', 'heart-outline', 'Heart rate', MC.heart)}
-          {(spo2 != null || o2Pts.length > 1) && chip('o2', 'water-outline', 'SpO2', MC.spo2)}
+          {o2Pts.length > 1 && chip('o2', 'water-outline', 'SpO2', MC.spo2)}
           {!!activity?.some((p) => p.v > 0) && actChip}
         </View>
       )}
@@ -536,8 +537,9 @@ export function Hypnogram({ segs, height = 170, hr, spo2, spo2Pts, range, activi
                 {segs.map((s, i) => (
                   <Rect key={i} x={X(s.a)} y={rowY(s.s)} width={Math.max(2, X(s.b) - X(s.a))} height={barH} rx={4} fill={STAGE_COLOR[s.s]} opacity={!sel || (sel.a === s.a && sel.s === s.s) ? 1 : 0.3} />
                 ))}
-                {!!curve && <Path d={`${curve} L${w},${height} L0,${height} Z`} fill="url(#hyFill)" />}
-                {!!curve && <Path d={curve} fill="none" stroke={line!.color} strokeWidth={2.2} strokeLinejoin="round" />}
+                {shape.map((s, i) => s.dot ? <Circle key={`hr${i}`} cx={s.dot[0]} cy={s.dot[1]} r={2.5} fill={line!.color} /> : (
+                  <SvgG key={`hr${i}`}><Path d={s.area!} fill="url(#hyFill)" /><Path d={s.line!} fill="none" stroke={line!.color} strokeWidth={2.2} strokeLinejoin="round" /></SvgG>
+                ))}
                 {stat && <Line x1={0} x2={w} y1={Y(stat.avg)} y2={Y(stat.avg)} stroke={colors.muted} strokeWidth={1.2} strokeDasharray="5 4" />}
                 {sel && <Line x1={X((sel.a + sel.b) / 2)} x2={X((sel.a + sel.b) / 2)} y1={0} y2={height} stroke={colors.text} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="3 3" />}
               </Svg>

@@ -1,7 +1,8 @@
 /** FC e SpO2 reais da noite (deitar → acordar), ou de exemplo quando os dados são de exemplo. */
 import { useEffect, useState } from 'react';
 import { downsample, eachPoint, summarizeWorkoutHr } from './core/hr';
-import { nightHr, sampleHourly, sampleNight, type HourlyKind, summarizeHrv, summarizeResp, summarizeSpo2, type Series } from './core/night';
+import { nightHr, sampleHourly, sampleNight, type HourlyKind, type Point, summarizeHrv, summarizeResp, summarizeSpo2, type Series } from './core/night';
+import { dayBounds, todayKey } from './core/time';
 import { hourlyOf, intervalHrv, intervalResp, intervalSpo2, workoutHeartRate } from './health';
 
 export type NightSignals = { hr: Series | null; spo2: Series | null };
@@ -121,5 +122,33 @@ export function useWindowSignals(a: number, b: number, isSample: boolean, sample
     }
     return () => { alive = false; };
   }, [a, b, isSample, key]);
+  return state?.key === key ? state.data : undefined;
+}
+
+/** Leituras do dia escolhido para os gráficos da tela principal: com hora (SpO2, VFC, respiração) e somas por hora. */
+export type DayReadings = { spo2: Point[]; hrv: Point[]; resp: Point[]; hours: Partial<Record<HourlyKind, number[] | null>> };
+
+const HOURLY: HourlyKind[] = ['steps', 'distance', 'activeCal', 'calories', 'floors', 'exercise'];
+
+export function useDayReadings(day: string, isSample: boolean, totals: Partial<Record<HourlyKind, number>>): DayReadings | undefined {
+  const [state, setState] = useState<{ key: string; data: DayReadings }>();
+  const key = `${day}-${isSample}-${JSON.stringify(totals)}`;
+  useEffect(() => {
+    let alive = true;
+    const done = (data: DayReadings) => { if (alive) setState({ key, data }); };
+    const [a, end] = dayBounds(day), b = Math.min(Date.now(), end - 1);
+    if (b <= a) { done({ spo2: [], hrv: [], resp: [], hours: {} }); return () => { alive = false; }; }
+    if (isSample) {
+      const s = sampleNight(a, b);
+      const last = day === todayKey() ? new Date().getHours() : 23;
+      done({ spo2: s.spo2, hrv: s.hrv, resp: s.resp, hours: Object.fromEntries(HOURLY.map((k) => [k, totals[k] ? sampleHourly(totals[k]!, last) : null])) });
+    } else {
+      const points = (r: Promise<Series | null>) => r.then((x) => x?.points ?? []).catch(() => []);
+      Promise.all([points(intervalSpo2(a, b)), points(intervalHrv(a, b)), points(intervalResp(a, b)), Promise.all(HOURLY.map((k) => hourlyOf(k, day).catch(() => null)))])
+        .then(([spo2, hrv, resp, hours]) => done({ spo2, hrv, resp, hours: Object.fromEntries(HOURLY.map((k, i) => [k, hours[i]])) }));
+    }
+    return () => { alive = false; };
+    // `totals` entra pela chave
+  }, [day, isSample, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return state?.key === key ? state.data : undefined;
 }
