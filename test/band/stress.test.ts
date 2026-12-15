@@ -73,8 +73,14 @@ async function connected(opts: { stressConfirmed?: boolean }) {
   return { driver, written };
 }
 
-test('driver: enquanto o comando não for confirmado na pulseira, nada é enviado', async () => {
+test('driver: sem escolha do app, o estresse é pedido à pulseira', async () => {
   const { driver, written } = await connected({});
+  await driver.stressToday();
+  assert.equal(written.at(-1), '37000000000000000000000000000037');
+});
+
+test('driver: com o pedido desligado, nada é enviado', async () => {
+  const { driver, written } = await connected({ stressConfirmed: false });
   assert.deepEqual(await driver.stressToday(), []);
   assert.equal(written.some((h) => h.startsWith('37')), false);
 });

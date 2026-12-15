@@ -104,12 +104,12 @@ export interface QcDriverOptions {
   commandTimeoutMs?: number;
   connectTimeoutMs?: number;
   now?: () => Date;
-  /** Envia o pedido de estresse (`37`). Padrão: não, até ser confirmado na pulseira real (docs/pulseira-h59.md). */
+  /** Envia o pedido de estresse (`37`). Padrão: `STRESS_CONFIRMED`. */
   stressConfirmed?: boolean;
 }
 
-/** Virar `true` só depois de ler a pulseira real e os valores baterem com o app de referência. */
-export const STRESS_CONFIRMED: boolean = false;
+/** Ligado a pedido do dono da pulseira (Rod, 15/12) para comparar com o QWatch PRO; valores ainda não conferidos. */
+export const STRESS_CONFIRMED: boolean = true;
 
 export class QcBandDriver implements HealthBandDriver {
   connected = false;
