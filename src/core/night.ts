@@ -1,6 +1,7 @@
 /** Sinais ao longo de uma noite (curvas sobre o hipnograma). Puro: sem leitura nativa. */
 import { downsample, eachPoint } from './hr';
 import type { WorkoutHr } from './types';
+import { GAP, runs } from './gaps';
 
 export type Point = { t: number; v: number };
 export type Series = { avg: number; min: number; max: number; points: Point[] };
@@ -11,8 +12,8 @@ export function nightHr(s: WorkoutHr, startMs: number): Series {
   return { avg: s.avg, min: s.min, max: s.max, points };
 }
 
-/** Maior intervalo ainda ligado por linha. A pulseira mede SpO2 de hora em hora. */
-export const GAP_MS = { hr: 30 * 60000, spo2: 90 * 60000 };
+/** Maior intervalo ainda ligado por linha: a regra única de core/gaps (FC 12 min, SpO2 90 min). */
+export const GAP_MS = { hr: GAP.hr, spo2: GAP.spo2 };
 
 /** Oxigenação durante a noite. Fora de 70–100% é leitura sem sinal. null = nenhuma leitura no intervalo. */
 export function summarizeSpo2(points: readonly Point[], startMs: number, endMs: number): Series | null {
@@ -29,13 +30,7 @@ export function summarizeSpo2(points: readonly Point[], startMs: number, endMs: 
 
 /** Separa em trechos contínuos: intervalo maior que `maxGapMs` vira buraco no gráfico. */
 export function lines(points: readonly Point[], maxGapMs: number): Point[][] {
-  const out: Point[][] = [];
-  for (const p of points) {
-    const cur = out[out.length - 1];
-    if (cur && p.t - cur[cur.length - 1].t <= maxGapMs) cur.push(p);
-    else out.push([p]);
-  }
-  return out;
+  return runs(points, maxGapMs);
 }
 
 /** Leitura mais perto de `t`, se estiver a até `maxGapMs`. */

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { GAP, upToNow } from '../core/gaps';
 import { readAllBp } from '../bpData';
 import { router, useLocalSearchParams } from 'expo-router';
 import { DayNav } from '../dayNav';
@@ -279,7 +280,8 @@ function HrDay({ h }: { h: ReturnType<typeof useHealth> }) {
   const isToday = h.selDate === todayKey() && h.today?.date === todayKey();
   const live = isToday ? h.today!.hr.map((p) => ({ t: p.t, v: p.bpm })) : [];
   const read = useDayHr(h.selDate, h.isSample);
-  const pts = live.length > 1 ? live : read;
+  // Só o que já aconteceu (core/gaps): leitura com hora no futuro não entra no gráfico nem em "Mais recente"
+  const pts = live.length > 1 ? upToNow(live) : read && upToNow(read);
   if (pts === undefined) return <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>;
   if (!pts) return <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send heart rate readings for this day, only the daily value.</Text>;
   const last = pts[pts.length - 1];
@@ -302,7 +304,7 @@ function Spo2Night({ h }: { h: ReturnType<typeof useHealth> }) {
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" span={[a, b]} domain={(({ lo, hi }) => [lo, hi] as [number, number])(pctAxis(s.spo2.points.map((p) => p.v)))} resetLabel="Show whole night" />
+        : s.spo2 && s.spo2.points.length > 1 ? <DayChart points={s.spo2.points} color={MC.spo2} unit="%" gap={GAP.spo2} span={[a, b]} domain={(({ lo, hi }) => [lo, hi] as [number, number])(pctAxis(s.spo2.points.map((p) => p.v)))} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send SpO2 readings for this night, only the daily value.</Text>}
     </View>
   );
@@ -351,7 +353,7 @@ function RespNight({ h }: { h: ReturnType<typeof useHealth> }) {
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} span={[a, b]} domain={fitDomain(s.points.map((p) => p.v), [10, 25])} resetLabel="Show whole night" />
+        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.resp} unit={tr('br/min')} gap={GAP.resp} span={[a, b]} domain={fitDomain(s.points.map((p) => p.v), [10, 25])} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send breathing readings for this night, only the nightly value.</Text>}
     </View>
   );
@@ -398,7 +400,7 @@ function HrvNight({ h }: { h: ReturnType<typeof useHealth> }) {
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
       <PlainText style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>{nightTitle(night!.date, h.selDate)} <PlainText style={{ fontWeight: '400', color: colors.muted }}>· {clock(a)} – {clock(b)}</PlainText></PlainText>
       {s === undefined ? <Text style={{ fontSize: 12, color: colors.muted }}>Loading…</Text>
-        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.hrv} unit="ms" span={[a, b]} resetLabel="Show whole night" />
+        : s && s.points.length > 1 ? <DayChart points={s.points} color={MC.hrv} unit="ms" gap={GAP.hrv} span={[a, b]} resetLabel="Show whole night" />
         : <Text style={{ fontSize: 12, color: colors.muted }}>Your device didn't send HRV readings for this night, only the daily value.</Text>}
     </View>
   );
