@@ -414,7 +414,6 @@ export const variantName = (m: string, v: number) => (cardOf(m) ? tr('Standard')
 export const itemLabel = (m: string) => tr(cardOf(m)?.label ?? METRIC(m)?.label ?? m);
 export const itemIcon = (m: string) => cardOf(m)?.icon ?? METRIC(m)?.icon ?? 'square-outline';
 /** Métricas com dado de verdade no aparelho (as outras vão para "Sem dispositivo compatível"). */
-export const hasDataFor = (m: MetricDef, c: Ctx) => !m.build(c).noData || m.special === 'goals' || m.special === 'day24';
 
 /** Grade padrão da tela Hoje: os medidores principais primeiro. `has` = campo que precisa ter sido medido alguma vez. */
 /**

@@ -45,7 +45,7 @@ test('painel padrão continua sem a Nota do sono (o 24 horas pequeno entrou em 1
 });
 
 // Pedido do Rod (14/12): o 24 horas pequeno já vem na home da Saúde, antes do card Metas.
-import { normalizeSaved } from '../src/core/store';
+import { DASH_V, normalizeSaved } from '../src/core/store';
 import { DEFAULT_DASH } from '../src/core/dashboard';
 
 const realDefault = () => dashboardOf({ days: [], layout: layout() }, known, DEFAULT_DASH);
@@ -68,7 +68,7 @@ test('painel padrão: 24 horas pequeno logo depois dos widgets, antes de Esta se
 test('painel salvo sem mexer (v5): ganha o 24 horas antes de Esta semana, uma vez', () => {
   const s = v5Saved(autoSaved());
   assert.equal(nextAfterDay24(s.dash!), 'card:week');
-  assert.equal(s.layout.dashV, 7);
+  assert.equal(s.layout.dashV, DASH_V);
 });
 
 // Quem abriu o link de teste do c0893ed pode ter salvo o painel v6, com o 24 horas antes de Metas
@@ -83,8 +83,9 @@ test('painel v6 sem mexer: o 24 horas passa para antes de Esta semana, uma vez',
   const s = v6Saved(v6Auto());
   assert.equal(nextAfterDay24(s.dash!), 'card:week');
   assert.equal(s.dash!.filter((w) => w.m === 'day24').length, 1);
-  assert.equal(s.layout.dashV, 7);
-  assert.deepEqual(s.dash!.filter((w) => w.m !== 'day24'), v6Auto().filter((w) => w.m !== 'day24'));
+  assert.equal(s.layout.dashV, DASH_V);
+  // v8 (Rod, 15/12): o widget que o app tinha tirado por falta de dado (VO₂) volta; o resto fica igual
+  assert.deepEqual(s.dash!.filter((w) => w.m !== 'day24'), realDefault().filter((w) => w.m !== 'day24'));
 });
 
 test('painel v6 que a pessoa arrumou não muda', () => {
@@ -112,6 +113,7 @@ test('tirou o 24 horas: não volta sozinho ao reabrir', () => {
     assert.deepEqual(s.dash, removed);
   }
   const v6Removed = v6Auto().filter((w) => w.m !== 'day24');
-  assert.deepEqual(v6Saved(v6Removed).dash, v6Removed);
+  // o VO₂ que o app tinha escondido volta (v8); o 24 horas tirado continua fora
+  assert.deepEqual(v6Saved(v6Removed).dash, removed);
   assert.deepEqual(afterDone(removed), removed);
 });

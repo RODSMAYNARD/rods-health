@@ -86,6 +86,18 @@ function untouched(dash: DashItem[], ref: DashItem[]): boolean {
 export const untouchedV5 = (dash: DashItem[]): boolean => untouched(dash, plainDefault());
 /** Painel salvo na v6 (24 horas antes de Metas) que a pessoa não arrumou. Sem o 24 horas também conta: ela pode tê-lo tirado. */
 export const untouchedV6 = (dash: DashItem[]): boolean => untouched(dash, placeDay24(plainDefault(), GOALS));
+/** Painel padrão completo de hoje: os 8 widgets, os cartões e o 24 horas antes de Esta semana. */
+export const fullDefault = (): DashItem[] => withDay24(plainDefault());
+/** Painel salvo na v7 que a pessoa não arrumou (pode ter perdido widgets que o app escondia por falta de dado). */
+export const untouchedV7 = (dash: DashItem[]): boolean => untouched(dash, fullDefault());
+/**
+ * v7 -> v8 (Rod, 15/12: todos os widgets ficam sempre visíveis, com ou sem dado): painel não arrumado volta ao padrão
+ * completo. O 24 horas só volta se ainda estava lá (o app nunca o escondia: sem ele, foi a pessoa que tirou).
+ */
+export function restoreWidgets(dash: DashItem[]): DashItem[] {
+  const keep24 = dash.some((w) => w.m === 'day24');
+  return fullDefault().filter((w) => keep24 || w.m !== 'day24');
+}
 /** v6 -> v7: o 24 horas de um painel v6 não arrumado passa para antes de Esta semana; quem o tirou continua sem. */
 export function moveDay24(dash: DashItem[]): DashItem[] {
   if (!dash.some((w) => w.id === DAY24_SMALL.id)) return dash;

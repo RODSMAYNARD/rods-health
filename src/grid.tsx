@@ -5,11 +5,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
-import { CARD_PREFIX, cardOf, DEFAULT_DASH, hasDataFor, isOn, METRIC, METRICS, settingOf, type CardDef, type Ctx, type MetricDef, type WItem } from './catalog';
+import { CARD_PREFIX, cardOf, DEFAULT_DASH, isOn, METRIC, METRICS, settingOf, type CardDef, type Ctx, type MetricDef, type WItem } from './catalog';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { dashboardOf as buildDashboard } from './core/dashboard';
-import { dayKey, fmtSleep, type DashItem, type DayHealth, type HomeLayout } from './health';
-import { datesToCheck, seenOnSomeDay } from './core/presence';
+import { fmtSleep, type DashItem, type DayHealth, type HomeLayout } from './health';
 import { clockTotals } from './core/day24';
 import { colors, Header, radius, Screen, Text, tr } from './host';
 import { ActivityRings, fmtNum } from './kit';
@@ -28,35 +27,6 @@ export const isFullWidget = (it: { m: string; v: number }) => {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 /** Indicadores calculados por nós: nenhuma marca exporta para o Apple Saúde ou o Health Connect. */
 const ESTIMATED = new Set<string>(); // Sem selo "Estimativa" na home (Rod, 2026-12-09); a explicação fica na tela de detalhe
-
-/**
- * O widget aparece na home quando o relógio/pulseira já entregou aquele dado ALGUMA vez (todo o histórico guardado,
- * inclusive estresse e pressão em dias fora da lista do Health); no dia sem leitura mostra "–" e "Sem dados" (Rod, 15/12).
- * Sem nenhum dado, fica só em Adicionar widget. Resultado guardado por lista (ela só muda quando chega dado novo).
- */
-const seen = new WeakMap<object, Map<string, boolean>>();
-export function hasMetricData(m: string, c: Ctx): boolean {
-  const def = METRICS.find((x) => x.id === m);
-  if (!def || def.special) return true;
-  const key = m === 'bp' ? c.bp : m === 'stress' ? c.stress ?? c.days : c.days;
-  let cache = seen.get(key as object);
-  if (!cache) { cache = new Map(); seen.set(key as object, cache); }
-  const hit = cache.get(m);
-  if (hit != null) return hit;
-  const extra = m === 'bp' ? (c.bp ?? []).map((r) => dayKey(new Date(r.at))) : m === 'stress' ? (c.stress ?? []).map((d) => d.date) : [];
-  const dates = datesToCheck(c.days.map((d) => d.date), extra, c.sel);
-  const ok = seenOnSomeDay(dates, (sel) => { try { return !def.build({ ...c, sel }).noData; } catch { return false; } });
-  cache.set(m, ok);
-  return ok;
-}
-
-/** Tem leitura de verdade no dia escolhido (`c.sel`)? Cartões e especiais (metas, 24 horas) decidem sozinhos. */
-export function hasDayData(m: string, c: Ctx): boolean {
-  if (m.startsWith(CARD_PREFIX)) return true;
-  const def = METRICS.find((x) => x.id === m);
-  if (!def || def.special) return true;
-  try { return !def.build(c).noData; } catch { return false; }
-}
 
 export const defaultWidgets = (_days: DayHealth[]): DashItem[] => DEFAULT_DASH.map((x) => ({ id: `d-${x.m}`, m: x.m, v: x.v }));
 
@@ -269,8 +239,8 @@ export function WidgetPicker({ c, pick, cards = [], onClose, onChoose }: { c: Ct
               {cards.length > 0 && heading('Cards')}
               {cards.map(cardRow)}
               {heading('Widgets')}
-              {/* Só o que já tem leitura de verdade (Rod, 14/12: sem informação, nada na Saúde) */}
-              {METRICS.filter((x) => hasDataFor(x, c)).map(row)}
+              {/* Todos os widgets, com ou sem dado (Rod, 15/12): sem leitura, a prévia mostra "–" e "Sem dados" */}
+              {METRICS.map(row)}
             </>
           )}
           {!!m && Array.from({ length: nVariants(m) }, (_, i) => i + 1).map((v) => (
