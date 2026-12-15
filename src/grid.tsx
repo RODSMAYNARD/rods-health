@@ -8,7 +8,8 @@ import { Modal, Pressable, ScrollView, View, type ViewStyle } from 'react-native
 import { CARD_PREFIX, cardOf, DEFAULT_DASH, hasDataFor, isOn, METRIC, METRICS, settingOf, type CardDef, type Ctx, type MetricDef, type WItem } from './catalog';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { dashboardOf as buildDashboard } from './core/dashboard';
-import { fmtSleep, type DashItem, type DayHealth, type HomeLayout } from './health';
+import { dayKey, fmtSleep, type DashItem, type DayHealth, type HomeLayout } from './health';
+import { datesToCheck, seenOnSomeDay } from './core/presence';
 import { clockTotals } from './core/day24';
 import { colors, Header, radius, Screen, Text, tr } from './host';
 import { ActivityRings, fmtNum } from './kit';
@@ -29,9 +30,9 @@ export const isFullWidget = (it: { m: string; v: number }) => {
 const ESTIMATED = new Set<string>(); // Sem selo "Estimativa" na home (Rod, 2026-12-09); a explicação fica na tela de detalhe
 
 /**
- * O widget padrão aparece quando o relógio/pulseira já entregou aquele dado ALGUMA vez (todo o histórico guardado);
- * sem nenhum dado, fica só em Adicionar widget. Widgets que a pessoa adicionou continuam sempre (ela escolheu).
- * Resultado guardado por lista de dias (a lista só muda quando chega dado novo).
+ * O widget aparece na home quando o relógio/pulseira já entregou aquele dado ALGUMA vez (todo o histórico guardado,
+ * inclusive estresse e pressão em dias fora da lista do Health); no dia sem leitura mostra "–" e "Sem dados" (Rod, 15/12).
+ * Sem nenhum dado, fica só em Adicionar widget. Resultado guardado por lista (ela só muda quando chega dado novo).
  */
 const seen = new WeakMap<object, Map<string, boolean>>();
 export function hasMetricData(m: string, c: Ctx): boolean {
@@ -42,9 +43,9 @@ export function hasMetricData(m: string, c: Ctx): boolean {
   if (!cache) { cache = new Map(); seen.set(key as object, cache); }
   const hit = cache.get(m);
   if (hit != null) return hit;
-  const dates = c.days.map((d) => d.date).reverse();
-  if (!dates.includes(c.sel)) dates.unshift(c.sel);
-  const ok = dates.some((sel) => { try { return !def.build({ ...c, sel }).noData; } catch { return false; } });
+  const extra = m === 'bp' ? (c.bp ?? []).map((r) => dayKey(new Date(r.at))) : m === 'stress' ? (c.stress ?? []).map((d) => d.date) : [];
+  const dates = datesToCheck(c.days.map((d) => d.date), extra, c.sel);
+  const ok = seenOnSomeDay(dates, (sel) => { try { return !def.build({ ...c, sel }).noData; } catch { return false; } });
   cache.set(m, ok);
   return ok;
 }
