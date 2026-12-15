@@ -8,17 +8,18 @@ import { readAllBp } from '../bpData';
 import { SyncNow } from '../origin';
 import { router, type Href } from 'expo-router';
 import { useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { cardOf, CARDS, METRIC, sampleBp, settingsOf, type Ctx, type WItem } from '../catalog';
 import { DashboardMenu, DashboardSettings, WidgetActions, WidgetConfig } from '../editor';
+import { DayStrip } from '../dayNav';
 import { DashWidget, dashboardOf, hasMetricData, isFullWidget, newWidgetId, UNIFIED, WidgetPicker, type Pick } from '../grid';
-import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, StripDay, VitalRanges, type IconName } from '../kit';
+import { ActivityPanel, Delta, fmtNum, HCard, HealthNotice, HTitle, LegendRow, MC, Ring, VitalRanges, type IconName } from '../kit';
 import { Text } from '../host';
-import { DateScroller, DayHeader, weekdayShort } from '../host';
+import { weekdayShort } from '../host';
 import { Btn, Dialog, Header, IconButton, Screen, Sheet, TextLink } from '../host';
 import { toDisplayDist, toDisplayWeight } from '../host';
 import { useDayHr, useDayReadings } from '../nightData';
-import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, sampleAllowed, setSample, setSelDay, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
+import { dayKey, fmtSleep, PROVIDER_NAME, readiness, readinessInfo, resetLayout, setDash, setGoals, setLayout, sampleAllowed, setSample, sleepScore, sync, todayKey, typicalStatus, useHealth, type DashItem, type DayHealth, type Goals, type TypicalKey } from '../health';
 import { locale, tr } from '../host';
 import { notifyDashboardEditing, routes, useHealthProfile, useTrainingSessions, type BpReading, hasBand } from '../host';
 import { ADVICE_LABEL, sampleSessions, trainAdvice, trainingLoad } from '../core/load';
@@ -129,8 +130,6 @@ export default function HealthHome() {
   const dayHr = useDayHr(sel, h.isSample);
   const selDayData = h.days.find((d) => d.date === sel);
   const readings = useDayReadings(sel, h.isSample, { steps: selDayData?.steps, distance: selDayData?.distanceM, activeCal: selDayData?.activeKcal, calories: selDayData?.totalKcal, floors: selDayData?.floors, exercise: selDayData?.exerciseMin });
-  const setSel = setSelDay;
-  const { width: winW } = useWindowDimensions(); // faixa de dias = largura da tela menos o padding de 16 de cada lado
   const [info, setInfo] = useState(false);
   const [editing, setEditing] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -528,20 +527,8 @@ export default function HealthHome() {
           </Pressable>
         )}
 
-        {/* Dias da Saúde (AS1): mesma faixa que desliza da H2 (DateScroller); o anel enche com a % da meta de passos.
-            Dias sem dado ficam com o trilho vazio; futuros apagados. Toque escolhe o dia (sel). */}
-        <View testID="health-days" style={{ gap: 6 }}>
-          <DayHeader day={new Date(`${sel}T12:00:00`)} onToday={() => setSel(todayKey())} testID="health-day-header" />
-          {(
-            <DateScroller width={winW - 32} focus={new Date(`${sel}T12:00:00`)} renderDay={({ d, off, cw }: { d: Date; off: number; cw: number }) => {
-              // Mesmo desenho da faixa do Hoje do ProteinWay (Rod, 11/12/2026): o dia escolhido num cartão, anel neutro que enche
-              // com a % da meta de passos; hoje com o dia da semana em destaque; futuros apagados.
-              const k = dayKey(d), x = byDate.get(k), future = off > 0;
-              const f = x?.steps != null && x.steps > 0 ? x.steps / Math.max(1, g.steps) : null;
-              return <StripDay key={k} date={d} cw={cw} frac={f} selected={k === sel} today={off === 0} past={off < 0} onPress={future ? undefined : () => setSel(k)} testID={`health-day-${k}`} />;
-            }} />
-          )}
-        </View>
+        {/* Dias da Saúde (AS1): a mesma faixa das telas de detalhe (dayNav.tsx) */}
+        <DayStrip h={h} />
 
         {arranging && (
           <Text testID="health-arrange-hint" style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>Touch and hold a card to move it. Tap the brush to change it.</Text>
